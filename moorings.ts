@@ -1,0 +1,153 @@
+// Local metres east and south of the scene origin. A visual reconstruction
+// from the CRD orthophotos, not surveyed buoy positions or a navigation layer.
+type Position = readonly [x: number, z: number];
+
+// The two lines are staggered. Keep the six white returns in the 2025
+// image in their observed positions instead of forcing three parallel gates.
+export const taxiway = {
+  northeast: [
+    [338, 357],
+    [437, 411],
+    [571, 481],
+  ],
+  southwest: [
+    [256, 394],
+    [322, 435],
+    [441, 504],
+  ],
+} as const;
+
+// Approximate the clusters in the supplied satellite view using the ends of
+// the piers and the breakwater as control points. Separate rafted hulls,
+// omit traffic, and keep the launch circuit and diagonal opening clear.
+const inner: Position[] = [
+  [204, 65],
+  [219, 115],
+  [229, 153],
+  [243, 180],
+  [196, 256],
+  [225, 260],
+  [238, 283],
+  [399, 315],
+  [257, 125],
+  [261, 159],
+  [328, 174],
+  [356, 183],
+  [261, 197],
+  [305, 215],
+  [436, 220],
+  [394, 228],
+  [257, 228],
+  [368, 243],
+  [414, 252],
+  [312, 254],
+  [257, 267],
+  [356, 272],
+  [392, 280],
+  [486, 284],
+  [447, 287],
+  [275, 290],
+  [300, 304],
+  [483, 307],
+  [331, 326],
+  [472, 336],
+];
+const outer: Position[] = [
+  [473, 230],
+  [520, 248],
+  [545, 278],
+  [617, 287],
+  [533, 315],
+  [660, 350],
+  [586, 355],
+  [523, 379],
+  [667, 411],
+  [685, 459],
+];
+const gracePoint: Position[] = [
+  [256, 433],
+  [280, 459],
+  [392, 554],
+  [359, 557],
+];
+const southOfGraceIslet: Position[] = [
+  [359, 700],
+  [319, 708],
+  [402, 718],
+  [306, 741],
+  [377, 744],
+  [423, 744],
+  [327, 763],
+  [485, 769],
+  [381, 774],
+  [405, 800],
+  [252, 807],
+  [272, 827],
+  [246, 843],
+  [322, 856],
+  [371, 861],
+  [263, 864],
+  [239, 866],
+  [303, 874],
+  [544, 879],
+  [237, 890],
+  [440, 894],
+  [311, 897],
+  [218, 903],
+  [399, 905],
+  [252, 909],
+  [359, 910],
+  [285, 911],
+  [228, 925],
+  [307, 925],
+  [524, 941],
+  [407, 948],
+  [308, 949],
+  [368, 952],
+  [276, 959],
+  [340, 960],
+  [466, 963],
+  [502, 967],
+  [228, 968],
+  [620, 977],
+  [407, 979],
+  [247, 981],
+  [544, 984],
+  [326, 985],
+  [439, 996],
+  [235, 1003],
+  [478, 1004],
+  [297, 1004],
+  [397, 1008],
+  [331, 1017],
+  [252, 1024],
+  [375, 1028],
+  [445, 1033],
+  [313, 1063],
+  [378, 1074],
+  [517, 1080],
+  [342, 1088],
+  [303, 1091],
+  [552, 1103],
+  [466, 1104],
+  [362, 1110],
+  [327, 1113],
+  [402, 1125],
+  [497, 1130],
+  [444, 1131],
+];
+
+export const moorings = [...inner, ...outer, ...gracePoint, ...southOfGraceIslet];
+
+// A few vacant, rounded floats in the field, distinct from the taller taxiway marks.
+export const mooringBalls: Position[] = [
+  [294, 185],
+  [417, 197],
+  [449, 322],
+  [551, 431],
+  [463, 542],
+  [541, 351],
+  [308, 530],
+];
+
+export const buoyPoint = taxiway.northeast[1];

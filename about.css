@@ -1,0 +1,216 @@
+@import './styles/tokens.css';
+@import './styles/fonts.css';
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: var(--text-base) / 1.68 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--color-accent);
+  text-underline-offset: 0.22em;
+  transition: color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+a:hover {
+  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
+}
+
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -100vw;
+  top: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 600;
+  border-radius: var(--radius-xs);
+  z-index: 10;
+}
+
+.skip-link:focus {
+  left: var(--space-3);
+}
+
+.hero {
+  background:
+    linear-gradient(180deg, rgba(9, 33, 49, 0.72) 0%, rgba(9, 33, 49, 0.14) 46%, rgba(9, 33, 49, 0.86) 100%),
+    var(--color-primary) url('./arrival-sunset.webp') center 44% / cover no-repeat;
+  color: var(--color-ink-inverse);
+  padding: clamp(1.1rem, 2.5vw, 1.5rem) 0 clamp(2.25rem, 5vw, 3.5rem);
+}
+
+.hero nav {
+  width: min(62rem, 90%);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.hero nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-inverse);
+  font-weight: 600;
+  text-shadow: 0 1px 8px rgba(9, 33, 49, 0.75);
+}
+
+.hero nav a:focus-visible {
+  box-shadow: var(--focus-ring-on-dark);
+}
+
+.hero .site-mark {
+  text-decoration: none;
+  font: 400 1.25rem/1.2 var(--font-display);
+}
+
+.hero .map-return {
+  white-space: nowrap;
+}
+
+.hero-title,
+main,
+footer {
+  width: min(40rem, 90%);
+  margin-inline: auto;
+}
+
+.hero-title {
+  margin-top: clamp(5.5rem, 15vw, 12.5rem);
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: var(--tracking-tight);
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--text-h1);
+  line-height: var(--leading-tight);
+  text-shadow: 0 2px 16px rgba(9, 33, 49, 0.9);
+  text-wrap: balance;
+}
+
+main {
+  padding-block: clamp(2.5rem, 6vw, 4.25rem) var(--space-4);
+}
+
+.letter p {
+  margin: 0 0 1.35em;
+  max-width: var(--measure-prose);
+}
+
+.letter .lead {
+  font-size: var(--text-lg);
+  line-height: 1.54;
+  color: var(--color-primary);
+  margin-bottom: 1.4em;
+}
+
+.letter h2 {
+  margin: clamp(2.5rem, 5vw, 3.5rem) 0 var(--space-5);
+  padding-top: clamp(1.75rem, 4vw, 2.5rem);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-h2);
+  line-height: 1.15;
+  color: var(--color-primary);
+  scroll-margin-top: var(--space-8);
+}
+
+.letter .signature {
+  margin: 0;
+  font: 400 2rem / 1.18 var(--font-display);
+  color: var(--color-primary);
+}
+
+.actions {
+  margin-top: var(--space-12);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.actions a {
+  padding-block: .65rem;
+}
+
+footer {
+  padding-bottom: var(--space-8);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+@media (max-width: 640px) {
+  .hero .site-mark { font-size: 1rem; }
+  .hero nav { font-size: .85rem; }
+  .actions { flex-direction: column; align-items: flex-start; }
+}
+
+/* The sheep leads back to its meadow in the world. */
+.sheep {
+  position: relative;
+  overflow: hidden;
+  float: right;
+  width: clamp(6.5rem, 25%, 10rem);
+  margin: .3rem 0 .7rem 1.2rem;
+  border-radius: var(--radius-sm);
+  filter: drop-shadow(0 .45rem .25rem #0f26381c);
+}
+
+.sheep img,
+.sheep canvas {
+  transform: scaleX(-1);
+}
+
+.sheep img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.sheep canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sheep:has(canvas) img { opacity: 0; }
+
+@media (min-width: 72rem) {
+  .sheep {
+    float: left;
+    width: 160px;
+    margin: .2rem 0 0 -12rem;
+  }
+}

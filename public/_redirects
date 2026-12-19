@@ -1,0 +1,14 @@
+/tour.html /index.html 200
+/tour /index.html 200
+/tour/ /index.html 200
+/about /about.html 200
+/about/ /about.html 200
+/contributors /contributors.html 200
+/contributors/ /contributors.html 200
+
+/fulford /index.html 200
+/fulford/ /index.html 200
+/fulford.html /index.html 200
+/drive /index.html 200
+/drive/ /index.html 200
+/drive.html /index.html 200

@@ -1,0 +1,146 @@
+import * as T from 'three';
+import { wakeShader, type Wake } from './otter-wake.ts';
+import { Water } from 'three/addons/objects/Water.js';
+
+// Harbour chop in metres. Use the same phases for the surface and the moving hull.
+const waves = [
+  [0.041, 0.51, 0.22, 1.49],
+  [0.026, -0.28, 0.85, 1.89],
+  [0.015, 1.22, -0.74, 2.34],
+];
+export function swell(x: number, z: number, time: number) {
+  const fade = 1 - T.MathUtils.smoothstep(Math.hypot(x, z), 195, 340);
+  return fade * waves.reduce((sum, [a, u, v, w]) => sum + a * Math.sin(x * u + z * v - time * w), 0);
+}
+
+export function seascape(heights: Int16Array, n: number, normals: T.Texture, wakes: Wake[]) {
+  // Pack the low part of the contour mesh at 10 cm per step. It represents
+  // an illustrative shore slope and is not hydrographic data.
+  const pixels = Uint8Array.from(heights, (h) => T.MathUtils.clamp(h + 160, 0, 255));
+  const floor = new T.DataTexture(pixels, n, n, T.RedFormat);
+  floor.magFilter = floor.minFilter = T.LinearFilter;
+  floor.needsUpdate = true;
+  const surface = new T.PlaneGeometry(2, 2, 144, 144);
+  const pos = surface.getAttribute('position');
+  // Keep triangles small near the docks and cover the horizon with the same mesh.
+  const spread = (t: number) =>
+    t * 300 + Math.sign(t) * Math.pow(Math.max(0, (Math.abs(t) - 0.75) * 4), 3) * 90000;
+  for (let i = 0; i < pos.count; i++) pos.setXY(i, spread(pos.getX(i)), spread(pos.getY(i)));
+  const sea = new Water(surface, {
+    textureWidth: 896,
+    textureHeight: 576,
+    waterNormals: normals,
+    distortionScale: 2.5,
+    fog: true,
+  });
+  sea.material.uniforms.tracks = { value: wakes.flatMap((w) => w.trail) };
+  sea.material.uniforms.kicks = { value: wakes.flatMap((w) => w.kicks) };
+  sea.material.uniforms.bounds = { value: wakes.map((w) => w.bounds) };
+  sea.material.uniforms.impacts = { value: wakes.map((w) => w.impact) };
+  sea.material.uniforms.jaws = { value: wakes.map((w) => w.jaw) };
+  sea.material.uniforms.floorMap = { value: floor };
+  sea.material.uniforms.seconds = { value: 0 };
+  sea.material.uniforms.reflections = { value: 1 };
+  sea.material.uniforms.ripples = { value: 1 };
+  sea.material.uniforms.daylight = { value: 1 };
+  sea.material.vertexShader =
+    'uniform float seconds;\n' +
+    sea.material.vertexShader
+      .replace(
+        'void main() {',
+        `void main() {
+      vec2 p=vec2(position.x,-position.y);
+      vec3 displaced=position;
+      displaced.z=(1.-smoothstep(195.,340.,length(p)))*(
+        ${waves.map(([a, u, v, w]) => a + '*sin(dot(p,vec2(' + u + ',' + v + '))-seconds*' + w + ')').join('+')}
+      );
+    `,
+      )
+      .replaceAll('vec4( position, 1.0 )', 'vec4( displaced, 1.0 )');
+  const shader = sea.material.fragmentShader;
+  const a = shader.indexOf('float rf0'),
+    b = shader.indexOf('gl_FragColor', a);
+  if (a < 0 || b < 0) throw Error('Water shader changed');
+  sea.material.fragmentShader =
+    `
+    uniform sampler2D floorMap;
+    uniform float daylight, reflections, ripples;
+    #define WAKE_COUNT ${wakes.length}
+    uniform vec4 impacts[WAKE_COUNT];
+    uniform vec3 jaws[${wakes.length}];
+    // Inverse of the nonuniform sampling intervals in terrain.py.
+    vec2 shoreUV(vec2 p){
+      vec2 r=abs(p);
+      vec2 grid=min(r,300.)/3.+clamp(r-300.,0.,500.)/4.
+        +clamp(r-800.,0.,900.)/18.+max(r-1700.,0.)/32.;
+      return .5+sign(p)*grid/float(textureSize(floorMap,0).x);
+    }
+    float seaFloor(vec2 p){
+      float bed=texture2D(floorMap,shoreUV(p)).r*25.5-16.;
+      return mix(bed,-12.,smoothstep(4650.,4868.,max(abs(p.x),abs(p.y))));
+    }
+  ` +
+    shader
+      .slice(0, a)
+      .replace('void main() {', wakeShader + '\nvoid main() {')
+      .replace(
+        'vec3 surfaceNormal =',
+        `
+      // Short wind ripples break the broad, almost flat mirror near the lens.
+      vec2 wind=worldPosition.xz*mat2(.69,.72,-.72,.69);
+      vec2 caps=texture2D(normalSampler,wind*vec2(.17,.64)+time*vec2(.013,-.069)).rg-.5;
+      vec2 ripple=texture2D(normalSampler,wind*vec2(.41,1.27)-time*vec2(.018,.095)).rg-.5;
+      noise.xy += (caps*.65+ripple*.37)*(1.-smoothstep(8.,55.,length(eye-worldPosition.xyz)));
+      vec2 point=worldPosition.xz;
+      otterWater(point,caps,ripple,length(eye-worldPosition.xyz));
+      noise.xy=mix(noise.xy,.135*noise.xy+.15*caps+.11*ripple,closeWater)*ripples+slopes;
+      vec3 surfaceNormal =`,
+      )
+      .replace('0.001 + 1.0 / distance', '0.012 + .39 / distance')
+      .replace('100.0, 2.0', '312.0, 1.4')
+      .replace(
+        'vec3 reflectionSample =',
+        `
+      // A short reflected ray under the head bends far less than a ray to
+      // the opposite shore. Preserve the silhouette across the contact line.
+      vec2 localDistortion=surfaceNormal.xz*vec2(.087,.27)*(1.-.76*contact);
+      distortion=mix(distortion,localDistortion,closeWater);
+      vec3 reflectionSample =`,
+      ) +
+    `
+    vec2 p=worldPosition.xz;
+    float grain=texture2D(normalSampler,p/146.+time*.002).r-.5;
+    float strokes=texture2D(normalSampler,p*vec2(.012,.033)+vec2(.006,-.011)*time).g-.5;
+    float bed=seaFloor(p+noise.xy*2.);
+    float depth=worldPosition.y-bed+grain*9.;
+    // Use the existing illustrative shelf for the transition from submerged
+    // stone to green shallows and deeper blue water. No extra texture reads.
+    float shallow=1.-smoothstep(.35,7.5,depth);
+    vec3 jade=vec3(.008,.16,.159);
+    vec3 lagoon=mix(jade,vec3(.17,.285,.197),1.-smoothstep(.1,2.4,depth));
+    vec3 tint=mix(waterColor,lagoon,shallow*daylight);
+    float light=mix(.36,1.,getShadowMask());
+    float fresnel=.025+.85*pow(1.-clamp(theta,0.,1.),5.);
+    // At a steep angle, less of the sky is reflected off the water.
+    float sky=daylight*smoothstep(.08,.78,theta);
+    tint*=mix(vec3(1.),vec3(.62,.83,.9),sky*(1.-shallow));
+    vec3 body=tint*(.93+grain*1.85+strokes*1.8+surfaceNormal.x*.78)*light;
+    float grazing=pow(1.-clamp(theta,0.,1.),5.);
+    fresnel=mix(fresnel,.022+.978*grazing,closeWater);
+    body*=1.-closeWater*.70;
+    vec3 outgoingLight=mix(body,reflectionSample,min(1.,fresnel*reflections))+specularLight*.25*light;
+    // Break up the mirror image at grazing angles with ribbons of sky.
+    vec2 chopUV=p*vec2(.035,.16)+vec2(.012,-.04)*time;
+    float chop=texture2D(normalSampler,chopUV).r-.5;
+    outgoingLight+=daylight*(.03+smoothstep(.04,.096,chop)*.42)*vec3(.012,.09,.17)*(1.-theta);
+    // Short, broken marks of reflected sky on the wave crests.
+    float sparkle=smoothstep(.095,.168,strokes+noise.y*.72);
+    float glint=pow(max(0.,dot(reflect(-sunDirection,surfaceNormal),eyeDirection)),32.);
+    outgoingLight+=light*sunColor*glint*sparkle*.48;
+    outgoingLight+=daylight*light*(vec3(.32,.51,.59)*sparkle
+      +vec3(.10,.23,.25)*smoothstep(.047,.11,strokes+noise.y*.2)*.36);
+    outgoingLight=otterLight(outgoingLight,eyeDirection.xz,daylight*light,caps,ripple);
+    ` +
+    shader.slice(b);
+  return sea;
+}

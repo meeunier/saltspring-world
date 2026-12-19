@@ -1,0 +1,21 @@
+{
+  "name": "@boat-catalog/map-fleet",
+  "version": "1.0.0",
+  "description": "Boat Catalog illustrations for 3D maps, in metres at the waterline",
+  "license": "UNLICENSED",
+  "author": "Antoine Meunier, Boat Catalog (https://catalog.boats)",
+  "homepage": "https://catalog.boats/",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./models/*": "./models/*"
+  },
+  "files": ["index.ts", "models", "LICENSE"],
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "meshoptimizer": "1.1.1",
+    "three": "0.187.0"
+  }
+}

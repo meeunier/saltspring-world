@@ -1,0 +1,1938 @@
+{
+  "version": 1,
+  "units": "m",
+  "up": "+Y",
+  "bow": "+Z",
+  "origin": "hull midpoint at waterline",
+  "credit": "3D boat models by Boat Catalog",
+  "homepage": "https://catalog.boats/",
+  "silhouettes": {
+    "file": "silhouettes.glb",
+    "bytes": 231496,
+    "sha256": "75e501272b10170e8d0c3717c428dc745d7c67870016fd31f62f60a2df609ebf"
+  },
+  "fleet": {
+    "c22": {
+      "id": "catalina-22",
+      "name": "Catalina 22",
+      "length": 6.553,
+      "beam": 2.337,
+      "stem": 0.8,
+      "sail": true,
+      "mid": {
+        "file": "catalina-22.mid.glb",
+        "bytes": 13152,
+        "sha256": "4d55ae161ed250e4a6da374ed6bab07b5be8903ed2e727425577ca440b656592",
+        "vertices": 1860,
+        "triangles": 2829,
+        "bounds": {
+          "min": [
+            -1.177,
+            -1.524,
+            -3.633
+          ],
+          "max": [
+            1.181,
+            9.072000000000001,
+            3.285
+          ]
+        }
+      },
+      "detail": {
+        "file": "catalina-22.glb",
+        "bytes": 43764,
+        "sha256": "7e16c81e215f9ea42279e0d9fa254fe343d8061b966149b84c7422e9c46e8e95",
+        "vertices": 7194,
+        "triangles": 12905,
+        "bounds": {
+          "min": [
+            -1.184,
+            -1.524,
+            -3.648
+          ],
+          "max": [
+            1.184,
+            9.072000000000001,
+            3.364
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 860,
+        "triangles": 1287,
+        "bounds": {
+          "min": [
+            -1.17,
+            -1.524,
+            -3.633
+          ],
+          "max": [
+            1.179,
+            9.072000000000001,
+            3.281
+          ]
+        }
+      }
+    },
+    "c25": {
+      "id": "catalina-25",
+      "name": "Catalina 25",
+      "length": 7.62,
+      "beam": 2.438,
+      "stem": 0.9,
+      "sail": true,
+      "mid": {
+        "file": "catalina-25.mid.glb",
+        "bytes": 13504,
+        "sha256": "0f198988a7062c896c3304ec24f83e22963419d95306846243618373c11aec6e",
+        "vertices": 1904,
+        "triangles": 2911,
+        "bounds": {
+          "min": [
+            -1.232,
+            -1.219,
+            -4.167
+          ],
+          "max": [
+            1.231,
+            10.452,
+            3.815
+          ]
+        }
+      },
+      "detail": {
+        "file": "catalina-25.glb",
+        "bytes": 44736,
+        "sha256": "49c1b60f8fa8034aa5dddd21991eaafc6b2f238f9ab03aea36a8da66aefea76b",
+        "vertices": 7319,
+        "triangles": 13217,
+        "bounds": {
+          "min": [
+            -1.235,
+            -1.219,
+            -4.182
+          ],
+          "max": [
+            1.234,
+            10.452,
+            3.8970000000000002
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 884,
+        "triangles": 1321,
+        "bounds": {
+          "min": [
+            -1.22,
+            -1.219,
+            -4.167
+          ],
+          "max": [
+            1.225,
+            10.452,
+            3.814
+          ]
+        }
+      }
+    },
+    "c27": {
+      "id": "catalina-27",
+      "name": "Catalina 27",
+      "length": 8.179,
+      "beam": 2.692,
+      "stem": 1,
+      "sail": true,
+      "mid": {
+        "file": "catalina-27.mid.glb",
+        "bytes": 13852,
+        "sha256": "1566b5b097dbed37b6321f1181ba825ff52c7fb3e9c0ffb3368d06df2848b492",
+        "vertices": 1969,
+        "triangles": 2988,
+        "bounds": {
+          "min": [
+            -1.355,
+            -1.219,
+            -4.095
+          ],
+          "max": [
+            1.362,
+            11.982000000000001,
+            4.098
+          ]
+        }
+      },
+      "detail": {
+        "file": "catalina-27.glb",
+        "bytes": 44876,
+        "sha256": "5d7be0ed5fa42655f7a4fcf44fafd475388f16aee49a05633b6d878c12d9b4c6",
+        "vertices": 7354,
+        "triangles": 13248,
+        "bounds": {
+          "min": [
+            -1.362,
+            -1.219,
+            -4.095
+          ],
+          "max": [
+            1.362,
+            11.982000000000001,
+            4.1770000000000005
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 899,
+        "triangles": 1351,
+        "bounds": {
+          "min": [
+            -1.349,
+            -1.219,
+            -4.094
+          ],
+          "max": [
+            1.35,
+            11.982000000000001,
+            4.095
+          ]
+        }
+      }
+    },
+    "c30": {
+      "id": "catalina-30",
+      "name": "Catalina 30",
+      "length": 9.12,
+      "beam": 3.301,
+      "stem": 1.24,
+      "sail": true,
+      "mid": {
+        "file": "catalina-30.mid.glb",
+        "bytes": 21624,
+        "sha256": "085565a617faec1842b6fd0e697a6ba751c97fb2ff4ab45dca00db7d53924267",
+        "vertices": 3327,
+        "triangles": 5263,
+        "bounds": {
+          "min": [
+            -1.666,
+            -1.6,
+            -4.745
+          ],
+          "max": [
+            1.668,
+            14.136000000000001,
+            4.651
+          ]
+        }
+      },
+      "detail": {
+        "file": "catalina-30.glb",
+        "bytes": 67064,
+        "sha256": "82d83b563ba95a0a91cb01556785b3eb7591173731edf66cf990c72070ebbcd7",
+        "vertices": 11287,
+        "triangles": 20088,
+        "bounds": {
+          "min": [
+            -1.676,
+            -1.6,
+            -4.744
+          ],
+          "max": [
+            1.674,
+            14.136000000000001,
+            4.741
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1437,
+        "triangles": 2293,
+        "bounds": {
+          "min": [
+            -1.653,
+            -1.6,
+            -4.745
+          ],
+          "max": [
+            1.6540000000000001,
+            14.136000000000001,
+            4.59
+          ]
+        }
+      }
+    },
+    "saturna": {
+      "id": "saturna-33",
+      "name": "Saturna 33 Pilothouse",
+      "length": 10.058,
+      "beam": 3.252,
+      "stem": 1.45,
+      "sail": true,
+      "mid": {
+        "file": "saturna-33.mid.glb",
+        "bytes": 24964,
+        "sha256": "453a27e7c6d5737918385c6fd5919db62da27c305e8211ded3e6c679e4a77832",
+        "vertices": 3863,
+        "triangles": 5919,
+        "bounds": {
+          "min": [
+            -1.627,
+            -1.676,
+            -5.027
+          ],
+          "max": [
+            1.6280000000000001,
+            14.435,
+            5.58
+          ]
+        }
+      },
+      "detail": {
+        "file": "saturna-33.glb",
+        "bytes": 85208,
+        "sha256": "51b61e8ca0c86d46830cdd35040d6c72b732b4e2b38ec6960f60ceeac61b40c0",
+        "vertices": 14164,
+        "triangles": 26182,
+        "bounds": {
+          "min": [
+            -1.6280000000000001,
+            -1.676,
+            -5.029
+          ],
+          "max": [
+            1.627,
+            14.435,
+            5.58
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1532,
+        "triangles": 2285,
+        "bounds": {
+          "min": [
+            -1.614,
+            -1.676,
+            -5.027
+          ],
+          "max": [
+            1.627,
+            14.435,
+            5.58
+          ]
+        }
+      }
+    },
+    "hunter": {
+      "id": "hunter-33-2004",
+      "name": "Hunter 33",
+      "length": 10.08,
+      "beam": 3.505,
+      "stem": 1.29,
+      "sail": true,
+      "mid": {
+        "file": "hunter-33-2004.mid.glb",
+        "bytes": 21964,
+        "sha256": "8cd8a81e872d2ea711f846bd2d259a177ff7d3df535d9eced7672d2c6a53c410",
+        "vertices": 3322,
+        "triangles": 5264,
+        "bounds": {
+          "min": [
+            -1.77,
+            -1.676,
+            -5.07
+          ],
+          "max": [
+            1.768,
+            14.746,
+            5.18
+          ]
+        }
+      },
+      "detail": {
+        "file": "hunter-33-2004.glb",
+        "bytes": 60204,
+        "sha256": "bee472d7eb86389af94860136af23a114bf791328e19c4029c6ca6d337a336be",
+        "vertices": 9922,
+        "triangles": 17877,
+        "bounds": {
+          "min": [
+            -1.77,
+            -1.676,
+            -5.07
+          ],
+          "max": [
+            1.768,
+            14.746,
+            5.221
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1587,
+        "triangles": 2517,
+        "bounds": {
+          "min": [
+            -1.756,
+            -1.676,
+            -5.0600000000000005
+          ],
+          "max": [
+            1.756,
+            14.746,
+            5.18
+          ]
+        }
+      }
+    },
+    "oceanis35": {
+      "id": "beneteau-oceanis-35-1",
+      "name": "Bénéteau Oceanis 35.1",
+      "length": 9.97,
+      "beam": 3.72,
+      "stem": 1.4,
+      "sail": true,
+      "mid": {
+        "file": "beneteau-oceanis-35-1.mid.glb",
+        "bytes": 21104,
+        "sha256": "ea6715edcd96f933a5b4a15177b39863cfabec0da9eb938a13255c71230d382a",
+        "vertices": 3205,
+        "triangles": 5022,
+        "bounds": {
+          "min": [
+            -1.879,
+            -1.94,
+            -4.985
+          ],
+          "max": [
+            1.872,
+            16.146,
+            5.474
+          ]
+        }
+      },
+      "detail": {
+        "file": "beneteau-oceanis-35-1.glb",
+        "bytes": 65500,
+        "sha256": "4cd20bcc71e10d6938262021ad18dc5ef9e51ddb07da6c38422fd8bf600b53c8",
+        "vertices": 11063,
+        "triangles": 19706,
+        "bounds": {
+          "min": [
+            -1.879,
+            -1.94,
+            -4.985
+          ],
+          "max": [
+            1.879,
+            16.146,
+            5.4990000000000006
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1451,
+        "triangles": 2287,
+        "bounds": {
+          "min": [
+            -1.863,
+            -1.94,
+            -4.985
+          ],
+          "max": [
+            1.858,
+            16.146,
+            5.474
+          ]
+        }
+      }
+    },
+    "oceanis38": {
+      "id": "beneteau-oceanis-38-1",
+      "name": "Bénéteau Oceanis 38.1",
+      "length": 11.13,
+      "beam": 3.99,
+      "stem": 1.52,
+      "sail": true,
+      "mid": {
+        "file": "beneteau-oceanis-38-1.mid.glb",
+        "bytes": 21356,
+        "sha256": "5966812d38b72a7b9253cc559ac12f448ae0f1a5ad93618aeb63d9cbd182bc0c",
+        "vertices": 3233,
+        "triangles": 5073,
+        "bounds": {
+          "min": [
+            -2.007,
+            -2.08,
+            -5.565
+          ],
+          "max": [
+            2.0140000000000002,
+            17.096,
+            5.965
+          ]
+        }
+      },
+      "detail": {
+        "file": "beneteau-oceanis-38-1.glb",
+        "bytes": 65984,
+        "sha256": "9dfc45f36cf1e6fed3ee41fab22c987cadb19566125adf353d2ce61dd35c0656",
+        "vertices": 11128,
+        "triangles": 19855,
+        "bounds": {
+          "min": [
+            -2.0140000000000002,
+            -2.08,
+            -5.565
+          ],
+          "max": [
+            2.0140000000000002,
+            17.096,
+            5.97
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1455,
+        "triangles": 2310,
+        "bounds": {
+          "min": [
+            -1.997,
+            -2.08,
+            -5.565
+          ],
+          "max": [
+            1.995,
+            17.096,
+            5.965
+          ]
+        }
+      }
+    },
+    "oceanis41": {
+      "id": "beneteau-oceanis-41-1",
+      "name": "Bénéteau Oceanis 41.1",
+      "length": 11.98,
+      "beam": 4.2,
+      "stem": 1.52,
+      "sail": true,
+      "mid": {
+        "file": "beneteau-oceanis-41-1.mid.glb",
+        "bytes": 29632,
+        "sha256": "6e8b3f6c579b7bfcbcde966cf6a8d37289682552a009919418ea163d986fe3e9",
+        "vertices": 4622,
+        "triangles": 7341,
+        "bounds": {
+          "min": [
+            -2.113,
+            -2.192,
+            -5.989
+          ],
+          "max": [
+            2.113,
+            19.406,
+            6.469
+          ]
+        }
+      },
+      "detail": {
+        "file": "beneteau-oceanis-41-1.glb",
+        "bytes": 104576,
+        "sha256": "188615a2116e55d0fccc4d869dfdaa9bf6cb1d4ab5e2208b8dbdcba7b09bb4c4",
+        "vertices": 18017,
+        "triangles": 32749,
+        "bounds": {
+          "min": [
+            -2.118,
+            -2.192,
+            -5.99
+          ],
+          "max": [
+            2.118,
+            19.406,
+            6.4750000000000005
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1859,
+        "triangles": 2889,
+        "bounds": {
+          "min": [
+            -2.1,
+            -2.192,
+            -5.989
+          ],
+          "max": [
+            2.1,
+            19.406,
+            6.449
+          ]
+        }
+      }
+    },
+    "moody": {
+      "id": "moody-45-ds",
+      "name": "Moody 45 DS",
+      "length": 13.719,
+      "beam": 4.57,
+      "stem": 1.9,
+      "sail": true,
+      "mid": {
+        "file": "moody-45-ds.mid.glb",
+        "bytes": 25560,
+        "sha256": "7720a8c46886f2a1158bf062dc0582112be92fb3707ab74d6eeb8b28a89b5cfa",
+        "vertices": 3929,
+        "triangles": 5929,
+        "bounds": {
+          "min": [
+            -2.2960000000000003,
+            -1.99,
+            -6.892
+          ],
+          "max": [
+            2.286,
+            22.296,
+            6.889
+          ]
+        }
+      },
+      "detail": {
+        "file": "moody-45-ds.glb",
+        "bytes": 78500,
+        "sha256": "0e521006da8c4946936e9a732c650d60f5443540d454db88b9a0f6410cd237cd",
+        "vertices": 13309,
+        "triangles": 24202,
+        "bounds": {
+          "min": [
+            -2.2960000000000003,
+            -1.99,
+            -6.892
+          ],
+          "max": [
+            2.295,
+            22.296,
+            6.8950000000000005
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1811,
+        "triangles": 2672,
+        "bounds": {
+          "min": [
+            -2.286,
+            -1.99,
+            -6.86
+          ],
+          "max": [
+            2.281,
+            22.296,
+            6.889
+          ]
+        }
+      }
+    },
+    "lagoon": {
+      "id": "lagoon-42",
+      "name": "Lagoon 42",
+      "length": 13.22,
+      "beam": 7.68,
+      "stem": 1.4,
+      "sail": true,
+      "mid": {
+        "file": "lagoon-42.mid.glb",
+        "bytes": 9996,
+        "sha256": "af75aab65abeaf89aa922a5c698d8ccf95eac73bad95544b8a436200da976022",
+        "vertices": 1238,
+        "triangles": 1988,
+        "bounds": {
+          "min": [
+            -3.8810000000000002,
+            -0.6960000000000001,
+            -6.612
+          ],
+          "max": [
+            3.8770000000000002,
+            17.986,
+            6.62
+          ]
+        }
+      },
+      "detail": {
+        "file": "lagoon-42.glb",
+        "bytes": 21344,
+        "sha256": "fb514a2e5b95cd1f218851f562070e0c1339344060d38c77c974a97256af62fa",
+        "vertices": 3176,
+        "triangles": 5656,
+        "bounds": {
+          "min": [
+            -3.8810000000000002,
+            -0.6960000000000001,
+            -6.612
+          ],
+          "max": [
+            3.8810000000000002,
+            17.986,
+            6.62
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 503,
+        "triangles": 802,
+        "bounds": {
+          "min": [
+            -3.835,
+            -0.6960000000000001,
+            -6.61
+          ],
+          "max": [
+            3.865,
+            17.986,
+            6.614
+          ]
+        }
+      }
+    },
+    "dory": {
+      "id": "c-dory-22-cruiser",
+      "name": "C-Dory 22 Cruiser",
+      "length": 6.706,
+      "beam": 2.337,
+      "stem": 0.92,
+      "sail": false,
+      "mid": {
+        "file": "c-dory-22-cruiser.mid.glb",
+        "bytes": 6808,
+        "sha256": "7e5b2424202e1e2d020b6d339f224481f8c4ab1421ad8d460e05c4a5acef230d",
+        "vertices": 767,
+        "triangles": 1201,
+        "bounds": {
+          "min": [
+            -1.178,
+            -0.497,
+            -4.025
+          ],
+          "max": [
+            1.175,
+            3.3770000000000002,
+            3.363
+          ]
+        }
+      },
+      "detail": {
+        "file": "c-dory-22-cruiser.glb",
+        "bytes": 12364,
+        "sha256": "07573b821be61eef6f5df4ef6a77ff2c1205f2a8f1f1117ef9389447d0fe8ab0",
+        "vertices": 1703,
+        "triangles": 3011,
+        "bounds": {
+          "min": [
+            -1.178,
+            -0.497,
+            -4.056
+          ],
+          "max": [
+            1.177,
+            3.3770000000000002,
+            3.363
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 417,
+        "triangles": 623,
+        "bounds": {
+          "min": [
+            -1.171,
+            -0.457,
+            -3.942
+          ],
+          "max": [
+            1.171,
+            3.3770000000000002,
+            3.353
+          ]
+        }
+      }
+    },
+    "banks": {
+      "id": "grand-banks-42-classic-1975",
+      "name": "Grand Banks 42 Classic",
+      "length": 12.979,
+      "beam": 4.14,
+      "stem": 1.74,
+      "sail": false,
+      "mid": {
+        "file": "grand-banks-42-classic-1975.mid.glb",
+        "bytes": 47352,
+        "sha256": "9197353863dc1c6bd8b7f69ace7c11b861ab196587dbd09fde92e080fe45d3e8",
+        "vertices": 7891,
+        "triangles": 11860,
+        "bounds": {
+          "min": [
+            -2.115,
+            -1.252,
+            -7.189
+          ],
+          "max": [
+            2.103,
+            6.032,
+            7.522
+          ]
+        }
+      },
+      "detail": {
+        "file": "grand-banks-42-classic-1975.glb",
+        "bytes": 125632,
+        "sha256": "5c8e38c016c90fdfba88152ecda07e218c5f5fa5d990e1f67a6b899dc92a4dad",
+        "vertices": 22029,
+        "triangles": 38832,
+        "bounds": {
+          "min": [
+            -2.118,
+            -1.252,
+            -7.2170000000000005
+          ],
+          "max": [
+            2.118,
+            6.032,
+            7.525
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 2680,
+        "triangles": 3776,
+        "bounds": {
+          "min": [
+            -2.096,
+            -1.252,
+            -7.179
+          ],
+          "max": [
+            2.095,
+            6.009,
+            7.514
+          ]
+        }
+      }
+    },
+    "b3288": {
+      "id": "bayliner-3270-explorer-3270-3288-motor-yacht-1981",
+      "name": "Bayliner 3288",
+      "length": 9.779,
+      "beam": 3.505,
+      "stem": 1.43,
+      "sail": false,
+      "mid": {
+        "file": "bayliner-3270-explorer-3270-3288-motor-yacht-1981.mid.glb",
+        "bytes": 10160,
+        "sha256": "99650600e5df0b40ad5f45a0f060f399996d36a160c4ead441f58c7acb890d4c",
+        "vertices": 1301,
+        "triangles": 2294,
+        "bounds": {
+          "min": [
+            -1.7630000000000001,
+            -0.63,
+            -5.453
+          ],
+          "max": [
+            1.768,
+            5.2010000000000005,
+            4.89
+          ]
+        }
+      },
+      "detail": {
+        "file": "bayliner-3270-explorer-3270-3288-motor-yacht-1981.glb",
+        "bytes": 14868,
+        "sha256": "361f97f97fd66a881de1fd6af1eb5b036b9c06b9149fd953fb9df5f4bb963ab9",
+        "vertices": 2100,
+        "triangles": 3828,
+        "bounds": {
+          "min": [
+            -1.774,
+            -0.63,
+            -5.458
+          ],
+          "max": [
+            1.774,
+            5.2010000000000005,
+            4.89
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 977,
+        "triangles": 1698,
+        "bounds": {
+          "min": [
+            -1.7630000000000001,
+            -0.63,
+            -5.433
+          ],
+          "max": [
+            1.7630000000000001,
+            5.2010000000000005,
+            4.89
+          ]
+        }
+      }
+    },
+    "b3988": {
+      "id": "bayliner-3988-motor-yacht-1995",
+      "name": "Bayliner 3988",
+      "length": 11.887,
+      "beam": 4.242,
+      "stem": 1.75,
+      "sail": false,
+      "mid": {
+        "file": "bayliner-3988-motor-yacht-1995.mid.glb",
+        "bytes": 9204,
+        "sha256": "512181ad38088546200d368b950e2c0961368a322a472645d915e3fb953f806c",
+        "vertices": 1131,
+        "triangles": 1974,
+        "bounds": {
+          "min": [
+            -2.137,
+            -0.63,
+            -6.822
+          ],
+          "max": [
+            2.1350000000000002,
+            5.628,
+            5.944
+          ]
+        }
+      },
+      "detail": {
+        "file": "bayliner-3988-motor-yacht-1995.glb",
+        "bytes": 13832,
+        "sha256": "03324004a539e42b3e9d8d56316f13560e0b18efcc22028e4d1c8e75a5d14449",
+        "vertices": 1901,
+        "triangles": 3450,
+        "bounds": {
+          "min": [
+            -2.1430000000000002,
+            -0.63,
+            -6.823
+          ],
+          "max": [
+            2.1430000000000002,
+            5.628,
+            5.947
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 777,
+        "triangles": 1312,
+        "bounds": {
+          "min": [
+            -2.1350000000000002,
+            -0.63,
+            -6.797
+          ],
+          "max": [
+            2.1350000000000002,
+            5.628,
+            5.944
+          ]
+        }
+      }
+    },
+    "r27": {
+      "id": "ranger-tugs-r-27-ob",
+      "name": "Ranger Tugs R-27 OB",
+      "length": 8.255,
+      "beam": 2.591,
+      "stem": 1.35,
+      "sail": false,
+      "mid": {
+        "file": "ranger-tugs-r-27-ob.mid.glb",
+        "bytes": 7736,
+        "sha256": "f2724d85a25657d9c65a011c22b4e260d635bda1f9f6428d84e0441372582311",
+        "vertices": 914,
+        "triangles": 1506,
+        "bounds": {
+          "min": [
+            -1.311,
+            -0.647,
+            -5.498
+          ],
+          "max": [
+            1.311,
+            3.835,
+            4.128
+          ]
+        }
+      },
+      "detail": {
+        "file": "ranger-tugs-r-27-ob.glb",
+        "bytes": 13312,
+        "sha256": "14b05401b986c632f343f6c68b9b41fe694e52289f0ff9be7cfa1bf3078c330e",
+        "vertices": 1864,
+        "triangles": 3344,
+        "bounds": {
+          "min": [
+            -1.317,
+            -0.647,
+            -5.4990000000000006
+          ],
+          "max": [
+            1.317,
+            3.835,
+            4.128
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 568,
+        "triangles": 884,
+        "bounds": {
+          "min": [
+            -1.308,
+            -0.63,
+            -5.498
+          ],
+          "max": [
+            1.309,
+            3.835,
+            4.128
+          ]
+        }
+      }
+    },
+    "nt32": {
+      "id": "nordic-tugs-nt32-nt34-1986",
+      "name": "Nordic Tug 32",
+      "length": 9.754,
+      "beam": 3.353,
+      "stem": 1.48,
+      "sail": false,
+      "mid": {
+        "file": "nordic-tugs-nt32-nt34-1986.mid.glb",
+        "bytes": 8336,
+        "sha256": "e3e0aeddae0c444b183cbd436610d29eb5b9640f173469c8b2a4e011f3a50fa1",
+        "vertices": 1036,
+        "triangles": 1744,
+        "bounds": {
+          "min": [
+            -1.687,
+            -0.63,
+            -5.327
+          ],
+          "max": [
+            1.692,
+            4.588,
+            4.878
+          ]
+        }
+      },
+      "detail": {
+        "file": "nordic-tugs-nt32-nt34-1986.glb",
+        "bytes": 12284,
+        "sha256": "d6c51fb4b8ab415dae4a97ca28bfa87414e257e6c1d303f7a312a82f3d271ded",
+        "vertices": 1727,
+        "triangles": 3074,
+        "bounds": {
+          "min": [
+            -1.698,
+            -0.63,
+            -5.327
+          ],
+          "max": [
+            1.698,
+            4.588,
+            4.878
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 668,
+        "triangles": 1068,
+        "bounds": {
+          "min": [
+            -1.676,
+            -0.63,
+            -5.3260000000000005
+          ],
+          "max": [
+            1.676,
+            4.588,
+            4.877
+          ]
+        }
+      }
+    },
+    "b4788": {
+      "id": "bayliner-4788-pilothouse-1994",
+      "name": "Bayliner 4788",
+      "length": 14.427,
+      "beam": 4.547,
+      "stem": 2.03,
+      "sail": false,
+      "mid": {
+        "file": "bayliner-4788-pilothouse-1994.mid.glb",
+        "bytes": 10660,
+        "sha256": "49f26ecfd34025cedf0d1882c16f73110fc69097304106320607dbd67a43f4af",
+        "vertices": 1375,
+        "triangles": 2392,
+        "bounds": {
+          "min": [
+            -2.287,
+            -0.63,
+            -8.138
+          ],
+          "max": [
+            2.295,
+            6.487,
+            7.214
+          ]
+        }
+      },
+      "detail": {
+        "file": "bayliner-4788-pilothouse-1994.glb",
+        "bytes": 15920,
+        "sha256": "6f6d4012cbc5fcff455d7b5cf69e8cb3f12278d0b691d1e74c2610d8c5175d43",
+        "vertices": 2260,
+        "triangles": 4100,
+        "bounds": {
+          "min": [
+            -2.295,
+            -0.63,
+            -8.138
+          ],
+          "max": [
+            2.295,
+            6.487,
+            7.214
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 909,
+        "triangles": 1521,
+        "bounds": {
+          "min": [
+            -2.287,
+            -0.63,
+            -8.113
+          ],
+          "max": [
+            2.287,
+            6.487,
+            7.214
+          ]
+        }
+      }
+    },
+    "m411": {
+      "id": "meridian-411-sedan-2003",
+      "name": "Meridian 411 Sedan",
+      "length": 14.021,
+      "beam": 4.318,
+      "stem": 1.87,
+      "sail": false,
+      "mid": {
+        "file": "meridian-411-sedan-2003.mid.glb",
+        "bytes": 9072,
+        "sha256": "9561a914e62c505cda38cf777f1b9365bbafd9cdf3959455c06759d55e0207da",
+        "vertices": 1108,
+        "triangles": 1864,
+        "bounds": {
+          "min": [
+            -2.182,
+            -0.63,
+            -7.0280000000000005
+          ],
+          "max": [
+            2.182,
+            5.726,
+            7.01
+          ]
+        }
+      },
+      "detail": {
+        "file": "meridian-411-sedan-2003.glb",
+        "bytes": 14536,
+        "sha256": "fc43e4d32923f5445ff4e69ccba6e75879fdb6f9bc394d26a6c0f953ae5d4af9",
+        "vertices": 2005,
+        "triangles": 3598,
+        "bounds": {
+          "min": [
+            -2.182,
+            -0.63,
+            -7.0280000000000005
+          ],
+          "max": [
+            2.182,
+            5.726,
+            7.014
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 553,
+        "triangles": 810,
+        "bounds": {
+          "min": [
+            -2.182,
+            -0.63,
+            -7.018
+          ],
+          "max": [
+            2.182,
+            5.726,
+            7.01
+          ]
+        }
+      }
+    },
+    "b4087": {
+      "id": "bayliner-4087-cockpit-motor-yacht-1996",
+      "name": "Bayliner 4087",
+      "length": 12.624,
+      "beam": 3.988,
+      "stem": 1.72,
+      "sail": false,
+      "mid": {
+        "file": "bayliner-4087-cockpit-motor-yacht-1996.mid.glb",
+        "bytes": 9852,
+        "sha256": "4638558494a667f67d1050926a1e699abbfd57ba69d7c2c875bf2fdea57b0efc",
+        "vertices": 1242,
+        "triangles": 2156,
+        "bounds": {
+          "min": [
+            -2.015,
+            -0.63,
+            -6.881
+          ],
+          "max": [
+            2.0140000000000002,
+            5.7780000000000005,
+            6.312
+          ]
+        }
+      },
+      "detail": {
+        "file": "bayliner-4087-cockpit-motor-yacht-1996.glb",
+        "bytes": 15088,
+        "sha256": "80d5fb02550cdaab9c522a1ca464703f6dd599bc50ddbd5a9b6c44d30692a8fe",
+        "vertices": 2121,
+        "triangles": 3842,
+        "bounds": {
+          "min": [
+            -2.016,
+            -0.63,
+            -6.881
+          ],
+          "max": [
+            2.016,
+            5.7780000000000005,
+            6.316
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 819,
+        "triangles": 1390,
+        "bounds": {
+          "min": [
+            -2.015,
+            -0.63,
+            -6.875
+          ],
+          "max": [
+            2.011,
+            5.7780000000000005,
+            6.312
+          ]
+        }
+      }
+    },
+    "nt37": {
+      "id": "nordic-tugs-nt37-nt39-1998",
+      "name": "Nordic Tug 37",
+      "length": 11.278,
+      "beam": 3.937,
+      "stem": 1.67,
+      "sail": false,
+      "mid": {
+        "file": "nordic-tugs-nt37-nt39-1998.mid.glb",
+        "bytes": 8788,
+        "sha256": "2f2e5802347062171c3d8ce835ba716ca6aa241a05bbdbf7a0f63e2f006db926",
+        "vertices": 1115,
+        "triangles": 1860,
+        "bounds": {
+          "min": [
+            -1.98,
+            -0.63,
+            -6.264
+          ],
+          "max": [
+            1.99,
+            4.9030000000000005,
+            5.64
+          ]
+        }
+      },
+      "detail": {
+        "file": "nordic-tugs-nt37-nt39-1998.glb",
+        "bytes": 13304,
+        "sha256": "e81d7a7cea79e43b81a410b02c0727559770874370013e2beafbb7ffd1717624",
+        "vertices": 1891,
+        "triangles": 3354,
+        "bounds": {
+          "min": [
+            -1.99,
+            -0.63,
+            -6.264
+          ],
+          "max": [
+            1.99,
+            4.9030000000000005,
+            5.64
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 694,
+        "triangles": 1092,
+        "bounds": {
+          "min": [
+            -1.98,
+            -0.63,
+            -6.258
+          ],
+          "max": [
+            1.98,
+            4.9030000000000005,
+            5.639
+          ]
+        }
+      }
+    },
+    "tender": {
+      "id": "inflatable-tender-240",
+      "name": "Inflatable tender with outboard",
+      "length": 2.4,
+      "beam": 1.54,
+      "stem": 0.43,
+      "sail": false,
+      "mid": {
+        "file": "inflatable-tender-240.mid.glb",
+        "bytes": 6784,
+        "sha256": "1ec5b76faccae124b6d5c2b347e79c8d6b8a543cf917030fd37748ea99f23675",
+        "vertices": 755,
+        "triangles": 1426,
+        "bounds": {
+          "min": [
+            -0.789,
+            -0.263,
+            -1.211
+          ],
+          "max": [
+            0.788,
+            0.606,
+            1.215
+          ]
+        }
+      },
+      "detail": {
+        "file": "inflatable-tender-240.glb",
+        "bytes": 11380,
+        "sha256": "7f0ccd11f4035bad0d58b33ea14634b669346a1d895bbe64b4c82cb74906a790",
+        "vertices": 1539,
+        "triangles": 2994,
+        "bounds": {
+          "min": [
+            -0.789,
+            -0.266,
+            -1.216
+          ],
+          "max": [
+            0.789,
+            0.611,
+            1.219
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 466,
+        "triangles": 848,
+        "bounds": {
+          "min": [
+            -0.783,
+            -0.263,
+            -1.211
+          ],
+          "max": [
+            0.788,
+            0.6,
+            1.215
+          ]
+        }
+      }
+    },
+    "f55": {
+      "id": "fleming-55",
+      "name": "Fleming 55",
+      "length": 16.993,
+      "beam": 4.877,
+      "stem": 2.59,
+      "sail": false,
+      "mid": {
+        "file": "fleming-55.mid.glb",
+        "bytes": 11816,
+        "sha256": "763aac20568d1bce316e8be31e185adff656eb87697633bd95a424779b0c7b5a",
+        "vertices": 1581,
+        "triangles": 2703,
+        "bounds": {
+          "min": [
+            -2.46,
+            -0.63,
+            -9.4
+          ],
+          "max": [
+            2.462,
+            6.308,
+            9.114
+          ]
+        }
+      },
+      "detail": {
+        "file": "fleming-55.glb",
+        "bytes": 17868,
+        "sha256": "230a55633e2d3a01b9c968494c13c1229d1de474d8931c09de12ce5e772ce002",
+        "vertices": 2585,
+        "triangles": 4666,
+        "bounds": {
+          "min": [
+            -2.462,
+            -0.63,
+            -9.4
+          ],
+          "max": [
+            2.462,
+            6.308,
+            9.115
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1034,
+        "triangles": 1698,
+        "bounds": {
+          "min": [
+            -2.453,
+            -0.63,
+            -9.35
+          ],
+          "max": [
+            2.453,
+            6.308,
+            9.108
+          ]
+        }
+      }
+    },
+    "b5788": {
+      "id": "bayliner-5788-motor-yacht-1997",
+      "name": "Bayliner 5788",
+      "length": 18.085,
+      "beam": 5.232,
+      "stem": 2.46,
+      "sail": false,
+      "mid": {
+        "file": "bayliner-5788-motor-yacht-1997.mid.glb",
+        "bytes": 12120,
+        "sha256": "31554020d296a36408617b4413142274bad49b96f3ad231333a71c5441441908",
+        "vertices": 1611,
+        "triangles": 2742,
+        "bounds": {
+          "min": [
+            -2.6350000000000002,
+            -0.63,
+            -9.054
+          ],
+          "max": [
+            2.638,
+            6.76,
+            9.042
+          ]
+        }
+      },
+      "detail": {
+        "file": "bayliner-5788-motor-yacht-1997.glb",
+        "bytes": 18160,
+        "sha256": "1f0f40b50911c15a3908552f0b7c260acfce3cea6453be8d451cae1d3b2b2357",
+        "vertices": 2623,
+        "triangles": 4714,
+        "bounds": {
+          "min": [
+            -2.638,
+            -0.63,
+            -9.061
+          ],
+          "max": [
+            2.638,
+            6.76,
+            9.047
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 1059,
+        "triangles": 1728,
+        "bounds": {
+          "min": [
+            -2.6350000000000002,
+            -0.63,
+            -9.05
+          ],
+          "max": [
+            2.6350000000000002,
+            6.76,
+            9.042
+          ]
+        }
+      }
+    },
+    "sr340": {
+      "id": "sea-ray-340-sundancer-2003",
+      "name": "Sea Ray 340 Sundancer",
+      "length": 11.43,
+      "beam": 3.658,
+      "stem": 1.48,
+      "sail": false,
+      "mid": {
+        "file": "sea-ray-340-sundancer-2003.mid.glb",
+        "bytes": 7048,
+        "sha256": "d0249da892afd2ba10e0a518caff3f6bd1287bdd01c07a12422e329a7bf91008",
+        "vertices": 771,
+        "triangles": 1340,
+        "bounds": {
+          "min": [
+            -1.846,
+            -0.63,
+            -5.728
+          ],
+          "max": [
+            1.843,
+            3.734,
+            5.715
+          ]
+        }
+      },
+      "detail": {
+        "file": "sea-ray-340-sundancer-2003.glb",
+        "bytes": 12920,
+        "sha256": "9c91a7051fa2d5839ae8f75071dec43733a190bdac0919729b8b863a1daf2eb6",
+        "vertices": 1767,
+        "triangles": 3286,
+        "bounds": {
+          "min": [
+            -1.851,
+            -0.63,
+            -5.7330000000000005
+          ],
+          "max": [
+            1.851,
+            3.734,
+            5.715
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 517,
+        "triangles": 866,
+        "bounds": {
+          "min": [
+            -1.84,
+            -0.63,
+            -5.723
+          ],
+          "max": [
+            1.84,
+            3.734,
+            5.715
+          ]
+        }
+      }
+    },
+    "t37": {
+      "id": "tollycraft-37-convertible-1974",
+      "name": "Tollycraft 37 Sedan",
+      "length": 11.379,
+      "beam": 4.013,
+      "stem": 1.64,
+      "sail": false,
+      "mid": {
+        "file": "tollycraft-37-convertible-1974.mid.glb",
+        "bytes": 7272,
+        "sha256": "9fb9960874d1bc09503a2a29fa9c838f720b0d4da237d587e4ded7c91ba566fa",
+        "vertices": 812,
+        "triangles": 1340,
+        "bounds": {
+          "min": [
+            -2.0220000000000002,
+            -0.63,
+            -6.088
+          ],
+          "max": [
+            2.0220000000000002,
+            5.099,
+            5.689
+          ]
+        }
+      },
+      "detail": {
+        "file": "tollycraft-37-convertible-1974.glb",
+        "bytes": 12052,
+        "sha256": "631938a7c20b787f893325b2f0956b4356f77e735deb03a6a0badc993aba362b",
+        "vertices": 1619,
+        "triangles": 2882,
+        "bounds": {
+          "min": [
+            -2.028,
+            -0.63,
+            -6.088
+          ],
+          "max": [
+            2.028,
+            5.099,
+            5.694
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 429,
+        "triangles": 642,
+        "bounds": {
+          "min": [
+            -2.007,
+            -0.63,
+            -6.083
+          ],
+          "max": [
+            2.007,
+            5.099,
+            5.689
+          ]
+        }
+      }
+    },
+    "cw28": {
+      "id": "cutwater-c-28-2012",
+      "name": "Cutwater C-28",
+      "length": 8.636,
+      "beam": 2.591,
+      "stem": 1.33,
+      "sail": false,
+      "mid": {
+        "file": "cutwater-c-28-2012.mid.glb",
+        "bytes": 7504,
+        "sha256": "c7b6789e426565b4671a76db2e689ff7f35ac0cf8ca629757bfd14f62e99251f",
+        "vertices": 859,
+        "triangles": 1458,
+        "bounds": {
+          "min": [
+            -1.303,
+            -0.63,
+            -5.048
+          ],
+          "max": [
+            1.317,
+            3.314,
+            4.806
+          ]
+        }
+      },
+      "detail": {
+        "file": "cutwater-c-28-2012.glb",
+        "bytes": 12744,
+        "sha256": "e555236b13abbbb0f313d64af85a65a1958578e7038a70a78dc8a20dd78eda7b",
+        "vertices": 1753,
+        "triangles": 3190,
+        "bounds": {
+          "min": [
+            -1.317,
+            -0.63,
+            -5.049
+          ],
+          "max": [
+            1.317,
+            3.314,
+            4.806
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 579,
+        "triangles": 954,
+        "bounds": {
+          "min": [
+            -1.303,
+            -0.63,
+            -5.048
+          ],
+          "max": [
+            1.303,
+            3.314,
+            4.806
+          ]
+        }
+      }
+    },
+    "at365": {
+      "id": "american-tug-365",
+      "name": "American Tug 365",
+      "length": 11.125,
+      "beam": 4.039,
+      "stem": 1.83,
+      "sail": false,
+      "mid": {
+        "file": "american-tug-365.mid.glb",
+        "bytes": 9308,
+        "sha256": "93902a91318eac8efc14aefb57a7b2f9e9beef66967e5b2df4638d726ff60e97",
+        "vertices": 1161,
+        "triangles": 1982,
+        "bounds": {
+          "min": [
+            -2.032,
+            -0.63,
+            -5.574
+          ],
+          "max": [
+            2.041,
+            4.47,
+            5.563
+          ]
+        }
+      },
+      "detail": {
+        "file": "american-tug-365.glb",
+        "bytes": 14808,
+        "sha256": "4952e54a3f967f51709ab8a01d69c78bf9a99a14abb08bb81f6e301d62721c29",
+        "vertices": 2118,
+        "triangles": 3840,
+        "bounds": {
+          "min": [
+            -2.041,
+            -0.63,
+            -5.582
+          ],
+          "max": [
+            2.041,
+            4.47,
+            5.566
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 809,
+        "triangles": 1358,
+        "bounds": {
+          "min": [
+            -2.025,
+            -0.63,
+            -5.57
+          ],
+          "max": [
+            2.0220000000000002,
+            4.453,
+            5.563
+          ]
+        }
+      }
+    },
+    "c320": {
+      "id": "catalina-320",
+      "name": "Catalina 320",
+      "length": 9.906,
+      "beam": 3.581,
+      "stem": 1.24,
+      "sail": true,
+      "mid": {
+        "file": "catalina-320.mid.glb",
+        "bytes": 8996,
+        "sha256": "a1f4c2cbeff3eb7e6dae08480dd8ff55ea0e0880f78bb9cad39d83a6d3ce4e1d",
+        "vertices": 1100,
+        "triangles": 1806,
+        "bounds": {
+          "min": [
+            -1.799,
+            -0.63,
+            -4.972
+          ],
+          "max": [
+            1.799,
+            14.455,
+            4.953
+          ]
+        }
+      },
+      "detail": {
+        "file": "catalina-320.glb",
+        "bytes": 16200,
+        "sha256": "58cc7e8e03b1ce0b122caa5ebac02681a57663038449e22b8adbeb8b1e81eaa4",
+        "vertices": 2427,
+        "triangles": 4214,
+        "bounds": {
+          "min": [
+            -1.812,
+            -0.63,
+            -4.972
+          ],
+          "max": [
+            1.812,
+            14.455,
+            4.957
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 657,
+        "triangles": 1042,
+        "bounds": {
+          "min": [
+            -1.799,
+            -0.63,
+            -4.953
+          ],
+          "max": [
+            1.799,
+            14.455,
+            4.953
+          ]
+        }
+      }
+    },
+    "so45": {
+      "id": "jeanneau-sun-odyssey-45",
+      "name": "Jeanneau Sun Odyssey 45",
+      "length": 13.38,
+      "beam": 4.371,
+      "stem": 1.5,
+      "sail": true,
+      "mid": {
+        "file": "jeanneau-sun-odyssey-45.mid.glb",
+        "bytes": 10740,
+        "sha256": "df85cc5c0d6c9e4a681f2f53734de91ea09e315f1995c61662557adb150f1c8d",
+        "vertices": 1401,
+        "triangles": 2241,
+        "bounds": {
+          "min": [
+            -2.201,
+            -0.63,
+            -6.71
+          ],
+          "max": [
+            2.207,
+            18.973,
+            7.029
+          ]
+        }
+      },
+      "detail": {
+        "file": "jeanneau-sun-odyssey-45.glb",
+        "bytes": 21384,
+        "sha256": "cc9d6a0efbe7a9456158b524141969029ec356c412aeb816d558f0279b207b76",
+        "vertices": 3365,
+        "triangles": 5812,
+        "bounds": {
+          "min": [
+            -2.207,
+            -0.63,
+            -6.71
+          ],
+          "max": [
+            2.207,
+            18.973,
+            7.03
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 787,
+        "triangles": 1202,
+        "bounds": {
+          "min": [
+            -2.197,
+            -0.63,
+            -6.69
+          ],
+          "max": [
+            2.197,
+            18.973,
+            7.029
+          ]
+        }
+      }
+    },
+    "oceanis50": {
+      "id": "beneteau-oceanis-50",
+      "name": "Bénéteau Oceanis 50",
+      "length": 14.75,
+      "beam": 4.499,
+      "stem": 1.65,
+      "sail": true,
+      "mid": {
+        "file": "beneteau-oceanis-50.mid.glb",
+        "bytes": 10400,
+        "sha256": "4b76292666a00e2b00bde6390fdbf97be9a6e42ef62bc744403992965ddf4995",
+        "vertices": 1322,
+        "triangles": 2177,
+        "bounds": {
+          "min": [
+            -2.261,
+            -0.63,
+            -7.396
+          ],
+          "max": [
+            2.265,
+            21.355,
+            7.7250000000000005
+          ]
+        }
+      },
+      "detail": {
+        "file": "beneteau-oceanis-50.glb",
+        "bytes": 19564,
+        "sha256": "e93460450ffa80b067007776baf840d541d0dc001de4fc8cb3cf7902f0fbe54b",
+        "vertices": 3005,
+        "triangles": 5226,
+        "bounds": {
+          "min": [
+            -2.271,
+            -0.63,
+            -7.396
+          ],
+          "max": [
+            2.271,
+            21.355,
+            7.7250000000000005
+          ]
+        }
+      },
+      "overview": {
+        "vertices": 755,
+        "triangles": 1186,
+        "bounds": {
+          "min": [
+            -2.25,
+            -0.63,
+            -7.375
+          ],
+          "max": [
+            2.25,
+            21.355,
+            7.7250000000000005
+          ]
+        }
+      }
+    }
+  }
+}

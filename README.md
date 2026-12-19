@@ -1,0 +1,29 @@
+# Salt Spring World
+
+Explore [Salt Spring Island](https://saltspring.world/) in a browser. Walk around Ganges, follow the road to Fulford Harbour or watch the tide change at the marina.
+
+Antoine Meunier created Salt Spring World. The [original code is open source under MIT](LICENSE). [Boat models and other assets have separate terms](ASSETS.md). You can run the map locally without an account or API key.
+
+## Run the map
+
+Use Node.js 22.23.5 from `.nvmrc`.
+
+```sh
+npm ci --ignore-scripts
+npm run dev
+```
+
+Open the address Vite prints. Try [Ganges](http://localhost:5173/#downtown-ganges), [Fulford](http://localhost:5173/#fulford), [the island](http://localhost:5173/#island) or [a walk](http://localhost:5173/#walk). Open Places to choose a destination. The public build uses simplified parked cars and procedural vegetation. The optional creator portrait loads from meunier.co when you search for Antoine.
+
+The scenery is illustrative. The boats, aircraft and tides are simulated. Positions do not indicate actual occupants, reservations or current movements. Do not use this map for navigation.
+
+## Work on the map
+
+Start with [the contribution guide](CONTRIBUTING.md). The [scene studio](studio/README.md) includes lighting and renderer controls. See [map loading](network/README.md) for offline and recovery tests.
+
+```sh
+npm run check
+npm run preview
+```
+
+The check runs TypeScript, the test suite and the production build. The preview serves the resulting files from `dist/`.

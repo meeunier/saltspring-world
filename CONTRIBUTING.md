@@ -1,0 +1,13 @@
+# Contributing to Salt Spring World
+
+Fork the project, make a branch in your fork and open a pull request against main. Antoine Meunier reviews changes. Keep each change focused and include the route, what changed and how you checked it. Run `npm ci --ignore-scripts` and `npm run check` with the Node version in `.nvmrc`.
+
+For a storefront, start with [downtown](downtown/). For terrain, see [terrain](terrain/). For movement and camera behaviour, see [gestures.ts](gestures.ts) and [camera.ts](camera.ts). Use the same viewpoint when comparing changes and preserve hand-built details.
+
+Submit original code under MIT. Read [the asset terms](ASSETS.md) before working with models. Agree on rights and credit with Antoine before adding assets.
+
+Keep real photographs, source artwork, reference material, coordinates tied to people, identifying marks, berth records, account data and credentials out of Git, issues, screenshots and pull requests. Use fictional examples. Review the built files as well as your source changes. Anything in the public directory can be downloaded.
+
+For privacy or security concerns, [email Antoine directly](mailto:a@meunier.co). Include the map link or file path and leave private details out of public reports.
+
+Run `node check-assets.mjs` after staging files. The check compares the map assets with `map-assets.json` and examines image metadata, including textures inside models. For an approved change, inspect the actual file and its permissions before updating its SHA-256 digest in that list.

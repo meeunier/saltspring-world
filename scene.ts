@@ -1,0 +1,174 @@
+import { nearFulford } from './island/navigation';
+import { constrained } from './network/connection';
+import { receptionCat } from './hastings/george';
+import { prepareTextures } from './pigment';
+import { BoatView, type BoatTarget } from './boats/lod';
+import * as T from 'three';
+import { loadPlants } from './planting';
+import { buildings } from './study/detail';
+import { shopGlass } from './downtown/mouats-glass';
+import { CLAPBOARD_GEO } from './downtown/mouats-detail';
+import { boardwalk } from './waterfront/boardwalk';
+import { parking } from './downtown/car';
+import { detailLevel } from './detail';
+import { landscape } from './land';
+import { riverOtters } from './river-otter';
+import { marina } from './marina';
+import { meadow } from './hastings/sheep';
+import { lighting } from './light';
+import { createPedestrian } from './walk/pedestrian';
+import { harbourWater } from './water/harbour';
+
+export type Frame = {
+  look?: import('./studio/look').Look;
+  drawWater?: (camera: T.PerspectiveCamera, frame: Frame) => boolean;
+  refreshReflection?: boolean;
+  preview?: () => void;
+  trackLaunch?: boolean;
+  offscreen?: (draw: (gpu: import('three/webgpu').WebGPURenderer) => void) => boolean;
+  moving: boolean;
+  boatTarget?: BoatTarget;
+  seconds: number;
+  level: number;
+  phase: number;
+  radius: number;
+  closeDock: boolean;
+  shore?: { x: number; y: number; z: number };
+  followStop: boolean;
+  shadowCenter?: { x: number; z: number };
+};
+
+// Assemble the 3D world independently of tour navigation and HTML controls.
+export async function createScene(
+  renderer: T.WebGLRenderer,
+  tourCamera: T.PerspectiveCamera,
+  invalidate: () => void,
+  onTerrain: () => void,
+) {
+  const boats = new BoatView();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const scene = new T.Scene();
+  const docks = new T.Group();
+  function refresh() {
+    invalidate();
+    renderer.shadowMap.needsUpdate = true;
+  }
+  const textures = prepareTextures();
+  let usingWebGPU = false;
+  const [{ floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
+    marina(docks, refresh, async (model) => {
+      // Once WebGPU is drawing the harbour, a WebGL compile only delays display.
+      if (!usingWebGPU) await renderer.compileAsync(model, tourCamera, scene);
+    }),
+    landscape(scene, onTerrain),
+  ]);
+  // Boats move independently. Only the fuel station participates in the
+  // floating building collision index.
+  terrain.obstacles.collect(fuelStation, true);
+  scene.add(docks);
+  const detail = detailLevel(scene);
+  const buildingsAtEye = buildings(scene, terrain.surface, terrain.coast.coastMat, refresh);
+  const updateGlass = shopGlass(scene, refresh);
+  const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
+  const cars = parking(scene, refresh);
+  const updateSheep = meadow(scene, terrain, renderer, invalidate);
+  const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
+  const pedestrian = createPedestrian();
+  pedestrian.root.visible = false;
+  pedestrian.root.userData.ignorePick = true;
+  scene.add(pedestrian.root);
+  // Keep the Ganges batches together. From Fulford they are more than
+  // 7 km away, outside both the harbour fog and the local shadow volume.
+  const ganges = new T.Group();
+  ganges.name = 'Ganges scenery';
+  ganges.add(...scene.children.slice());
+  scene.add(ganges);
+  const wildlife = riverOtters(floats, invalidate);
+  const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
+  const water = harbourWater(renderer, scene);
+  let firstFrame = true;
+  let tideCamera: { x: number; z: number } | undefined;
+  let tideOrigin = '';
+  const originKey = (p: { x: number; z: number }) => `${Math.floor(p.x * 4)},${Math.floor(p.z * 4)}`;
+
+  function updateTide(
+    level: number,
+    seconds: number,
+    phase: number,
+    sample?: Parameters<typeof tide>[3],
+  ) {
+    tideOrigin = tideCamera ? originKey(tideCamera) : '';
+    const surface = sample ?? water.height(tideCamera);
+    wildlife.move(seconds, surface);
+    return tide(level, seconds, phase, surface);
+  }
+
+  let updateScenery = false;
+  function updateCamera(camera: T.PerspectiveCamera) {
+    const nearby = !nearFulford(camera.position);
+    if (ganges.visible !== nearby) {
+      ganges.visible = nearby;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (!nearby) return;
+    detail(camera.position);
+    updateScenery = true;
+    updateBoardwalk(camera.position);
+    updateBuoys(camera);
+  }
+
+  function draw(camera: T.PerspectiveCamera, frame: Frame) {
+    const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
+    if (ganges.visible) {
+      boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
+      updateBoats(boats);
+      updateFleet(boats);
+      const slow = constrained();
+      const loadingBoat = (!firstFrame || frame.boatTarget) && boats.queue.run(invalidate, frame.moving, slow);
+      // During a boat visit, avoid sharing its download with car models
+      // and close-up textures. On a slow link keep the distant scenery.
+      const deferScenery = loadingBoat || (slow && (frame.moving || !!frame.boatTarget));
+      if (updateScenery && !deferScenery) {
+        updateScenery = false;
+        cars(camera.position);
+        updateSurfaces(camera.position);
+      }
+      terrain.coast.update(camera.position, refresh, !deferScenery);
+      tideCamera = camera.position;
+      const nextOrigin = originKey(camera.position);
+      const activeHeight = water.height(camera.position);
+      if (activeHeight && nextOrigin !== tideOrigin) {
+        tideOrigin = nextOrigin;
+        wildlife.move(seconds, activeHeight);
+        tide(level, seconds, phase, activeHeight);
+      }
+    }
+    wildlife.animate(seconds, camera.position, phase);
+    const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.shadowCenter, frame.look);
+    if (ganges.visible) {
+      updateSheep(camera, seconds, sun, phase, frame.offscreen);
+      updateGeorge(camera.position, seconds);
+      buildingsAtEye(camera.position, phase);
+      updateGlass(camera.position, phase);
+    }
+    // Keep the mirror clip plane at the nearest swimmer's waterline.
+    water.surface.userData.otterMirror = wildlife.mirror(camera.position, level);
+    usingWebGPU = frame.drawWater?.(camera, frame) ?? false;
+    if (!usingWebGPU) {
+      if (frame.preview) return frame.preview();
+      water.update(seconds, frame.refreshReflection);
+      renderer.render(scene, camera);
+    }
+    if (firstFrame) {
+      firstFrame = false;
+      performance.mark('harbour-detail');
+      // Start with procedural foliage and silhouettes. Invalidate even in
+      // reduced motion so the queue runs without requiring a user gesture.
+      requestAnimationFrame(() => {
+        void loadPlants(refresh);
+        invalidate();
+      });
+    }
+  }
+  return { wildlife, scene, terrain, tide: updateTide, water, pedestrian, movingBoats, updateCamera, draw };
+}

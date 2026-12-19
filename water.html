@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Ganges Harbour · Water study</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#15222a;color:white;font:14px system-ui}
+  canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+  #a{pointer-events:none;clip-path:inset(0 50% 0 0)}
+  #panel{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:5px;background:#0b202be6;padding:7px;border-radius:15px;box-shadow:0 4px 24px #0004;width:max-content;max-width:96%}
+  button,select{appearance:none;color:inherit;font:500 14px system-ui;cursor:pointer;border:none;background:transparent;padding:9px 13px;border-radius:9px}
+  select,button:hover{background:#ffffff20}
+  button[aria-pressed=true]{background:#fef9eb;color:#142631}
+  #divider{position:fixed;top:0;bottom:0;left:50%;width:2px;background:#fffe;box-shadow:0 0 4px #0004;pointer-events:none}
+  #slider{position:fixed;top:calc(50% - 22px);left:0;width:100%;height:44px;appearance:none;background:transparent;cursor:ew-resize;margin:0}
+  #slider::-webkit-slider-thumb{appearance:none;border:2px solid white;border-radius:50%;width:34px;height:34px;background:#0d2535aa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath d='M11 10l-5 5 5 5m8-10 5 5-5 5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E")}
+  #tags{position:fixed;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none}
+  span{background:#0b202bc9;border-radius:8px;padding:7px 12px;font-weight:600}
+  #load{position:fixed;inset:0;background:#15222a;text-align:center;padding-top:40vh}
+  [hidden]{display:none!important}
+</style>
+<canvas id="view"></canvas><canvas id="a" hidden></canvas>
+<a id="town-data" download="ganges-osm.json" style="position:fixed;bottom:3px;right:6px;color:white;font-size:11px;text-shadow:0 1px 3px black">© OpenStreetMap contributors</a>
+<div id="divider"></div><input id="slider" aria-label="Comparison position" type="range" min="0" max="100" value="50">
+<div id="tags"><span>Original</span><span>Spectral</span></div>
+<div id="panel">
+  <select id="shot" aria-label="View"><option value="follow">Grand Banks 42 ▾</option><option value="quarter">Stern quarter ▾</option><option value="low">Waterline ▾</option><option value="marina">Marina ▾</option><option value="high">Harbour ▾</option></select>
+  <select id="light" aria-label="Light"><option value="1">Sunset ▾</option><option value="0">Day ▾</option><option value="2">Night ▾</option></select>
+  <button data-mode="original">Original</button><button data-mode="split">Split</button><button data-mode="spectral">Spectral</button>
+  <button id="play">Pause</button>
+</div>
+<div id="load">Preparing Ganges Harbour…</div>
+<script type="module" src="/water/compare.ts"></script>
+</html>
