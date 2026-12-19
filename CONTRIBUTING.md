@@ -11,3 +11,9 @@ Keep real photographs, source artwork, reference material, coordinates tied to p
 For privacy or security concerns, [email Antoine directly](mailto:a@meunier.co). Include the map link or file path and leave private details out of public reports.
 
 Run `node check-assets.mjs` after staging files. The check compares the map assets with `map-assets.json` and examines image metadata, including textures inside models. For an approved change, inspect the actual file and its permissions before updating its SHA-256 digest in that list.
+
+## Maintainer workflow
+
+Start new map work from the public main branch. Maintainers with repository administration rights can push a branch named `oss/<topic>` for a pull request. Other contributors use forks. Use a fresh public checkout when bringing over existing work. Apply only the changes needed for the feature, inspect the staged diff and assets, and check the commit author and email before pushing. Never merge unrelated history or push a mirror.
+
+Deployment is separate from merging. Release builds use a reviewed public commit and optional licensed materials supplied outside Git. Keep source photographs, account settings, visitor submissions and deployment credentials out of the repository and CI logs. The public build and tests must work without those materials.

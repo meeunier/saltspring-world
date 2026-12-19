@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
-import { interruptsTravel, dragMode, gestures, midpoint, pinchRotation, waterOffset } from './gestures.ts';
+import { interruptsTravel, dragMode, gestures, midpoint, pinchRotation, waterOffset, overviewTilt, ZoomSteps } from './gestures.ts';
 
 function mockSurface() {
   const listeners = new Map();
@@ -693,6 +693,51 @@ test('touch-hold triggers hold after delay and suppresses tap but allows resumed
     assert.equal(holds.length, 1);
     assert.equal(taps.length, 1);
   });
+});
+
+test('zooming out to the island and back preserves the orbit and cursor position', () => {
+  const angle = 0.26, tilt = 0.69;
+  const offset = r => waterOffset({ x: 172, y: 370 }, 412, 915,
+    { angle, tilt: overviewTilt(tilt, r), r }, 44);
+  let x = 87, z = 388, previous = offset(1772);
+  for (const r of [2300, 3100, 4200, 10500, 4800, 3200, 1772]) {
+    const next = offset(r);
+    x += previous.x - next.x;
+    z += previous.z - next.z;
+    previous = next;
+  }
+  assert.ok(Math.abs(x - 87) < 1e-8 && Math.abs(z - 388) < 1e-8);
+  assert.equal(overviewTilt(tilt, 1772), tilt);
+  assert.equal(overviewTilt(tilt, 5100), 1.47);
+  assert.equal(overviewTilt(1.49, 6000), 1.49);
+  for (let r = 2100; r < 5100; r += 10) {
+    const step = overviewTilt(tilt, r + 10) - overviewTilt(tilt, r);
+    assert.ok(step >= 0 && step < 0.004);
+  }
+});
+
+test('wheel steps ease across frames and preserve the total even on a slow frame', () => {
+  const steps = new ZoomSteps();
+  const point = { x: 165, y: 330 };
+  let radius = 100;
+  function apply(scale, pivot) {
+    assert.deepEqual(pivot, point);
+    radius *= scale;
+  }
+  steps.add(0.8, 0, point);
+  steps.advance(16, apply);
+  assert.ok(radius > 80 && radius < 100);
+  const first = radius;
+  steps.advance(32, apply);
+  assert.ok(radius > 80 && radius < first);
+  steps.add(1.25, 34, point);
+  steps.advance(64, apply);
+  steps.advance(150, apply);
+  assert.ok(Math.abs(radius - 100) < 1e-10);
+  steps.advance(200, assert.fail);
+  steps.add(0.8, 240);
+  steps.cancel();
+  steps.advance(270, assert.fail);
 });
 
 function inputRig(apple = false, consumed = false) {

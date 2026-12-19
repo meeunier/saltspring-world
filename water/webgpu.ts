@@ -1,3 +1,5 @@
+import { ResidentModels } from '../gpu/resident';
+import { surfaces } from '../model';
 import { waterPatches } from './patches';
 import { HarbourPipeline } from '../gpu/batches';
 import type { Illumination } from '../lighting/sky';
@@ -60,6 +62,7 @@ export async function waterRenderer(
     shade,
     moving.texture,
     movingProjection,
+    patches?.position,
   );
   const materials = new Map<T.ShaderMaterial, Pick<typeof ocean, 'material' | 'update'>>();
   materials.set(sea.material, ocean);
@@ -117,6 +120,9 @@ export async function waterRenderer(
     batch.layers.mask = mesh.layers.mask;
     return batch;
   }
+  const resident = new ResidentModels(scene, surfaces);
+  brushNode(resident.material, 'detail', '', resident.local);
+  light.illuminate(resident.material, true);
   const pipeline = new HarbourPipeline(camera, reflected, (mesh, source) => {
     if (
       mesh instanceof T.InstancedMesh &&
@@ -143,13 +149,14 @@ export async function waterRenderer(
     if (!nodes) throw Error('Unsupported harbour shader: ' + mesh.name);
     nodes.update();
     return nodes.material;
-  });
+  }, resident);
   gpu.drawingPipeline = pipeline;
   function draw(
     source: T.PerspectiveCamera,
     { seconds, phase, look, refreshReflection, trackLaunch }: Frame,
     prepare?: 'view' | 'mirror' | 'shadow',
   ) {
+    const autoUpdate = scene.matrixWorldAutoUpdate;
     try {
       source.updateMatrixWorld();
       camera.copy(source);
@@ -169,7 +176,10 @@ export async function waterRenderer(
       pipeline.active = true;
       sea.onBeforeRender = () => {};
       const level = sea.position.y + (sea.userData.otterMirror ?? 0);
-      if (prepare === 'view') return gpu.compileAsync(scene, camera);
+      if (prepare === 'view') {
+        if (patches) sea.geometry = patches.select(source, level);
+        return gpu.compileAsync(scene, camera);
+      }
       // Three skips ShadowNode rendering during compileAsync. Compile the
       // casters explicitly against the depth target allocated by the view.
       if (prepare === 'shadow') {
@@ -203,6 +213,12 @@ export async function waterRenderer(
           gpu.setRenderTarget(null);
         }
       }
+      // The mirror, launch overlay, shadows and screen use the same world
+      // transforms. Only the camera, layers and visibility change between them.
+      if (autoUpdate) {
+        scene.updateMatrixWorld();
+        scene.matrixWorldAutoUpdate = false;
+      }
       const separate = !!(
         launch?.visible &&
         wake?.visible &&
@@ -222,8 +238,11 @@ export async function waterRenderer(
           reflectedCamera(source, level, reflected, projection);
           if (split) launch!.visible = wake!.visible = false;
           try {
+            // DirectRenderPipeline leaves offscreen targets linear. Use the same
+            // context for both cameras so updating shadows in the mirror does
+            // not invalidate every caster again in the display pass.
             gpu.setRenderTarget(target);
-            gpu.render(scene, reflected);
+            display.render(scene, reflected);
           } finally {
             if (split) launch!.visible = wake!.visible = true;
           }
@@ -238,7 +257,7 @@ export async function waterRenderer(
           try {
             gpu.setClearAlpha(0);
             gpu.setRenderTarget(moving);
-            gpu.render(scene, reflected);
+            display.render(scene, reflected);
           } finally {
             gpu.setClearAlpha(alpha);
             for (const o of lamps) o.layers.disable(layer);
@@ -252,6 +271,7 @@ export async function waterRenderer(
       if (patches) sea.geometry = patches.select(source, level);
       display.render(scene, camera);
     } finally {
+      scene.matrixWorldAutoUpdate = autoUpdate;
       sea.visible = true;
       sea.geometry = surface;
       lights.hide();

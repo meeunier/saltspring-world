@@ -4,6 +4,7 @@ import * as T from 'three';
 // current neighbourhood is queried, even in the large stands behind town.
 const cell = 24;
 const key = (i: number, j: number) => i * 65536 + j;
+const clearance = 0.88;
 const margin = 0.78;
 const approach = 0.95;
 type Solid = {
@@ -13,7 +14,7 @@ type Solid = {
   distance: (x: number, z: number) => number;
   pushOut: (x: number, z: number, radius: number) => { x: number; z: number } | undefined;
 };
-type Bin = { trees: number[]; solids: Solid[]; sidewalks?: T.Triangle[] };
+type Bin = { ceiling: number; trees: number[]; solids: Solid[]; sidewalks?: T.Triangle[] };
 const point = new T.Vector3(),
   nearest = new T.Vector3();
 
@@ -39,7 +40,7 @@ export class Obstacles {
       for (let j = Math.floor((z - d - pad) / cell); j <= Math.floor((z + d + pad) / cell); j++) {
         const id = key(i, j);
         let bin = this.bins.get(id);
-        if (!bin) this.bins.set(id, (bin = { trees: [], solids: [] }));
+        if (!bin) this.bins.set(id, (bin = { ceiling: -Infinity, trees: [], solids: [] }));
         add(bin);
       }
   }
@@ -99,7 +100,10 @@ export class Obstacles {
         return { x: px + (cx / clen) * radius, z: pz + (cz / clen) * radius };
       },
     };
-    this.cover(centre.x, centre.z, size.x / 2, size.z / 2, (bin) => bin.solids.push(solid));
+    this.cover(centre.x, centre.z, size.x / 2, size.z / 2, (bin) => {
+      bin.ceiling = Math.max(bin.ceiling, top);
+      bin.solids.push(solid);
+    });
   }
 
   collect(root: T.Object3D, floating = false) {
@@ -148,7 +152,10 @@ export class Obstacles {
         if (mesh.userData.tree) {
           const r = radius * Math.hypot(e[0], e[2]);
           const top = e[13] + bounds.max.y * e[5];
-          this.cover(e[12], e[14], r, r, (bin) => bin.trees.push(e[12], e[14], r, top));
+          this.cover(e[12], e[14], r, r, (bin) => {
+            bin.ceiling = Math.max(bin.ceiling, top);
+            bin.trees.push(e[12], e[14], r, top);
+          });
           continue;
         }
         // Project the three transformed half axes onto the horizontal plane.
@@ -202,9 +209,10 @@ export class Obstacles {
             };
           },
         };
-        this.cover(x, z, Math.abs(u) * w + Math.abs(v) * d, Math.abs(v) * w + Math.abs(u) * d, (bin) =>
-          bin.solids.push(solid),
-        );
+        this.cover(x, z, Math.abs(u) * w + Math.abs(v) * d, Math.abs(v) * w + Math.abs(u) * d, (bin) => {
+          bin.ceiling = Math.max(bin.ceiling, solid.top);
+          bin.solids.push(solid);
+        });
       }
     });
   }
@@ -213,8 +221,12 @@ export class Obstacles {
   // the smaller hard clearance, without the approach ramp.
   height(x: number, z: number, tide: number, eyeY?: number) {
     const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(z / cell)));
+    return this.heightIn(bin, x, z, tide, eyeY);
+  }
+
+  private heightIn(bin: Bin | undefined, x: number, z: number, tide: number, eyeY?: number) {
     let top = eyeY ?? -Infinity;
-    if (!bin) return top;
+    if (!bin || bin.ceiling + clearance + Math.max(0, tide) <= top) return top;
     const pad = eyeY === undefined ? 0.63 : margin + approach;
     function lift(y: number, distance: number) {
       if (eyeY === undefined) return y;
@@ -222,7 +234,7 @@ export class Obstacles {
     }
     const trees = bin.trees;
     for (let i = 0; i < trees.length; i += 4) {
-      const y = trees[i + 3] + 0.88;
+      const y = trees[i + 3] + clearance;
       if (y <= top) continue;
       const dx = x - trees[i],
         dz = z - trees[i + 1],
@@ -231,7 +243,7 @@ export class Obstacles {
       if (d2 <= (r + pad) ** 2) top = Math.max(top, lift(y, Math.sqrt(d2) - r));
     }
     for (const s of bin.solids) {
-      const y = s.top + 0.88 + (s.floating ? tide : 0);
+      const y = s.top + clearance + (s.floating ? tide : 0);
       if (y <= top) continue;
       const distance = s.distance(x, z);
       if (distance <= pad) top = Math.max(top, lift(y, distance));
@@ -251,13 +263,19 @@ export class Obstacles {
     for (let i = steps; i >= 1; i--) {
       const t = i / steps;
       if (t * span < 35) break;
+      const strength = T.MathUtils.smoothstep(t * span, 35, 70);
       for (let side = -2; side <= 2; side++) {
         const offset = side * 0.038 * (1 - t + 0.12);
         const x = target.x + dx * t - dz * offset;
         const z = target.z + dz * t + dx * offset;
-        const y = this.height(x, z, tide) + 4 - Math.abs(side) * 1.5;
+        // Skip a cell only if even its highest roof or tree at the current
+        // tide cannot lift the already cleared line of sight.
+        const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(z / cell)));
+        if (!bin) continue;
+        const ceiling = bin.ceiling + clearance + Math.max(0, tide) + 4 - Math.abs(side) * 1.5;
+        if (target.y + ((ceiling - target.y) * strength) / t <= eye.y) continue;
+        const y = this.heightIn(bin, x, z, tide) + 4 - Math.abs(side) * 1.5;
         if (y > target.y) {
-          const strength = T.MathUtils.smoothstep(t * span, 35, 70);
           eye.y = Math.max(eye.y, target.y + ((y - target.y) * strength) / t);
         }
       }
@@ -273,11 +291,18 @@ export class Obstacles {
     const dx = eye.x - previous.x,
       dz = eye.z - previous.z;
     const steps = Math.ceil(Math.hypot(dx, dz) / 0.4);
+    // Anything below both endpoints can neither block the sweep nor
+    // increase its peak if another obstacle does block it.
+    const floor = Math.min(previous.y, eye.y);
     let peak = -Infinity,
       blocked = false;
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
-      const y = this.height(previous.x + dx * t, previous.z + dz * t, tide);
+      const x = previous.x + dx * t,
+        z = previous.z + dz * t;
+      const bin = this.bins.get(key(Math.floor(x / cell), Math.floor(z / cell)));
+      if (!bin || bin.ceiling + clearance + Math.max(0, tide) <= floor) continue;
+      const y = this.heightIn(bin, x, z, tide);
       peak = Math.max(peak, y);
       if (y > T.MathUtils.lerp(previous.y, eye.y, t) + 0.01) blocked = true;
     }

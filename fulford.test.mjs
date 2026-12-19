@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -18,6 +18,8 @@ import {
   getFulfordStop,
   parseFulfordHash,
 } from './fulford/views.ts';
+import { car, parking } from './downtown/car.ts';
+import dimensions from './downtown/vehicles.json' with { type: 'json' };
 import { floatTide } from './fulford/floats.ts';
 import { gunzipSync } from 'node:zlib';
 import {
@@ -238,7 +240,26 @@ test('public/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', asy
     const mesh = gltf.scene.getObjectByName(name.replaceAll(' ', '_'));
     assert.ok(mesh instanceof T.Mesh && mesh.geometry.hasAttribute('color'), name);
   }
-  const planting = JSON.parse(gltf.scene.getObjectByName('Village_streetscape').userData.planting);
+  const streets = gltf.scene.getObjectByName('Village_streetscape').userData;
+  const planting = JSON.parse(streets.planting);
+  const spots = JSON.parse(streets.vehicles);
+  assert.equal(spots.length, 27);
+  assert.equal(new Set(spots.map(([, x, , z]) => x + ',' + z)).size, spots.length);
+  assert.equal(gltf.scene.getObjectByName('Finish_parking'), undefined);
+  const detailed = new URL('./downtown/parked.glb', import.meta.url);
+  if (existsSync(detailed)) {
+    const fleet = readFileSync(detailed);
+    const { nodes } = JSON.parse(fleet.subarray(20, 20 + fleet.readUInt32LE(12)));
+    assert.deepEqual(new Set(nodes.map(node => node.name)), new Set(Object.keys(dimensions)));
+  }
+  for (const [name, x, y, z, yaw, colour] of spots) {
+    assert.ok(Object.hasOwn(dimensions, name));
+    assert.ok([x, y, z, yaw].every(Number.isFinite));
+    assert.match(colour, /^#[0-9a-f]{6}$/i);
+  }
+  // The first SUV points west and south along lane one, towards the ramp.
+  const lead = spots.find(row => row[5] === '#2b4a6f');
+  assert.ok(Math.cos(lead[4]) < -0.8 && -Math.sin(lead[4]) < -0.5);
   const species = new Set(['fir', 'maple', 'arbutus', 'douglas', 'shrub', 'grass', 'bloom', 'crimson']);
   assert.deepEqual(new Set(planting.map((row) => row[0])), species);
   assert.ok(planting.every((row) => row.length === 5 && row.slice(1).every(Number.isInteger) && row[4] > 0));
@@ -319,6 +340,52 @@ test('the Mercantile stop keeps the full porch fascia in frame on portrait phone
         Math.abs(point.x) < 0.95 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1,
         `Fascia outside the safe frame at ${width}×${height}`,
       );
+    }
+  }
+});
+
+test('both villages share one car decode and switch detail in world coordinates', async (t) => {
+  const source = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial());
+  source.name = 'saloon';
+  const load = t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({
+    scene: new T.Group().add(source),
+  }));
+  const lots = [new T.Vector3(), new T.Vector3(east, 0, south)].map((origin) => {
+    const group = new T.Group();
+    group.position.copy(origin);
+    const matrix = new T.Matrix4().makeRotationY(0.42).setPosition(11, 3, 4);
+    const colour = new T.Color('#556976');
+    const model = { add(shape, x, y, z, w, h, d, paint, angle) {
+      assert.equal(shape.name, 'saloon');
+      const far = new T.InstancedMesh(shape, new T.MeshBasicMaterial(), 1);
+      far.setMatrixAt(0, new T.Matrix4().makeRotationY(angle).setPosition(x, y, z));
+      far.setColorAt(0, new T.Color(paint));
+      group.add(far);
+    } };
+    car(model, 11, 3, 4, '#556976', 0.42, { model: 'saloon', noseIn: true });
+    const { promise, resolve } = Promise.withResolvers();
+    const radius = origin.x === east ? 320 : 76;
+    const update = parking(group, resolve, radius, 'https://example.org/vehicles.glb');
+    const eye = origin.clone().add(new T.Vector3(11, 3, 4));
+    update(eye.clone().setY(350));
+    return { group, eye, matrix, colour, radius, update, ready: promise };
+  });
+  assert.equal(load.mock.callCount(), 0);
+  for (const lot of lots) lot.update(lot.eye);
+  await Promise.all(lots.map(lot => lot.ready));
+  assert.equal(load.mock.callCount(), 1);
+  for (const { group, eye, matrix, colour, radius, update } of lots) {
+    const [far, near] = group.children;
+    assert.equal(near.geometry, source.geometry);
+    assert.equal(near.material, source.material);
+    assert.equal(near.count, 1);
+    assert.equal(far.visible, false);
+    assert.deepEqual(near.instanceMatrix.array, Float32Array.from(matrix.elements));
+    assert.deepEqual(near.instanceColor.array, Float32Array.from(colour.toArray()));
+    for (const [distance, count] of [[radius + 4, 1], [radius + 11, 0], [radius + 4, 0], [radius - 1, 1]]) {
+      update(eye.clone().add(new T.Vector3(distance, 0, 0)));
+      assert.equal(near.count, count);
+      assert.equal(far.count, 1 - count);
     }
   }
 });

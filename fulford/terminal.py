@@ -13,7 +13,9 @@ Evidence sources used for coordinates and proportions:
 - Public terminal views of BC Ferries Fulford Harbour signage, railings and ramp
 """
 
+import json
 import math
+from pathlib import Path
 from model import box, beam, poly, cone, prism, surface
 
 # ---------------------------------------------------------------------------
@@ -69,10 +71,6 @@ COL_SIGN_RED = '#c9322c'
 COL_SIGNAL_GREEN = '#38a856'
 COL_LAMP_GLOW = '#fff2c6'
 COL_WOOD_BENCH = '#9a7149'
-COL_TIRE = '#222428'
-COL_HUB = '#adb2b8'
-COL_HEADLIGHT = '#f4f0d8'
-COL_TAILLIGHT = '#c82828'
 
 # ---------------------------------------------------------------------------
 # Calibrated 11-lane ground frame (EPSG:3157 -> local x, z)
@@ -1207,107 +1205,23 @@ def _build_lighting():
 
 
 # ---------------------------------------------------------------------------
-# 7. Realistic Multi-Part Queued Vehicles (Sedans, SUVs, Pickups, Vans, Wagons)
-# ---------------------------------------------------------------------------
+# 7. Parked vehicles. Export only placements. The contact bake uses the
+# same dimensions as the shared island silhouettes, in metres.
+vehicles = []
+fleet = json.loads((Path(__file__).parents[1] / 'downtown/vehicles.json').read_text())
+
+
 def build_vehicle(cx, cz, h_ground, angle, style, body_color):
-    """Build a detailed multi-part vehicle resting on h_ground facing angle."""
-    # Archetype dimensions: (length, width, body_h, cab_len, cab_off_u, cab_h)
-    specs = {
-        'sedan':     (4.55, 1.80, 0.72, 2.25, -0.18, 0.56),
-        'hatchback': (4.05, 1.76, 0.74, 2.35, -0.35, 0.58),
-        'suv':       (4.70, 1.92, 0.84, 2.85, -0.38, 0.68),
-        'wagon':     (4.72, 1.84, 0.74, 2.80, -0.40, 0.58),
-        'pickup':    (5.35, 1.98, 0.88, 2.05, 0.15, 0.68),
-        'van':       (5.05, 1.96, 0.92, 3.65, -0.32, 0.88),
-    }
-    L, W, bh, cab_l, cab_u, cab_h = specs[style]
-    clearance = 0.24
-    wheel_r = 0.34 if style in ('pickup', 'suv', 'van') else 0.30
-    wheel_w = 0.22
-
-    # 4 Wheels (dark tires + metallic hubcaps)
-    axles_u = (L * 0.31, -L * 0.31)
-    for au in axles_u:
-        for side in (-1, 1):
-            av = side * (W * 0.5 - wheel_w * 0.35)
-            def wheel(radius, offset):
-                return [(*_local_pt(cx, cz, angle, au + radius * math.cos(k*math.tau/12),
-                                     av + side * offset),
-                         h_ground + wheel_r + radius * math.sin(k*math.tau/12)) for k in range(12)]
-            prism(wheel(wheel_r, -.11), wheel(wheel_r, .11), COL_TIRE)
-            prism(wheel(wheel_r*.56, .11), wheel(wheel_r*.56, .13), COL_HUB)
-            prism(wheel(wheel_r*.26, .13), wheel(wheel_r*.26, .14), COL_STEEL_DARK)
-
-    # Dark lower bumper/rocker sill trim
-    _box_local(cx, cz, angle, 0.0, 0.0, h_ground + clearance - 0.05,
-               L + 0.06, W - 0.04, 0.22, COL_RUBBER)
-
-    if style == 'pickup':
-        # Front hood + cab lower body
-        _box_local(cx, cz, angle, L * 0.14, 0.0, h_ground + clearance + 0.10,
-                   L * 0.72, W, bh - 0.08, body_color)
-        # Rear pickup bed side walls + tailgate + recessed dark bed floor
-        bed_u = -L * 0.28
-        bed_l = L * 0.42
-        _box_local(cx, cz, angle, bed_u, 0.0, h_ground + clearance + 0.10,
-                   bed_l, W, 0.32, COL_RUBBER)
-        for side in (-1, 1):
-            _box_local(cx, cz, angle, bed_u, side * (W * 0.5 - 0.09),
-                       h_ground + clearance + 0.38, bed_l, 0.18, bh - 0.36, body_color)
-        _box_local(cx, cz, angle, -L * 0.5 + 0.09, 0.0,
-                   h_ground + clearance + 0.38, 0.18, W, bh - 0.36, body_color)
-    else:
-        # Full lower body shell
-        _box_local(cx, cz, angle, 0.0, 0.0, h_ground + clearance + 0.10,
-                   L, W, bh - 0.08, body_color)
-
-    # Upper greenhouse / cabin
-    h_belt = h_ground + clearance + bh + 0.02
-    def cabin(u, length, width, height):
-        return [(*_local_pt(cx, cz, angle, u + du*length/2, dv*width/2), h_belt + height)
-                for du,dv in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-    sill = cabin(cab_u, cab_l * 1.06, W * .93, 0)
-    roof_length = cab_l * (.67 if style == 'sedan' else .81)
-    top = cabin(cab_u - .16, roof_length, W * .80, cab_h * .90)
-    prism(sill, top, COL_GLASS)
-    with surface('glass'):
-        base=cabin(cab_u,cab_l*1.065,W*.935,0)
-        edge=cabin(cab_u-.16,roof_length+.012,W*.805,cab_h*.90)
-        for j in range(4):
-            poly([base[j-1],base[j],edge[j],edge[j-1]],COL_GLASS)
-    for side in (-1,1):
-        for u in (cab_u-cab_l*.52,cab_u,cab_u+cab_l*.52):
-            _box_local(cx,cz,angle,u,side*(W*.5+.002),h_ground+.41,.014,.011,bh-.16,'#444848')
-        _box_local(cx,cz,angle,0,side*(W*.5+.002),h_ground+.43,L*.87,.025,.045,COL_RUBBER)
-    prism(top, cabin(cab_u - .16, roof_length * .95, W * .77, cab_h), body_color)
-    for start,end in zip(sill,top):
-        beam(start,end,.085,body_color)
-    for side in (-1,1):
-        beam((*_local_pt(cx,cz,angle,cab_u,side*W*.465),h_belt),
-             (*_local_pt(cx,cz,angle,cab_u,side*W*.4),h_belt + cab_h*.9),.075,COL_STEEL_DARK)
-        for u in (cab_u - .24*cab_l, cab_u + .08*cab_l):
-            _box_local(cx, cz, angle, u, side * W*.50, h_belt - .14, .19,.04,.045,COL_HUB)
-
-    # Roof rack rails on SUVs and wagons (classic Salt Spring detail!)
-    if style in ('suv', 'wagon'):
-        for side in (-1, 1):
-            _box_local(cx, cz, angle, cab_u - 0.05, side * (W * 0.34),
-                       h_belt + cab_h * 1.02, cab_l * 0.72, 0.06, 0.07, COL_STEEL_DARK)
-
-    # Side mirrors
-    for side in (-1, 1):
-        _box_local(cx, cz, angle, cab_u + cab_l * 0.38, side * (W * 0.5 + 0.08),
-                   h_belt + 0.04, 0.18, 0.14, 0.12, body_color)
-
-    # Headlights (+u front) and red taillights (-u rear)
-    for side in (-1, 1):
-        _box_local(cx, cz, angle, L * 0.5 + 0.01, side * (W * 0.34),
-                   h_ground + clearance + bh * 0.55, 0.05, 0.36, 0.16, COL_HEADLIGHT)
-        _box_local(cx, cz, angle, -L * 0.5 - 0.01, side * (W * 0.35),
-                   h_ground + clearance + bh * 0.60, 0.05, 0.34, 0.16, COL_TAILLIGHT)
-    # Front grille
-    _box_local(cx, cz, angle, L * 0.5 + 0.015, 0.0,
-               h_ground + clearance + bh * 0.40, 0.04, W * 0.44, 0.24, COL_RUBBER)
+    name = {'sedan': 'saloon', 'suv': 'trail', 'hatchback': 'compact',
+            'van': 'trail', 'wagon': 'wagon', 'pickup': 'pickup'}[style]
+    # Positive rotation in the XZ plane is negative yaw around Three's Y axis.
+    vehicles.append([name, cx, h_ground, cz, -angle, body_color])
+    length, height, width, cab, offset = fleet[name]
+    belt = height * .54
+    with surface('parking'):
+        box(cx, cz, h_ground + belt / 2 + .16, length, width, belt - .16, body_color, angle)
+        x, z = _local_pt(cx, cz, angle, offset, 0)
+        box(x, z, h_ground + (belt + height) / 2, cab, width * .92, height - belt, body_color, angle)
 
 
 def _build_vehicles():

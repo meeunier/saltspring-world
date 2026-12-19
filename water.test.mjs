@@ -221,3 +221,18 @@ test('the WebGPU mirror refreshes on tracking, tide, paused moves, zoom and cloc
   assert.equal(refresh(camera, 1.34, 1, false), true);
   assert.equal(refresh(camera, 0, 1, false), true);
 });
+
+test('original water keeps the half-float reflection and skips wind simulation when selected at startup', () => {
+  const { scene, sea } = waterScene();
+  const material = sea.material;
+  const geometry = sea.geometry;
+  const renderer = mockRenderer(['EXT_color_buffer_half_float']);
+  const water = harbourWater(renderer, scene, false);
+  water.update(7, true);
+  assert.equal(renderer.renders, 0);
+  assert.equal(sea.geometry, geometry);
+  assert.equal(sea.material, material);
+  assert.equal(sea.userData.refreshReflection, true);
+  assert.equal(sea.material.uniforms.mirrorSampler.value.type, T.HalfFloatType);
+  assert.equal(water.height(), undefined);
+});

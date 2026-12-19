@@ -1,3 +1,7 @@
+import { mapRenderer } from './gpu/preference';
+import { buildWorldUrl } from './world/codec';
+import { connectChat, mapPrompt } from './chat-handoff.ts';
+import { personalWorld } from './personal-world';
 import { wheelInput, type WheelPreference } from './wheel';
 import { rememberMap, constrained } from './network/connection';
 import { crossingLift, east, fulford, islandView, legacyView, lens, maxRadius, nearFulford, south, travelDuration, worldPose } from './island/navigation';
@@ -7,7 +11,6 @@ import { setupMovementHint } from './movement-hint';
 import { rescueLaunch, rescueLaunchPose } from './boats/rescue-launch';
 import { expedition, expeditionPose } from './boats/expedition';
 import { sloop } from './boats/sloop';
-import { MotionResolution } from './resolution';
 import { motorYacht } from './boats/motor-yacht';
 import { cruiser } from './boats/cruiser';
 import { pilothouseBerth } from './boats/pilothouse';
@@ -17,7 +20,7 @@ import { openingScene } from './overview/view';
 import { overviewUrl, skylineUrl } from './overview/source';
 import { isOverview } from './overview/codec';
 import { dinghyDock } from './boats/dinghy-dock';
-import { dragMode, gestures, interruptsTravel, pinchRotation, waterOffset, type Drag, type Pinch, type Point } from './gestures';
+import { dragMode, gestures, interruptsTravel, pinchRotation, waterOffset, overviewTilt, ZoomSteps, type Drag, type Pinch, type Point } from './gestures';
 import { buoyPoint } from './moorings';
 import { motorYachtTilt, initialView, overviewScale, pillApproach, placeCamera, shoreZoomFloor, streetTilt, storefrontZoom, views } from './camera';
 import { shopStops } from './downtown/stops';
@@ -51,6 +54,17 @@ import {
   type SharePayload,
   type SpotAnchor,
 } from './spot-share';
+import {
+  buildStorefrontBuildUrl,
+  getStorefrontContext,
+  isStorefrontBuildHash,
+  parseStorefrontBuildHash,
+  resolveStorefrontAtWorldPoint,
+  type LocalPoint,
+  type StorefrontBuild,
+  type StorefrontContext,
+} from './storefront-chat/spec';
+import { mountStorefrontBuild, type MountedStorefrontBuild } from './storefront-chat/scene';
 import * as T from 'three';
 import '@ui-sdk/web/button';
 import '@ui-sdk/web/popover';
@@ -226,10 +240,10 @@ async function start() {
         void import('./lighting/load').then(module => module.warmLighting()).catch(() => {});
       loading.dataset.stage = 'village';
       stage.textContent = 'Building the village…';
-    });
+    }, spectralWater);
   }
   const params = new URLSearchParams(location.search);
-  const preferGPU = !!navigator.gpu && !params.has('webgl') && params.get('water') !== 'webgl';
+  const { preferGPU, spectralWater } = mapRenderer(navigator, params);
   let native: Awaited<ReturnType<typeof import('./gpu/renderer').worldRenderer>>;
   async function upgrade() {
     if (!preferGPU) return;
@@ -322,6 +336,9 @@ async function start() {
   const sample = (x: number, z: number) => terrain.meshHeight(x, z);
   let island = contours.islandTerrain(opening && !aerial ? await contours.fetchRelief() : contours.data, sample);
   scene.add(island.land);
+  let warmIslandAt: number | undefined;
+  let islandLight: { value: number } | undefined;
+  let loadingIslandLight = false;
   if (aerial) {
     // The opening mesh uses unlit shaders. Light only the new terrain until refinement.
     scene.add(new T.HemisphereLight(0xfff8e6, 0xa8c6ac, 3.4));
@@ -337,6 +354,7 @@ async function start() {
   let current: View = initialView(location.hash),
     selected: { name: string; key?: string } | undefined,
     orbitMode = false;
+  const zoomSteps = new ZoomSteps();
   let goal = overview(current),
     pose = { ...goal },
     from = { ...pose },
@@ -358,9 +376,24 @@ async function start() {
   const spotSubtitle = get('#spot-subtitle');
   const spotNativeShare = get<HTMLButtonElement>('#spot-native-share');
   const spotCopyLink = get<HTMLButtonElement>('#spot-copy-link');
+  const spotCreate = get<HTMLButtonElement>('#spot-create');
   const spotStatus = get<HTMLOutputElement>('#spot-share-status');
   const spotFallback = get('#spot-fallback');
   const spotUrlInput = get<HTMLInputElement>('#spot-url-input');
+  const buildError = get('#build-error');
+  const buildErrorText = get('#build-error-text');
+  const buildCard = get('#build-card');
+  const buildTitle = get('#build-title');
+  const buildSubtitle = get('#build-subtitle');
+  const buildSubmitDialog = get<HTMLDialogElement>('#build-submit-dialog');
+  const buildSubmitMeta = get('#build-submit-meta');
+  let proposal: {label: string; url: string} | undefined;
+  const buildSubmitConsent = get<HTMLInputElement>('#build-submit-consent');
+  const reviewSend = get<HTMLButtonElement>('#review-send');
+  const reviewNote = get<HTMLTextAreaElement>('#review-note');
+  let reviewId = 0;
+  let correction = '';
+  const buildSubmitStatus = get<HTMLOutputElement>('#build-submit-status');
   const shareViewPopover = get('#share-view-popover');
   const viewNativeShare = get<HTMLButtonElement>('#view-native-share');
   const viewCopyLink = get<HTMLButtonElement>('#view-copy-link');
@@ -371,11 +404,12 @@ async function start() {
   spotNativeShare.hidden = !canNativeShare;
   viewNativeShare.hidden = !canNativeShare;
   let activeSpot: SpotAnchor | undefined;
+  let activeSpotStorefront: { storefront: StorefrontContext; localHit: LocalPoint } | undefined;
+  let activeBuild: MountedStorefrontBuild | undefined;
   let sharedViewActive = false;
   let sharedZoom = 1;
   let spotBoatTrack: { boatId: MovingBoatId; lastPos: T.Vector3 } | undefined;
-  let spotStatusTimer: number | undefined;
-  let viewStatusTimer: number | undefined;
+  const statusTimers = new Map<string, number>();
   const renderedTarget = new T.Vector3(goal.x, goal.y, goal.z);
   const shoreNav = get('#shore-nav');
   const shoreSelect = get<HTMLSelectElement>('#shore-select');
@@ -402,7 +436,7 @@ async function start() {
   let shoreTarget = pickFronts(allStops);
   let stops = shoreStops;
   function isFreeOverview() {
-    if (walking || selected || tracking || fuelView) return false;
+    if (walking || selected || tracking || fuelView || activeBuild) return false;
     if (shore) return shore === stops[0];
     if (aircraftView) return aircraftView === field || aircraftView === taxiway;
     return true;
@@ -421,22 +455,30 @@ async function start() {
   };
   function syncMapControls() {
     reset.hidden = walking ||
-      (current === 'harbour' && !shore && !selected && panorama.hidden && !adjustedOverview && !sharedViewActive && !activeSpot);
+      (current === 'harbour' && !shore && !selected && panorama.hidden && !adjustedOverview && !sharedViewActive && !activeSpot && !activeBuild);
     orbitButton.hidden = !isFreeOverview();
     get('#pan-steps').hidden = !isFreeOverview();
     orbitButton.setAttribute('aria-pressed', String(orbitMode));
   }
-  function setStatus(el: HTMLOutputElement, text: string, which: 'spot' | 'view') {
-    if (which === 'spot') window.clearTimeout(spotStatusTimer);
-    else window.clearTimeout(viewStatusTimer);
+  function setStatus(el: HTMLOutputElement, text: string, which: string) {
+    const prev = statusTimers.get(which);
+    if (prev !== undefined) window.clearTimeout(prev);
     el.textContent = text;
     if (!text) return;
     const id = window.setTimeout(() => {
       if (el.textContent === text) el.textContent = '';
     }, 2600);
-    if (which === 'spot') spotStatusTimer = id;
-    else viewStatusTimer = id;
+    statusTimers.set(which, id);
   }
+  function hideBuildError() {
+    buildError.hidden = true;
+    buildErrorText.textContent = '';
+  }
+  function showBuildError(message: string) {
+    buildErrorText.textContent = message;
+    buildError.hidden = false;
+  }
+  get('#build-error-dismiss').onclick = hideBuildError;
   function hideSharePopover() {
     if (shareViewPopover.matches(':popover-open')) shareViewPopover.hidePopover();
   }
@@ -470,16 +512,36 @@ async function start() {
     spotPin.style.transform = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0)`;
     spotPin.hidden = false;
   }
-  function setSpotPin(anchor: SpotAnchor, animate = true) {
+  function setSpotPin(
+    anchor: SpotAnchor,
+    animate = true,
+    storefrontMatch?: { storefront: StorefrontContext; localHit: LocalPoint },
+  ) {
     hideSharePopover();
+    correction = '';
     activeSpot = anchor;
-    const { title, subtitle } = spotHeading(anchor);
-    spotTitle.textContent = title;
-    spotSubtitle.textContent = subtitle ?? '';
-    spotSubtitle.hidden = !subtitle;
+    if (!storefrontMatch && anchor.frame === 'world') {
+      storefrontMatch = resolveStorefrontAtWorldPoint(new T.Vector3(anchor.x, anchor.y, anchor.z), terrain.ground);
+    }
+    activeSpotStorefront = storefrontMatch;
+    spotCreate.hidden = anchor.frame === 'boat';
+    if (storefrontMatch) {
+      spotTitle.textContent = storefrontMatch.storefront.name;
+      spotSubtitle.textContent = storefrontMatch.storefront.address;
+      spotSubtitle.hidden = false;
+    } else {
+      const { title, subtitle } = spotHeading(anchor);
+      const water = anchor.frame === 'tide' && Math.abs(anchor.y) < 0.05;
+      const fulfordBay = Math.hypot(anchor.x - east, anchor.z - south) < 750;
+      spotTitle.textContent = title !== 'Pinned spot' ? title
+        : fulfordBay ? 'Fulford Harbour' : water ? 'On the water' : 'On the island';
+      spotSubtitle.textContent = water ? 'Open water' : subtitle ?? 'Selected spot';
+      spotSubtitle.hidden = false;
+    }
     spotFallback.hidden = true;
     spotUrlInput.value = '';
     setStatus(spotStatus, '', 'spot');
+    if (activeBuild) buildCard.hidden = true;
     spotCard.hidden = false;
     spotPin.classList.remove('dropping');
     if (animate && !reduced.matches) {
@@ -493,10 +555,12 @@ async function start() {
   function clearSpotPin(cleanHash = true) {
     if (!activeSpot && spotCard.hidden && spotPin.hidden) return;
     activeSpot = undefined;
+    activeSpotStorefront = undefined;
     spotBoatTrack = undefined;
     spotPin.hidden = true;
     spotPin.classList.remove('dropping');
     spotCard.hidden = true;
+    if (activeBuild) buildCard.hidden = false;
     spotFallback.hidden = true;
     spotUrlInput.value = '';
     setStatus(spotStatus, '', 'spot');
@@ -505,6 +569,76 @@ async function start() {
     }
     syncMapControls();
     lastFrame = '';
+  }
+  function clearPreview(navigateToStop = false) {
+    if (personal.visible) {
+      personal.close();
+      buildSubmitDialog.close();
+      if (navigateToStop) history.replaceState(null, '', buildLiveShareUrl(false));
+    }
+    proposal = undefined;
+    const shopKey = activeBuild?.storefront.key;
+    if (activeBuild) {
+      buildSubmitDialog.close();
+      buildSubmitConsent.checked = false;
+      activeBuild.dispose();
+      activeBuild = undefined;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    buildCard.hidden = true;
+    syncMapControls();
+    lastFrame = '';
+    if (navigateToStop && shopKey) {
+      const stop = downtown.find((s) => !s.hash && s.key === shopKey);
+      if (stop) showShore(stop);
+      else go('harbour');
+    }
+  }
+  function currentBuildShareUrl() {
+    if (!activeBuild) return location.href;
+    const sky = SKY_NAMES[Math.round(T.MathUtils.clamp(targetPhase, 0, 2))] ?? DEFAULT_SKY;
+    return buildStorefrontBuildUrl(location.href, {
+      ...activeBuild.build,
+      sky: sky === DEFAULT_SKY ? undefined : sky,
+    });
+  }
+  function openReview(pin: boolean) {
+    if (pin ? !activeSpot : !activeBuild && !proposal) return;
+    heldKeys.clear();
+    walkPad.reset();
+    const id = ++reviewId;
+    const fragment = new URL(pin ? buildLiveShareUrl(true) : proposal?.url ?? currentBuildShareUrl()).hash;
+    buildSubmitMeta.textContent = pin ? spotTitle.textContent : proposal?.label ?? activeBuild!.storefront.name + ' · ' + activeBuild!.build.title;
+    get('#review-label').textContent = pin ? 'What should change here?' : 'Notes for Antoine (optional)';
+    buildSubmitConsent.checked = false;
+    buildSubmitConsent.disabled = reviewNote.disabled = false;
+    reviewNote.value = pin ? correction : '';
+    buildSubmitStatus.textContent = '';
+    const refresh = () => { reviewSend.disabled = !buildSubmitConsent.checked || (pin && !reviewNote.value.trim()); };
+    buildSubmitConsent.onchange = reviewNote.oninput = refresh;
+    refresh();
+    reviewSend.onclick = async () => {
+      if (reviewSend.disabled || !buildSubmitConsent.checked) return;
+      reviewSend.disabled = buildSubmitConsent.disabled = reviewNote.disabled = true;
+      buildSubmitStatus.textContent = 'Sending…';
+      try {
+        const response = await fetch('/api/review', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({fragment, note:reviewNote.value, consent:true}),
+          signal:AbortSignal.timeout(20000),
+        });
+        if (!response.ok) throw new Error();
+        const {receipt} = await response.json();
+        if (typeof receipt !== 'string' || !/^[a-f0-9]{24}$/.test(receipt)) throw new Error();
+        if (id === reviewId) buildSubmitStatus.textContent = 'Received for review. Reference ' + receipt;
+      } catch {
+        if (id !== reviewId) return;
+        buildSubmitStatus.textContent = 'Couldn’t confirm receipt. Try again with the same details.';
+        buildSubmitConsent.disabled = reviewNote.disabled = false;
+        refresh();
+      }
+    };
+    buildSubmitDialog.showModal();
   }
   function buildLiveShareUrl(includePin: boolean) {
     const sky = SKY_NAMES[Math.round(T.MathUtils.clamp(targetPhase, 0, 2))] ?? DEFAULT_SKY;
@@ -584,7 +718,58 @@ async function start() {
   }
   spotCopyLink.onclick = () => void handleCopy(true);
   spotNativeShare.onclick = () => void handleNativeShare(true);
+  const personal = personalWorld({
+    scene: () => scene,
+    ground: (x,z) => terrain.ground(x,z),
+    invalidate() { lastFrame = ''; renderer.shadowMap.needsUpdate = true; },
+    focus(item, snap) {
+      const bird = item.kind === 'swans';
+      const shop = item.buildHash ? parseStorefrontBuildHash(item.buildHash) : undefined;
+      const stop = shop?.ok ? downtown.find(s => s.key === shop.build.shopKey) : undefined;
+      const r = stop?.min ?? (bird ? 10 : 14);
+      const level = -2.65 + Number(slider.value) * 0.032;
+      applySharePayload({ kind: 'view', camera: {
+        x: stop?.x ?? item.x, z: stop?.z ?? item.z,
+        y: (item.water ? level : 0) + item.y + (bird ? 0.18 : 1.35),
+        angle: stop?.angle ?? -0.55, tilt: stop?.tilt ?? (bird ? 0.37 : 0.24),
+        r, zoom: storefrontZoom(r, stop?.width ?? (bird ? (item.count && item.count > 2 ? 7 : 5.7) * Math.max(1, item.scale) : 9), camera.aspect, camera.fov),
+        sky: SKY_NAMES[Math.round(targetPhase)] ?? 'day', tide: Number(slider.value),
+      }}, snap);
+      orbitMode = true;
+      syncMapControls();
+    },
+  });
+  connectChat(() => {
+    heldKeys.clear();
+    walkPad.reset();
+    const shop = activeSpot ? activeSpotStorefront?.storefront :
+      shore && !adjustedOverview ? getStorefrontContext(shore.key, terrain.ground) : undefined;
+    const pin = activeSpot ? buildLiveShareUrl(true) : undefined;
+    if (shop) return mapPrompt(location.href, { shop, hit: activeSpotStorefront?.localHit }, pin);
+    // The centre ray at the dock hits the deck. Start in the adjoining
+    // channel for this view. An explicit pin always takes precedence.
+    if (!activeSpot && !adjustedOverview && (shore?.key === 'fulford-docks' || shore?.key === 'fulford' || (!shore && current === 'fulford'))) {
+      return mapPrompt(location.href, { point: {x: 3563.8, y: 0, z: 9904.8}, water: true, name: 'Fulford Harbour' });
+    }
+    const level = -2.65 + Number(slider.value) * 0.032;
+    const hit = activeSpot ?? pickVisibleSpot(pose.r >= 4200 ? island.wide : scene, camera, 0, 0, level, canvas.height)?.anchor;
+    const point = hit && hit.frame !== 'boat' ? hit : renderedTarget;
+    const water = hit?.frame === 'tide' || ((!hit || hit.frame === 'boat') && island.ground(point.x, point.z) <= level);
+    const nearFulford = Math.hypot(point.x - east, point.z - south) < 750;
+    return mapPrompt(location.href, {
+      point: { x: point.x, y: water ? 0 : hit?.frame === 'world' ? point.y : island.ground(point.x, point.z), z: point.z },
+      water, name: nearFulford ? 'Fulford Harbour' : 'Salt Spring Island',
+    }, pin);
+  }, () => showBuildError('Move closer to the island and try again.'));
   get('#spot-dismiss').onclick = () => clearSpotPin(true);
+  get('#build-dismiss').onclick = () => clearPreview(true);
+  get('#build-submit').onclick = () => openReview(false);
+  get('#spot-correct').onclick = () => openReview(true);
+  buildSubmitDialog.addEventListener('click', (e) => {
+    if (e.target !== buildSubmitDialog) return;
+    const b = buildSubmitDialog.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) buildSubmitDialog.close();
+  });
   viewCopyLink.onclick = () => void handleCopy(false);
   viewNativeShare.onclick = () => void handleNativeShare(false);
   shareViewPopover.addEventListener('toggle', () => {
@@ -625,6 +810,8 @@ async function start() {
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    clearPreview(false);
+    hideBuildError();
     const entering = !shore || pins.contains(document.activeElement);
     const southern = fulford.includes(stop);
     if (stop === fulford[0]) return go('fulford');
@@ -693,9 +880,8 @@ async function start() {
   });
   get('#leave-fuel').onclick = () => go('harbour');
   let priorityPin: HTMLButtonElement | undefined;
-  const resolution = new MotionResolution();
   function resize() {
-    renderer.setPixelRatio(resolution.reset(devicePixelRatio));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -704,7 +890,7 @@ async function start() {
   window.addEventListener('resize', () => {
     resize();
     updateSpotPin();
-    if (walking || adjustedOverview) return;
+    if (walking || adjustedOverview || personal.visible || activeBuild) return;
     if (shore) travel(stopPose(shore));
     else if (fuelView) travel(fuelPose(fuelView, camera.aspect));
     else if (aircraftView) travel(flightPose(aircraftView));
@@ -712,6 +898,7 @@ async function start() {
   });
   let visitingBoat = false;
   function travel(next: Pose, boat = false) {
+    zoomSteps.cancel();
     visitingBoat = boat;
     adjustedOverview = false;
     priorityPin = undefined;
@@ -886,6 +1073,7 @@ async function start() {
     lastFrame = '';
   }
   function enterWalk() {
+    clearPreview();
     if (!pedestrian) {
       clearSpotPin(false);
       link('walk');
@@ -943,6 +1131,8 @@ async function start() {
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    clearPreview(false);
+    hideBuildError();
     tracking = undefined;
     aircraftView = undefined;
     link(view);
@@ -971,6 +1161,8 @@ async function start() {
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    clearPreview(false);
+    hideBuildError();
     if (place.name === shoreStops[0].name) return showShore(shoreStops[0]);
     if (place.name === fuelViews[0] || place.name === dinghy || place.name === airDock)
       return look(place.name);
@@ -1012,6 +1204,8 @@ async function start() {
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    clearPreview(false);
+    hideBuildError();
     const { x, z, entry, site, key } = stop;
     if (key === 'place/fuel-dock') return look(fuelViews[0]);
     const waterfront = allStops.find((s) => 'place/' + s.key === key && !(downtown.includes(s) && s.hash));
@@ -1213,6 +1407,8 @@ async function start() {
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    clearPreview(false);
+    hideBuildError();
     const fuel = fuelViews.find((v) => v === name);
     if (!fuel || !fuelView) go('harbour');
     if (fuel) setFuelView(fuel);
@@ -1240,6 +1436,7 @@ async function start() {
   function applySharePayload(payload: SharePayload, snap: boolean) {
     stopWalk();
     hideSharePopover();
+    hideBuildError();
     tracking = undefined;
     aircraftView = undefined;
     shore = undefined;
@@ -1335,10 +1532,136 @@ async function start() {
     syncMapControls();
     lastFrame = '';
   }
+  function applyStorefrontBuild(build: StorefrontBuild, snap: boolean) {
+    stopWalk();
+    hideSharePopover();
+    hideBuildError();
+    clearSpotPin(false);
+    clearPreview(false);
+    tracking = undefined;
+    aircraftView = undefined;
+    shore = undefined;
+    shoreNav.hidden = true;
+    get('#explore-pub').hidden = true;
+    cardActions.replaceChildren();
+    cardActions.hidden = true;
+    setFuelView();
+    selected = undefined;
+    focusPin.hidden = true;
+    panorama.hidden = true;
+    panel.hidden = true;
+    current = 'harbour';
+
+    const storefront = getStorefrontContext(build.shopKey, terrain.ground);
+    if (!storefront) {
+      go('harbour');
+      showBuildError(`Couldn’t find storefront "${build.shopKey}" in Ganges.`);
+      return;
+    }
+
+    if (build.sky) {
+      const skyIndex = Math.max(0, SKY_NAMES.indexOf(build.sky));
+      const skyLabel = ['Day', 'Sunset', 'Night'][skyIndex] ?? 'Day';
+      targetPhase = skyIndex;
+      if (lightingControl.value !== skyLabel) lightingControl.value = skyLabel;
+      if (snap) phase = targetPhase;
+    }
+
+    activeBuild = mountStorefrontBuild(scene, build, storefront);
+    activeBuild.update(clock, phase, reduced.matches);
+    renderer.shadowMap.needsUpdate = true;
+
+    const stop = downtown.find((s) => !s.hash && s.key === build.shopKey);
+    const level = -2.65 + Number(slider.value) * 0.032;
+    const defaultR = stop ? stop.min : Math.max(10, storefront.width * 1.05);
+    const r = build.camera?.r ?? defaultR;
+    const angle = build.camera
+      ? storefront.yaw + T.MathUtils.degToRad(build.camera.angleDeg)
+      : (stop?.angle ?? storefront.yaw + 0.24);
+    const tilt = build.camera
+      ? T.MathUtils.degToRad(build.camera.tiltDeg)
+      : Math.max(stop?.tilt ?? 0.08, 0.08);
+    const targetY =
+      storefront.origin.y +
+      T.MathUtils.clamp(
+        Math.max(storefront.height * 0.45, (build.summary.bounds.maxY + Math.max(0, build.summary.bounds.minY)) * 0.5),
+        1.6,
+        storefront.height + 2.5,
+      );
+    const spanWidth = Math.max(
+      storefront.width,
+      stop?.width ?? storefront.width,
+      build.summary.bounds.maxX - build.summary.bounds.minX + 1.5,
+    );
+    const zoom = storefrontZoom(r, spanWidth, camera.aspect, camera.fov);
+
+    sharedViewActive = true;
+    sharedZoom = zoom;
+    adjustedOverview = true;
+    const nextPose: Pose = {
+      x: stop ? stop.x : storefront.origin.x,
+      y: targetY,
+      z: stop ? stop.z : storefront.origin.z,
+      r,
+      angle,
+      tilt,
+    };
+
+    if (snap) {
+      goal = { ...nextPose };
+      pose = { ...nextPose };
+      from = { ...nextPose };
+      fromZoom = sharedZoom;
+      camera.zoom = sharedZoom;
+      camera.updateProjectionMatrix();
+      camera.position.set(pose.x, pose.y, pose.z);
+      renderedTarget.copy(camera.position);
+      placeCamera(camera, pose, terrain.meshHeight, level, terrain.obstacles);
+      started = -Infinity;
+    } else {
+      travel(nextPose);
+    }
+
+    buildTitle.textContent = build.title;
+    buildSubtitle.textContent = storefront.name + ' · Preview';
+    buildCard.hidden = false;
+    syncMapControls();
+    lastFrame = '';
+  }
   function fromLink(snap = false) {
+    clearPreview();
+    if (location.hash.toLowerCase().startsWith('#world?')) {
+      const world = personal.open(location.hash, snap);
+      if (world) {
+        const label = world.items[0].label;
+        proposal = { label, url: buildWorldUrl(location.href, world) };
+        buildTitle.textContent = label;
+        buildSubtitle.textContent = world.items.length > 1 ? 'Preview · ' + world.items.length + ' additions' : 'Illustration';
+        buildCard.hidden = false;
+        return;
+      }
+      go('harbour');
+      showBuildError('Ask your chat to resend the full map link. This one won’t open.');
+      return;
+    }
+    if (isStorefrontBuildHash(location.hash)) {
+      const parsed = parseStorefrontBuildHash(location.hash);
+      if (parsed.ok) return applyStorefrontBuild(parsed.build, snap);
+      go('harbour');
+      showBuildError('This storefront link won’t open. Ask your chat to fix it.');
+      return;
+    }
     if (isShareHash(location.hash)) {
-      const parsed = parseShareHash(location.hash);
-      if (parsed.ok) return applySharePayload(parsed.payload, snap);
+      const [share, draft] = location.hash.split('&correction=');
+      const parsed = parseShareHash(share);
+      if (parsed.ok) {
+        applySharePayload(parsed.payload, snap);
+        if (draft && parsed.payload.kind === 'spot') {
+          correction = new URLSearchParams('note=' + draft).get('note')!.slice(0, 500);
+          openReview(true);
+        }
+        return;
+      }
       return go('harbour');
     }
     const stop = location.hash.slice(1).toLowerCase();
@@ -1372,7 +1695,7 @@ async function start() {
       started = -Infinity;
     }
   } else syncMapControls();
-  window.addEventListener('hashchange', () => fromLink(false));
+  window.addEventListener('hashchange', () => fromLink());
   const landmarks = sites.flatMap((site) => {
     const point = locationOf(site);
     if (!point || places.some((p) => p.name === site.name)) return [];
@@ -1407,7 +1730,7 @@ async function start() {
     const button = document.createElement('button');
     button.className = 'pin';
     button.textContent = place.name;
-    button.hidden = true;
+    button.style.display = 'none';
     const y =
       'site' in place
         ? Math.max(1, terrain.ground(place.x, place.z)) + 6
@@ -1477,7 +1800,7 @@ async function start() {
     .map((stop) => {
       const button = document.createElement('button');
       button.className = 'pin';
-      button.hidden = true;
+      button.style.display = 'none';
       const kind = fulfordShops.has(stop.key) ? 'Shops' : stop.key === 'fulford-rock-salt'
         ? 'Food & drink' : businesses.find((b) => b.key === 'place/' + stop.key)?.entry.kind ?? 'Marine';
       button.innerHTML = icon(kind);
@@ -1497,7 +1820,7 @@ async function start() {
     button.className = 'pin destination';
     button.innerHTML = icon('Marine');
     button.append(place.name);
-    button.hidden = true;
+    button.style.display = 'none';
     button.onclick = place.open;
     pins.append(button);
     return { place, button, y: 5, dialog: false };
@@ -1512,20 +1835,26 @@ async function start() {
   ];
   setupMovementHint(get('#movement-hint'), get<HTMLButtonElement>('#movement-hint button'), canvas);
   const controls = document.querySelectorAll<HTMLElement>(
-    '.brand, .sky, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, [popover]',
+    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
   );
   const sizes = new Map<HTMLButtonElement, { width: number; height: number }>();
   const lastChoices = new Map<HTMLButtonElement, Position>();
-  // Controls can change size after the camera stops, including with reduced motion.
-  const measurePins = new ResizeObserver(() => {
+  // Revealing Reset on the first drag resizes the controls. Reuse label
+  // sizes unless the viewport or font changes, even in reduced motion.
+  function remeasurePins() {
     sizes.clear();
     lastChoices.clear();
     positionPins();
+  }
+  document.fonts.addEventListener('loadingdone', remeasurePins);
+  const measurePins = new ResizeObserver(entries => {
+    if (entries.some(entry => entry.target === pins)) remeasurePins();
+    else positionPins();
   });
   measurePins.observe(pins);
   for (const control of controls) measurePins.observe(control);
   function positionPins() {
-    const active = !activeSpot && !walking && !tracking && !aircraftView && !fuelView && !selected;
+    const active = !personal.visible && !activeSpot && !activeBuild && !walking && !tracking && !aircraftView && !fuelView && !selected;
     const minDistance = minPinDistance();
     const nearFulford = Math.hypot(pose.x - east, pose.z - south) < 750;
     const wide = pose.r > 2450 || (!nearFulford && Math.hypot(pose.x, pose.z) > 1800);
@@ -1563,7 +1892,7 @@ async function start() {
       if (index > 0) projected.unshift(...projected.splice(index, 1));
     }
     // Measure newly visible labels in one layout pass before moving any buttons.
-    for (const { button } of projected) if (!sizes.has(button)) button.hidden = false;
+    for (const { button } of projected) if (!sizes.has(button)) button.style.display = '';
     const candidates = projected.map(({ button, x, y }) => {
       if (!sizes.has(button)) sizes.set(button, { width: button.offsetWidth, height: button.offsetHeight });
       return { button, x, y, ...sizes.get(button)!, previous: nearFulford && !adjustedOverview ? undefined : lastChoices.get(button) };
@@ -1591,7 +1920,9 @@ async function start() {
     }
     for (const { button } of allMarkers) {
       const hide = !lastChoices.has(button);
-      if (hide !== button.hidden) button.hidden = hide;
+      // Many page-wide :has() selectors depend on [hidden]. Changing it
+      // on every pin makes WebKit rescan the controls for each label.
+      if (hide !== (button.style.display === 'none')) button.style.display = hide ? 'none' : '';
     }
   }
   get('#leave-walk').onclick = leaveWalk;
@@ -1634,14 +1965,16 @@ async function start() {
       || (duration > 780 && scale !== 1));
     if (free) {
       adjustedOverview = true;
-      reset.hidden = false;
+      if (reset.hidden) reset.hidden = false;
     }
     if (mode === 'pan' && interruptsTravel(dx, dy, before, after)) {
       spotBoatTrack = undefined;
     }
     if (scale > 1) priorityPin = undefined;
     if (interrupt && travelling) goal = { ...pose, r: Math.max(minR, pose.r) };
-    const pivot = free && before && waterOffset(before, innerWidth, innerHeight, goal, camera.getEffectiveFOV());
+    const offset = (point: Point) => waterOffset(point, innerWidth, innerHeight,
+      { ...goal, tilt: overviewTilt(goal.tilt, goal.r) }, camera.getEffectiveFOV());
+    const pivot = free && before && offset(before);
     if (scale !== 1) goal.r = T.MathUtils.clamp(goal.r * scale, minR, free ? maxRadius : 2100);
     if (mode === 'orbit') {
       goal.angle += rotation - dx * 0.006;
@@ -1668,10 +2001,8 @@ async function start() {
             : 0.09,
         shore ? Math.PI / 2 - 0.001 : 1.49,
       );
-    if (free && goal.r > 2100)
-      goal.tilt = Math.max(goal.tilt, 1.47 * T.MathUtils.smoothstep(goal.r, 2100, 5100));
     if (pivot && after) {
-      const next = waterOffset(after, innerWidth, innerHeight, goal, camera.getEffectiveFOV());
+      const next = offset(after);
       goal.x = T.MathUtils.clamp(goal.x + pivot.x - next.x, -7400, 11000);
       goal.z = T.MathUtils.clamp(goal.z + pivot.z - next.z, -9900, 16100);
     }
@@ -1699,8 +2030,15 @@ async function start() {
     }
     if (interrupt || !travelling) started = -Infinity;
   }
-  get('#in').onclick = () => (walking ? walkController.zoom(0.84) : control(0, 0, 0.8));
-  get('#out').onclick = () => (walking ? walkController.zoom(1.19) : control(0, 0, 1.25));
+  function applyZoom(factor: number, pivot?: Point) {
+    control(0, 0, factor, pivot, pivot, 'pan');
+  }
+  function stepZoom(factor: number, pivot?: Point) {
+    if (reduced.matches) applyZoom(factor, pivot);
+    else zoomSteps.add(factor, performance.now(), pivot);
+  }
+  get('#in').onclick = () => (walking ? walkController.zoom(0.84) : stepZoom(0.8));
+  get('#out').onclick = () => (walking ? walkController.zoom(1.19) : stepZoom(1.25));
   const compass = get('#north');
   const needle = get('#north svg');
   let lastBearing = NaN;
@@ -1713,7 +2051,7 @@ async function start() {
   get('#quick-zoom').textContent = `Double-tap and drag ${apple ? 'up' : 'down'} to zoom in, ${apple ? 'down' : 'up'} to zoom out.`;
   function zoomAt(point: Point, factor: number) {
     if (walking) walkController.zoom(factor);
-    else control(0, 0, factor, point, undefined, 'pan');
+    else applyZoom(factor, point);
   }
   function lookAround(dx: number, dy: number) {
     if (walking) walkController.look(dx, dy);
@@ -1748,15 +2086,22 @@ async function start() {
         const action = wheel(e, preference.value as WheelPreference, innerHeight);
         if (action.kind === 'zoom' && action.factor === 1) return;
         e.preventDefault();
-        if (action.kind === 'zoom') zoomAt({ x: e.clientX, y: e.clientY }, action.factor);
-        else if (action.kind === 'orbit' || !isFreeOverview()) lookAround(action.dx, action.dy);
-        else pan(action.dx, action.dy);
+        if (action.kind === 'zoom') {
+          const pivot = { x: e.clientX, y: e.clientY };
+          if (!walking && Math.abs(e.deltaY) >= 40 && !e.ctrlKey) stepZoom(action.factor, pivot);
+          else zoomAt(pivot, action.factor);
+        } else {
+          zoomSteps.cancel();
+          if (action.kind === 'orbit' || !isFreeOverview()) lookAround(action.dx, action.dy);
+          else pan(action.dx, action.dy);
+        }
       },
       { passive: false },
     );
   const flushGesture = gestures(
     [canvas, pins],
     (gesture: Drag) => {
+      zoomSteps.cancel();
       if (walking) {
         walkController.look(gesture.dx, gesture.dy);
         return;
@@ -1766,6 +2111,7 @@ async function start() {
       else control(gesture.dx, gesture.dy, 1, undefined, undefined, 'orbit');
     },
     (before: Pinch, after: Pinch) => {
+      zoomSteps.cancel();
       if (walking) {
         walkController.look(-pinchRotation(before, after) / 0.0055, 0);
         walkController.zoom(before.span / after.span);
@@ -1774,6 +2120,7 @@ async function start() {
       control(0, 0, before.span / after.span, before, after, 'orbit', pinchRotation(before, after));
     },
     (e) => {
+      if (personal.visible) return;
       if (walking) return;
       if (shore?.hash === 'hastings-reception' || shore?.hash === 'hastings-arrival') {
         // Only the rendered cat can be tapped, including while the GLB is loading.
@@ -1801,21 +2148,26 @@ async function start() {
         if (view) { look(view); return true; }
       }
     },
-    (e) => {
-      if (aerial) return;
+    chooseSpot,
+    450,
+    { apple, zoom: zoomAt, tilt: dy => lookAround(0, dy) },
+  );
+  function chooseSpot(e: {clientX: number; clientY: number}) {
+      if (personal.visible || activeBuild) return;
+      if (aerial) return showBuildError('Wait for the map to load, then tap again.');
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = 1 - ((e.clientY - rect.top) / rect.height) * 2;
       const level = -2.65 + Number(slider.value) * 0.032;
       const picked = pickVisibleSpot(pose.r >= 4200 ? island.wide : scene, camera, ndcX, ndcY, level, canvas.height);
-      if (!picked) return;
+      if (!picked) return showBuildError('Tap land or water.');
+      hideBuildError();
       spotBoatTrack = undefined;
-      setSpotPin(picked.anchor);
-    },
-    450,
-    { apple, zoom: zoomAt, tilt: dy => lookAround(0, dy) },
-  );
+      const storefrontMatch =
+        picked.anchor.frame === 'world' ? resolveStorefrontAtWorldPoint(picked.worldPoint, terrain.ground) : undefined;
+      setSpotPin(picked.anchor, true, storefrontMatch);
+  }
   window.addEventListener(
     'pointerdown',
     (e) => {
@@ -1828,11 +2180,11 @@ async function start() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') {
       e.preventDefault();
-      return control(0, 0, 0.8);
+      return stepZoom(0.8);
     }
     if (e.key === '-') {
       e.preventDefault();
-      return control(0, 0, 1.25);
+      return stepZoom(1.25);
     }
     const moves: Record<string, [number, number]> = {
       ArrowLeft: [-20, 0],
@@ -1864,12 +2216,21 @@ async function start() {
     'ShiftRight',
   ]);
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || tenants.open || document.querySelector(':popover-open, #help-button[data-open]')) return;
+    if (
+      e.defaultPrevented ||
+      tenants.open ||
+      document.querySelector('dialog[open]') ||
+      buildSubmitDialog.open ||
+      document.querySelector(':popover-open, #help-button[data-open]')
+    ) return;
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select');
     if (e.key === 'Escape') {
       if (activeSpot) {
         e.preventDefault();
         clearSpotPin(true);
+      } else if (activeBuild || personal.visible) {
+        e.preventDefault();
+        clearPreview(true);
       } else if (walking) {
         e.preventDefault();
         leaveWalk();
@@ -1957,8 +2318,10 @@ async function start() {
       if (village) scene.add(village.village);
       // Keep the small Ganges mesh for subsequent approaches from the island.
       aerial = undefined;
+      personal.remount();
       void upgrade();
       if (location.hash.toLowerCase() === '#walk') enterWalk();
+      else if (activeBuild && isStorefrontBuildHash(location.hash)) fromLink(true);
       else if (isShareHash(location.hash) && activeSpot?.frame === 'boat' && !spotBoatTrack) fromLink(true);
     } catch (error) {
       walkPending.hidden = true;
@@ -1997,6 +2360,8 @@ async function start() {
     if (!walkPending.hidden && (pedestrian || location.hash.toLowerCase() !== '#walk'))
       walkPending.hidden = true;
     flushGesture();
+    if (walking) zoomSteps.cancel();
+    else zoomSteps.advance(performance.now(), applyZoom);
     const elapsed = now - previous;
     const dt = Math.min(0.15, elapsed / 1000);
     previous = now;
@@ -2012,6 +2377,7 @@ async function start() {
       : T.MathUtils.smootherstep(now - started, 0, duration);
     for (const key of Object.keys(goal) as (keyof Pose)[])
       pose[key] = T.MathUtils.lerp(from[key], goal[key], t);
+    if (adjustedOverview && isFreeOverview()) pose.tilt = overviewTilt(pose.tilt, pose.r);
     const northHidden = !isFreeOverview() || Math.abs(Math.sin(pose.angle / 2)) < 0.001;
     if (compass.hidden !== northHidden) compass.hidden = northHidden;
     if (!northHidden && pose.angle !== lastBearing) {
@@ -2064,10 +2430,6 @@ async function start() {
       if (aerial || reduced.matches) dismiss();
       else window.setTimeout(dismiss, 650);
     };
-    function adjustResolution(moving: boolean) {
-      const ratio = resolution.sample(elapsed, moving);
-      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    }
     if (walking && pedestrian) {
       const keyForward =
         (heldKeys.has('KeyW') || heldKeys.has('ArrowUp') ? 1 : 0) -
@@ -2111,7 +2473,6 @@ async function start() {
         return;
       }
       const moving = !reduced.matches && walkFrame !== lastFrame;
-      adjustResolution(moving);
       lastFrame = walkFrame;
       pedestrian.root.visible = walk.cameraDistance > 0.85;
       pedestrian.update(walk, reduced.matches);
@@ -2131,12 +2492,15 @@ async function start() {
         renderer.shadowMap.needsUpdate = true;
       }
       tide(level, seconds, phase);
+      if (activeBuild) activeBuild.update(seconds, phase, reduced.matches);
+      personal.update(seconds, phase, reduced.matches, level);
       camera.position.copy(walk.eye);
       renderedTarget.copy(walk.lookAt);
       camera.lookAt(walk.lookAt);
       camera.near = 0.24;
       camera.zoom = 1;
-      camera.updateProjectionMatrix();
+      if (camera.view?.enabled) camera.clearViewOffset();
+      else camera.updateProjectionMatrix();
       previousEye.copy(camera.position);
       updateCamera(camera);
       native?.detail();
@@ -2166,6 +2530,9 @@ async function start() {
     const spotKey = activeSpot
       ? [activeSpot.frame, activeSpot.frame === 'boat' ? activeSpot.boatId : '', activeSpot.x, activeSpot.y, activeSpot.z].join(':')
       : '';
+    const buildKey = activeBuild
+      ? `${activeBuild.storefront.key}:${activeBuild.build.title}:${activeBuild.visible ? 1 : 0}`
+      : '';
     const frame = [
       t === 1,
       x,
@@ -2187,13 +2554,19 @@ async function start() {
       sharedViewActive,
       sharedZoom,
       spotKey,
+      buildKey,
     ].join();
+    // Reply geometry lives only in the detailed scene. The wide island
+    // can rest even when the open reply contains animated objects.
+    const wideIsland = r >= 4200;
+    const hasAnimatedBuild = !wideIsland && (personal.animated || Boolean(activeBuild?.visible && activeBuild.build.summary.animatedCount > 0));
     const moving = !reduced.matches && ((!waitingForVillage && t < 1) || now - lastControl < 160);
-    const stationary = !moving && renderer.getPixelRatio() === Math.min(devicePixelRatio, 1.65);
+    const stationary = !moving && !hasAnimatedBuild;
     if (villageStatus.hidden === waitingForVillage) villageStatus.hidden = !waitingForVillage;
     // The wide mesh has no time-based animation. Tide, light and camera
     // changes are part of frame. Asset arrivals explicitly invalidate it.
-    const staticView = aerial || (r >= 4200 && !tracking && !sharedViewActive) || native?.preparing || waitingForVillage;
+    const staticIsland = wideIsland && !tracking && (!sharedViewActive || personal.visible);
+    const staticView = aerial || staticIsland || native?.preparing || waitingForVillage;
     if ((reduced.matches || (staticView && stationary)) && !detour && frame === lastFrame) {
       requestAnimationFrame(render);
       return;
@@ -2293,13 +2666,30 @@ async function start() {
     }
     if (r < 4200) village?.update(camera.position, level);
     island.update(r, phase, level);
+    if (!aerial && !spectralWater) {
+      warmIslandAt ??= now + 1100;
+      // On a fast connection prepare the wide mesh once the initial view
+      // settles, before a gesture crosses the island boundary.
+      if (!loadingIslandLight && (wideIsland ||
+          (stationary && !visitingBoat && now >= warmIslandAt && !constrained(1)))) {
+        loadingIslandLight = true;
+        void import('./lighting/island-gl').then(({ lightIslandGL }) => {
+          const warm = wideIsland || 'openingPass' in renderer ? undefined : { renderer, camera };
+          islandLight = lightIslandGL(island, () => { lastFrame = ''; }, warm);
+        }).catch(error => console.warn('Island lighting unavailable', error));
+      }
+      if (islandLight) islandLight.value = phase;
+    }
+    if (activeBuild) activeBuild.update(seconds, phase, reduced.matches);
+    personal.update(seconds, phase, reduced.matches, level);
     // While tracking, a cached mirror trails the hull even after the camera transition.
     const following = !reduced.matches && !studio?.paused && (!!tracking || boatMoved);
-    adjustResolution(moving || following);
     const southern = nearFulford(camera.position);
-    const arriving = from.r >= 4200 && (current === 'fulford' || current === 'harbour') && !aerial;
+    // Once a trip ends, dragging must keep the full harbour on screen.
+    const arriving = from.r >= 4200 && (current === 'fulford' || current === 'harbour') &&
+      !aerial && (t < 1 || waitingForVillage || !!native?.pending(southern));
     const preview = arriving && (southern || approach) ? () => drawApproach(southern, level) : undefined;
-    if (r >= 4200) {
+    if (wideIsland) {
       studio?.wide();
       if (!native?.drawIsland(camera, phase)) renderer.render(island.wide, camera);
     } else if (preview && (waitingForVillage || (moving && (!native || native.pending(southern))))) {

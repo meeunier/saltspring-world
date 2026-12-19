@@ -93,11 +93,19 @@ test('relief batches concatenate only submitted draw ranges and update on tile c
   packed([tiles[1]]);
   const version = packed(tiles);
   assert.equal(packed(tiles), version);
+  const [draw] = submit(pipeline, camera, tiles);
+  const index = draw.geometry.index;
+  index.clearUpdateRanges();
+  assert.equal(packed(tiles.slice(0, 2)), version);
+  assert.deepEqual(index.updateRanges, []);
+  const prefix = draw.geometry.drawRange.count;
+  packed([tiles[0], tiles[1], tiles[3]]);
+  assert.deepEqual(index.updateRanges, [{ start: prefix, count: tiles[3].geometry.drawRange.count }]);
   packed(tiles.slice(1, 4));
   packed(tiles.slice(2, 5));
   pipeline.dispose();
 });
-test('water culling keeps every triangle touching the moving view, in its original order', () => {
+test('water culling keeps every triangle touching the moving view, with its original winding', () => {
   const grid = new T.PlaneGeometry(160, 160, 64, 64);
   const original = grid.index.array.slice();
   const patches = waterPatches(grid);
@@ -117,7 +125,15 @@ test('water culling keeps every triangle touching the moving view, in its origin
       camera.coordinateSystem,
     );
     const shape = patches.select(camera, tide);
-    const visible = shape.index.array.slice(0, shape.drawRange.count);
+    const visible = [];
+    const side = Math.sqrt(shape.attributes.position.count);
+    const width = grid.parameters.widthSegments + 1;
+    for (const first of shape.attributes.patchStart.array.slice(0, shape.instanceCount))
+      for (const index of shape.index.array)
+        visible.push(first + index + Math.floor(index / side) * (width - side));
+    const triangles = new Map();
+    for (let i = 0; i < visible.length; i += 3)
+      triangles.set(visible[i] + ',' + visible[i + 1], visible[i + 2]);
     assert.ok(visible.length > 0 && visible.length < original.length);
     const vertices = Array.from({ length: p.count }, (_, i) => {
       const x = p.getX(i) - 37,
@@ -129,7 +145,7 @@ test('water culling keeps every triangle touching the moving view, in its origin
       const a = original[i],
         b = original[i + 1],
         c = original[i + 2];
-      if (visible[j] === a && visible[j + 1] === b && visible[j + 2] === c) {
+      if (triangles.get(a + ',' + b) === c) {
         j += 3;
         continue;
       }
@@ -137,8 +153,8 @@ test('water culling keeps every triangle touching the moving view, in its origin
       assert.equal(frustum.intersectsBox(box), false);
     }
     assert.equal(j, visible.length);
-    const version = shape.index.version;
-    assert.equal(patches.select(camera, tide).index.version, version);
+    const version = shape.attributes.patchStart.version;
+    assert.equal(patches.select(camera, tide).attributes.patchStart.version, version);
   }
   assert.deepEqual(grid.index.array, original);
   patches.dispose();
@@ -200,4 +216,167 @@ test('harbour compilation can draw a fleet proxy without overwriting the WebGL b
   assert.equal(submit(pipeline, camera, [gl])[0], gl);
   assert.equal(gl.instanceColor, tint);
   assert.equal(gl.geometry.hasAttribute('hullTint'), false);
+});
+
+test('a pan reuses identical visible runs and writes only the changed tail of a rigid batch', () => {
+  const camera = lens();
+  const pipe = new HarbourPipeline(camera, lens(), (_o, material) => material);
+  pipe.active = true;
+  const shape = new T.BoxGeometry(), paint = new T.MeshBasicMaterial();
+  function post(x) {
+    const mesh = new T.InstancedMesh(shape, paint, 1);
+    mesh.userData.rigidBatch = true;
+    mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(x, 0, -20));
+    mesh.setColorAt(0, new T.Color(x, 0, 0));
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+  const a = post(0), b = post(1), c = post(2);
+  const [draw] = submit(pipe, camera, [a, b, c]);
+  const poses = draw.instanceMatrix, colours = draw.instanceColor;
+  poses.clearUpdateRanges();
+  colours.clearUpdateRanges();
+  const version = poses.version;
+  camera.position.x = 3;
+  camera.updateMatrixWorld();
+  submit(pipe, camera, [a, b, c]);
+  assert.equal(poses.version, version);
+  assert.deepEqual(colours.updateRanges, []);
+  submit(pipe, camera, [a, c, b]);
+  assert.deepEqual(poses.updateRanges, [{ start: 16, count: 32 }]);
+  assert.deepEqual(colours.updateRanges, [{ start: 3, count: 6 }]);
+  assert.equal(poses.array[28], 2);
+  assert.equal(colours.getX(1), 2);
+  submit(pipe, camera, [a, c]);
+  assert.equal(draw.count, 2);
+  // Another projection before GPU submission must include the earlier change.
+  submit(pipe, camera, [a, c, post(3)]);
+  assert.deepEqual(poses.updateRanges, [{ start: 16, count: 32 }]);
+  assert.equal(colours.getX(2), 3);
+  pipe.dispose();
+});
+
+test('dense billboard stands retain their original GPU buffers across camera changes', () => {
+  const camera = lens();
+  const pipe = new HarbourPipeline(camera, lens(), (_o, material) => material);
+  pipe.active = true;
+  const shape = new T.PlaneGeometry();
+  shape.userData.treeBillboard = true;
+  const stand = new T.InstancedMesh(shape, new T.MeshBasicMaterial(), 1000);
+  stand.setColorAt(0, new T.Color(0x334411));
+  for (const x of [0, 5, 10]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    assert.equal(submit(pipe, camera, [stand])[0], stand);
+  }
+  pipe.dispose();
+});
+
+test('dense trees share one GPU draw only when the complete matching stands are in view', () => {
+  const main = lens(), mirror = lens(), light = lens();
+  const pipe = new HarbourPipeline(main, mirror, (_o, m) => m);
+  pipe.active = true;
+  const shape = new T.PlaneGeometry(), paint = new T.MeshBasicMaterial();
+  shape.userData.treeBillboard = true;
+  function stand(x, count) {
+    const mesh = new T.InstancedMesh(shape, paint, count);
+    for (let i = 0; i < count; i++) {
+      mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 0, -10 - i));
+      mesh.setColorAt(i, new T.Color(x, 1, 0));
+    }
+    return mesh;
+  }
+  const a = stand(1, 300), b = stand(2, 400), c = stand(3, 500);
+  const [packed] = submit(pipe, main, [a, b, c]);
+  assert.equal(packed.count, 1200);
+  for (const key of ['instanceMatrix', 'instanceColor']) {
+    assert.deepEqual(packed[key].array, Float32Array.from([a, b, c].flatMap(o => Array.from(o[key].array))));
+  }
+  assert.deepEqual(submit(pipe, mirror, [a, c]), [a, c]);
+  assert.equal(submit(pipe, mirror, [a, b, c])[0], packed);
+  assert.deepEqual(submit(pipe, light, [a, b, c]), [a, b, c]);
+  assert.deepEqual(submit(pipe, main, [b, a, c]), [b, a, c]);
+  b.material = new T.MeshBasicMaterial();
+  assert.deepEqual(submit(pipe, main, [a, b, c]), [a, b, c]);
+  b.material = paint;
+  b.count--;
+  assert.deepEqual(new Set(submit(pipe, main, [a, b, c])), new Set([a, b, c]));
+  b.count++;
+  b.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(new Set(submit(pipe, main, [a, b, c])), new Set([a, b, c]));
+  let disposed = 0;
+  packed.addEventListener('dispose', () => disposed++);
+  pipe.dispose();
+  assert.equal(disposed, 1);
+});
+
+test('thin terrain tiles outside the view are rejected without clipping edge tiles', () => {
+  const camera = lens();
+  const pipe = new HarbourPipeline(camera, lens(), (_o, m) => m);
+  pipe.active = true;
+  const shape = new T.BoxGeometry(100, 1, 2).translate(0, 15, -10);
+  shape.computeBoundingBox();
+  const tile = new T.Mesh(shape, new T.MeshBasicMaterial());
+  tile.userData.reliefTile = true;
+  pipe.begin(camera, {});
+  assert.equal(pipe.isCulled(tile, camera), true);
+  tile.frustumCulled = false;
+  assert.equal(pipe.isCulled(tile, camera), false);
+  tile.frustumCulled = true;
+  camera.position.y = 9;
+  camera.updateMatrixWorld();
+  pipe.begin(camera, {});
+  assert.equal(pipe.isCulled(tile, camera), false);
+  camera.position.y = 0;
+  camera.updateMatrixWorld();
+  pipe.begin(camera, {});
+  tile.position.y = -15;
+  tile.updateMatrixWorld();
+  assert.equal(pipe.isCulled(tile, camera), false);
+  pipe.dispose();
+});
+
+test('resident geometry shares poses while each camera selects its own visible parts', async () => {
+  const { ResidentModels } = await import('./gpu/resident.ts');
+  const main = lens(), mirror = lens(), scene = new T.Scene();
+  mirror.lookAt(0, 0, 1);
+  mirror.updateMatrixWorld();
+  const shape = new T.BoxGeometry(), paint = new T.MeshLambertMaterial();
+  function building(z) {
+    const source = new T.InstancedMesh(shape, paint, 2);
+    source.position.z = z;
+    source.rotation.y = Math.PI / 2;
+    source.scale.set(2, 3, 1);
+    for (let i = 0; i < 2; i++) {
+      source.setMatrixAt(i, new T.Matrix4().makeTranslation(i, 0, 0));
+      source.setColorAt(i, new T.Color(i, 0.5, 1));
+    }
+    scene.add(source);
+    return source;
+  }
+  const a = building(-10), b = building(12), c = building(-15);
+  scene.updateMatrixWorld();
+  const models = new ResidentModels(scene, paint);
+  const pipe = new HarbourPipeline(main, mirror, (_o, m) => m, models);
+  pipe.active = true;
+  const slots = (draw) => Array.from(draw.geometry.attributes.modelSlot.array.slice(0, draw.geometry.instanceCount));
+  const [draw] = submit(pipe, main, [a, b, c]);
+  assert.deepEqual(slots(draw), [0, 1, 4, 5]);
+  assert.deepEqual(slots(submit(pipe, mirror, [a, b, c])[0]), [2, 3]);
+  assert.deepEqual(slots(draw), [0, 1, 4, 5]);
+  assert.deepEqual(submit(pipe, lens(), [a, b, c]), [a, b, c]);
+  const version = draw.geometry.attributes.modelSlot.version;
+  submit(pipe, main, [a, b, c]);
+  assert.equal(draw.geometry.attributes.modelSlot.version, version);
+  b.position.z = -12;
+  b.updateMatrixWorld();
+  b.count = 1;
+  assert.deepEqual(slots(submit(pipe, main, [a, b, c])[0]), [0, 1, 2, 4, 5]);
+  a.instanceColor.needsUpdate = true;
+  assert.deepEqual(submit(pipe, main, [a]), [a]);
+  c.material = new T.MeshBasicMaterial();
+  assert.deepEqual(submit(pipe, main, [c]), [c]);
+  b.geometry = new T.SphereGeometry();
+  assert.deepEqual(submit(pipe, main, [b]), [b]);
+  pipe.dispose();
 });

@@ -86,14 +86,15 @@ export function waterNodes(
   shade: T.ShadowNode,
   moving: T.Texture,
   movingProjection: T.Matrix4,
+  patchXY: T.Node<'vec2'> = positionGeometry.xy,
 ) {
   const material = new T.MeshBasicNodeMaterial();
   const seconds = uniform(0),
     ripples = uniform(1),
     reflections = uniform(1),
     daylight = uniform(1);
-  const p = vec2(positionGeometry.x, positionGeometry.y.negate()).add(cameraPosition.xz);
-  const displacement = wave(p, length(positionGeometry.xy), seconds) as T.Node<'vec4'>;
+  const p = vec2(patchXY.x, patchXY.y.negate()).add(cameraPosition.xz);
+  const displacement = wave(p, length(patchXY), seconds) as T.Node<'vec4'>;
   material.positionNode = vec3(p.x, p.y.negate(), displacement.z);
   const chop = varying(displacement);
   const site = positionWorld.xz;

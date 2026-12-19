@@ -1,0 +1,322 @@
+:is(#spot-card, #build-card, .build-dialog) {
+  --inset: clamp(16px, 5.15vw, 22px);
+  --quiet: #edf1f3;
+  --muted: #526474;
+  --rule: #dfe5e9;
+  --sheet: #fdfefe;
+  width: min(420px, 100% - 24px);
+  height: fit-content;
+  padding: 0;
+  background: var(--sheet);
+  color: var(--color-ink);
+  border: 0;
+  border-radius: 26px;
+  box-shadow: 0 18px 46px -12px #04192445, 0 3px 10px #04192418, 0 0 0 1px #0419240a;
+  text-align: left;
+  font: 500 14px/1.45 var(--font-sans);
+  letter-spacing: -.012em;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+:is(#spot-card, #build-card) {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 calc(var(--pad) + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  padding: var(--inset);
+  max-height: min(65dvh, 480px);
+  overflow-y: auto;
+}
+body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card:not(.above) {
+  bottom: calc(88px + var(--pad) + env(safe-area-inset-bottom));
+}
+#experience #spot-card.above {
+  top: calc(var(--pad) + 84px + env(safe-area-inset-top));
+  bottom: auto;
+}
+body:has(#build-card:not([hidden]), #spot-card:not([hidden])) :is(#movement-hint, #open-directory) {
+  display: none;
+}
+.spot-meta, .build-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spot-titles, .build-dialog-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.spot-titles strong, .build-dialog-head h2 {
+  display: block;
+  margin: 0;
+  letter-spacing: -.03em;
+  font: 600 19px/1.22 var(--font-sans);
+  text-wrap: pretty;
+}
+.spot-titles small, .build-dialog-meta {
+  display: block;
+  margin: 4px 0 0;
+  font: 450 13px/1.4 var(--font-sans);
+  color: var(--muted);
+}
+.spot-meta { margin-right: -6px; }
+:is(#spot-card, #build-card, .build-dialog) svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.85;
+}
+:is(.spot-meta, .build-dialog-head) button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  position: relative;
+  isolation: isolate;
+}
+:is(.spot-meta, .build-dialog-head) button::before {
+  position: absolute;
+  content: '';
+  inset: 5px;
+  z-index: -1;
+  background: var(--quiet);
+  border-radius: inherit;
+}
+.spot-meta { gap: 0; }
+:is(#spot-card, #build-card, .build-dialog) .share-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+:is(#spot-card, #build-card, .build-dialog) .share-actions :is(button, a) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  min-width: 0;
+  min-height: 48px;
+  font: 600 14px/1.25 var(--font-sans);
+  letter-spacing: -.015em;
+  text-decoration: none;
+  border-radius: 15px;
+  color: var(--color-primary);
+  background: var(--quiet);
+  border: none;
+  flex: 1 1 auto;
+  text-align: center;
+}
+:is(#spot-card, #build-card, .build-dialog) .share-actions .share-primary {
+  background: var(--color-primary);
+  color: white;
+  box-shadow: inset 0 1px 1px #ffffff20, 0 1px 2px #10283c1c;
+}
+:is(#spot-card, #build-card, .build-dialog) .share-actions .icon-action {
+  flex: 0 0 48px;
+  padding: 0;
+}
+:is(#spot-card, #build-card, .build-dialog) :is(:disabled, [aria-disabled=true]) {
+  cursor: default;
+  opacity: .55;
+}
+:is(#spot-card, #build-card, .build-dialog) .share-status {
+  display: block;
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+:is(#spot-card, #build-card, .build-dialog) .share-status:empty { display: none; }
+dialog.build-dialog {
+  /* The exit transition keeps display: flex after the open attribute is gone. */
+  flex-direction: column;
+  width: min(452px, 100% - 24px);
+  max-width: none;
+  max-height: min(88dvh, 800px);
+  overflow: hidden;
+}
+dialog.build-dialog[open] { display: flex; }
+dialog.build-dialog::backdrop {
+  background: #04192459;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.build-dialog-head {
+  padding: var(--inset) calc(var(--inset) - 6px) 0 var(--inset);
+}
+.build-dialog-head h2 { font-size: 21px; }
+.build-dialog-body {
+  padding: 18px var(--inset) var(--inset);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.build-dialog-body > * { flex-shrink: 0; }
+#experience dialog.build-dialog .share-actions { margin-top: 0; }
+.build-dialog :is(.share-note, .build-privacy-note, .build-warning) {
+  margin: 0;
+  color: var(--muted);
+  font: 400 14px/1.5 var(--font-sans);
+}
+.build-dialog .build-privacy-note { font-size: 13px; text-wrap: pretty; }
+.build-dialog .build-warning { color: #77520d; }
+.build-mono-box {
+  position: static;
+  inset: auto;
+  opacity: 1;
+  padding: 11px 13px;
+  width: 100%;
+  min-height: 46px;
+  height: auto;
+  color: var(--color-ink);
+  font: 400 16px/1.4 var(--font-sans);
+  letter-spacing: -.018em;
+  border-radius: 13px;
+  border: 1px solid #ccd6dc;
+  background: white;
+  box-shadow: 0 1px 2px #0f263809;
+  resize: vertical;
+}
+.build-mono-box { margin-top: 10px; font: 400 13px/1.5 var(--font-mono); }
+.build-consent {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  min-height: 44px;
+  margin-block: -6px;
+}
+.build-consent input {
+  flex: none;
+  margin: 0;
+  width: 21px;
+  height: 21px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+/* Make room for the sheet, leaving zoom and rotation next to the map. */
+@media (max-width: 740px) {
+  body:has(:is(#build-card, #spot-card):not([hidden])) :is(aside, footer) { display: none; }
+  body:has(#build-card:not([hidden])) #experience aside {
+    display: flex;
+    top: calc(var(--pad) + 66px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+  body:has(#build-card:not([hidden])) aside :is(#share-view, #reset) { display: none; }
+  #experience :is(#build-card, #spot-card) { bottom: max(12px, env(safe-area-inset-bottom)); }
+  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #experience #spot-card:not(.above) {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  body #experience #spot-card.above { bottom: auto; }
+  dialog.build-dialog {
+    margin: auto auto max(12px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  body:has(#help-button[data-open]) #build-card { visibility: hidden; }
+  body:has(#build-card:not([hidden])) #experience aside { flex-direction: row; align-items: flex-start; gap: 8px; }
+  body:has(#build-card:not([hidden])) #experience aside .map-buttons { display: flex; flex-direction: row; }
+}
+@media (540px < width <= 740px) {
+  body:has(#build-card:not([hidden])) #help-panel {
+    position: fixed;
+    inset: var(--pad) calc(2 * var(--pad) + 52px) auto auto;
+  }
+}
+@media (max-width: 374px) {
+  #spot-card .share-primary svg { display: none; }
+  #experience :is(#spot-card, #build-card, .build-dialog) .share-actions { gap: 7px; }
+  #experience :is(#spot-card, #build-card, .build-dialog) .share-actions :is(button, a) { font-size: 13px; padding-inline: 7px; }
+  #experience .spot-titles strong { font-size: 17px; }
+  #experience .spot-titles small { font-size: 12px; }
+  #build-submit-dialog .build-dialog-body { gap: 13px; }
+  #build-submit-dialog .build-privacy-note { font-size: 12px; }
+  #build-submit-dialog .build-consent { font-size: 13px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #experience :is(#build-card, #spot-card, #spot-card.above) {
+    inset: auto auto 10px 12px;
+    width: min(360px, 45vw);
+    max-height: calc(100dvh - 90px);
+    --inset: 14px;
+  }
+  body:has(#build-card:not([hidden])) footer { display: none; }
+}
+/* Netlify adds a 48px iframe over the entire bottom row on PR previews.
+   Keep non-modal controls above it. Native dialogs already use the top layer. */
+body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :is(#build-card, #spot-card:not(.above), #help-panel) {
+  margin-bottom: 48px;
+  max-height: min(65dvh, 480px, 100dvh - 138px);
+}
+@media (hover: hover) {
+  #experience :is(#spot-card, #build-card, .build-dialog) :is(button, a):not(:disabled, [aria-disabled=true]):hover {
+    filter: brightness(.96);
+  }
+  #experience :is(#spot-card, #build-card, .build-dialog) .share-primary:not(:disabled, [aria-disabled=true]):hover {
+    background-color: var(--color-primary-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link), #world-tools button {
+    transition: scale 180ms var(--ease-out), background-color 150ms ease-out, opacity 150ms ease-out;
+  }
+  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link):not(:disabled, [aria-disabled=true]):active, #world-tools button:active {
+    scale: .965;
+    transition-duration: 70ms;
+  }
+  :is(#spot-card, #build-card, dialog.build-dialog) {
+    transition: opacity 140ms ease-out, translate 200ms var(--ease-out), scale 200ms var(--ease-out),
+      display 200ms allow-discrete, overlay 200ms allow-discrete;
+    transform-origin: bottom;
+  }
+  dialog.build-dialog::backdrop {
+    transition: opacity 160ms ease-out, display 170ms allow-discrete, overlay 170ms allow-discrete;
+  }
+  dialog.build-dialog:not([open])::backdrop { opacity: 0; }
+  :is(#spot-card, #build-card)[hidden], dialog.build-dialog:not([open]) {
+    opacity: 0;
+    translate: 0 10px;
+    scale: .985;
+    transition-duration: 125ms;
+    pointer-events: none;
+  }
+  @starting-style {
+    dialog.build-dialog[open]::backdrop { opacity: 0; }
+    :is(#spot-card, #build-card):not([hidden]), dialog.build-dialog[open] {
+      opacity: 0;
+      translate: 0 22px;
+      scale: .98;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #experience :is(#spot-card, #build-card, .build-dialog, #world-tools button, #help-panel),
+  #experience :is(#spot-card, #build-card, .build-dialog) * { transition: none; }
+}
+
+#experience #build-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(365px, 100% - 24px);
+  padding: 10px 8px 10px 20px;
+  border-radius: 24px;
+}
+#build-card .spot-titles > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#experience #build-title { font-size: 16px; }
+#experience #build-subtitle { font-size: 12px; margin-top: 2px; }
+#build-card button { flex: none; height: 44px; font-size: 14px; }
+#build-submit { background: var(--quiet); padding: 0 15px; border-radius: 16px; }
+#build-dismiss { width: 44px; }
+#spot-correct { display:block; background:transparent; color:inherit; margin:8px auto 0; padding:10px; font:inherit; text-decoration:underline; text-underline-offset:3px; border:none; cursor:pointer }
+#review-note { font:inherit; font-size:16px; color:inherit; padding:10px; width:100%; border:1px solid var(--rule); border-radius:10px; resize:vertical }
+#build-submit-status { overflow-wrap:anywhere }

@@ -85,10 +85,11 @@ def bake():
     triangles = []
     patches = []
     for mesh in bpy.data.meshes:
-        if mesh.name not in ATLAS: continue
+        if mesh.name not in ATLAS and mesh.name != 'Finish parking': continue
         xyz = np.array([v.co[:] for v in mesh.vertices],dtype='f')
         mesh.calc_loop_triangles()
         triangles.append(xyz[np.array([t.vertices[:] for t in mesh.loop_triangles])])
+        if mesh.name == 'Finish parking': continue
         for face in mesh.polygons:
             if len(face.vertices)!=4 or face.area < .025: continue
             a,b,c,d = xyz[list(face.vertices)]

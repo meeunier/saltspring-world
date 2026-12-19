@@ -43,6 +43,7 @@ export function coarseTile(tile: T.BufferGeometry, row: number, col: number, n: 
   const geometry = new T.BufferGeometry();
   for (const [name, attribute] of Object.entries(tile.attributes)) geometry.setAttribute(name, attribute);
   geometry.boundingSphere = tile.boundingSphere;
+  geometry.boundingBox = tile.boundingBox;
   const indices: number[] = [];
   const endX = Math.min(n - 1, col + 64),
     endZ = Math.min(n - 1, row + 64);

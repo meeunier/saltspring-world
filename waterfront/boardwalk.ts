@@ -188,11 +188,11 @@ export function boardwalk(
   let nearWalls = false;
   scene.add(mesh);
   let requested = false;
-  return (eye: T.Vector3) => {
+  return (eye: T.Vector3, warm = false) => {
     const distance = bounds.distanceToPoint(eye);
     nearWalls = distance < 150;
     for (const wall of walls) wall.material = nearWalls && paint.map ? paint : plain;
-    if (requested || (distance > 110 && !streets.near(eye))) return;
+    if (requested || (!warm && distance > 110 && !streets.near(eye))) return;
     requested = true;
     const loader = new T.TextureLoader();
     const color = loader.load(new URL('../marina/dock-planks-color.webp', import.meta.url).href, () => {

@@ -108,3 +108,20 @@ test('a low inland orbit clears the trees between the eye and the marina without
     else assert.ok(sightHeight < 6);
   }
 });
+
+test('high camera sweeps skip low cells and still clear floating obstacles at high tide', () => {
+  const obstacles = new Obstacles();
+  obstacles.collect(instance(new T.BoxGeometry(8, 6, 6), 80, 3, 0), true);
+  const target = new T.Vector3();
+  const eye = new T.Vector3(100, 14, 0);
+  obstacles.sightline(eye, target, -2);
+  assert.equal(eye.y, 14);
+  obstacles.sightline(eye, target, 2);
+  assert.ok(eye.y > 16);
+  const from = new T.Vector3(40, 8, 0);
+  const to = new T.Vector3(120, 8, 0);
+  assert.equal(obstacles.clear(to, from, -2), false);
+  assert.equal(obstacles.clear(to, from, 2), true);
+  assert.ok(Math.abs(to.y - 8.88) < 1e-6);
+  assert.equal(to.x, from.x);
+});

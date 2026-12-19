@@ -21,7 +21,9 @@ shops.build()
 finish('Village shops')
 finish_surfaces()
 bpy.data.objects['Village streetscape']['planting'] = json.dumps(coast.planting, separators=(',',':'))
+bpy.data.objects['Village streetscape']['vehicles'] = json.dumps(terminal.vehicles, separators=(',',':'))
 bake()
+bpy.data.objects.remove(bpy.data.objects['Finish parking'], do_unlink=True)
 with tempfile.TemporaryDirectory() as folder:
     raw = Path(folder) / 'fulford.glb'
     bpy.ops.export_scene.gltf(filepath=str(raw), export_format='GLB', export_yup=True,

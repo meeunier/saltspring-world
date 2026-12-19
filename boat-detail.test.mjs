@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { loadModels } from './boats/fleet.ts';
 import { setImmediate as flush } from 'node:timers/promises';
 import test from 'node:test';
 import * as T from 'three';
@@ -434,3 +437,62 @@ test('a manual pan replaces an offscreen close download only after motion stops'
   assert.deepEqual(seen, ['abort', 'start']);
   assert.equal(await frame(next, false), false);
 });
+
+const pair = new URL('./boats/pair.local/', import.meta.url);
+if (existsSync(pair)) {
+  test('optional compressed meshes use the fleet fade and keep the same waterline across levels', async (t) => {
+    const bytes = readFileSync(new URL('manifest.json', pair));
+    const manifest = JSON.parse(bytes);
+    const files = [manifest.silhouettes, ...Object.values(manifest.fleet).flatMap((m) => [m.mid, m.detail])];
+    const requests = t.mock.method(GLTFLoader.prototype, 'loadAsync', function (url) {
+      const entry = files.find((file) => new URL(file.file, pair).href === url);
+      const data = readFileSync(new URL(url));
+      assert.equal(createHash('sha256').update(data).digest('hex'), entry.sha256);
+      return this.parseAsync(Uint8Array.from(data).buffer, '');
+    });
+    const low = await loadModels(new URL(manifest.silhouettes.file, pair).href);
+    for (const boat of [ketch, pilothouse]) {
+      const key = boat.name.toLowerCase();
+      const { mid, detail } = manifest.fleet[key];
+      const floats = new T.Group();
+      const update = boatDetail(floats, () => {}, new T.Group(), [
+        {
+          ...boat,
+          mid: new URL(mid.file, pair).href,
+          full: new URL(detail.file, pair).href,
+          packed: { key, overview: low.get(key) },
+        },
+      ]);
+      const view = new BoatView();
+      const camera = new T.PerspectiveCamera(44, 1.5, 0.24, 11000);
+      camera.position.set(boat.berth.x, 26, boat.berth.z);
+      camera.lookAt(boat.berth.x, 0, boat.berth.z);
+      function frame(now) {
+        view.set(camera, 800, now);
+        update(view);
+        view.queue.run(() => {});
+      }
+      frame(0);
+      await flush();
+      await Promise.all(requests.mock.calls.map((c) => c.result));
+      await flush();
+      frame(50);
+      frame(175);
+      assert.equal(floats.children.length, 3);
+      const weights = [];
+      for (const root of floats.children) {
+        const mesh = root.children[0];
+        assert.ok(mesh.isInstancedMesh && mesh.instanceColor && mesh.geometry.hasAttribute('cover'));
+        const centre = mesh.localToWorld(new T.Vector3());
+        assert.ok(centre.distanceTo(new T.Vector3(boat.berth.x, 0, boat.berth.z)) < 1e-5);
+        if (root.visible) weights.push(mesh.geometry.getAttribute('coverage').getX(0));
+      }
+      assert.deepEqual(weights.sort(), [-0.5, 0.5]);
+      frame(300);
+      assert.deepEqual(
+        floats.children.filter((c) => c.visible).map((c) => c.name),
+        [boat.name],
+      );
+    }
+  });
+}

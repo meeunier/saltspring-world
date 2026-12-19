@@ -27,3 +27,7 @@ npm run preview
 ```
 
 The check runs TypeScript, the test suite and the production build. The preview serves the resulting files from `dist/`.
+
+## Contributions from the map
+
+[Make something on the island](https://saltspring.world/make) explains how to open a chat, share a map link and preview a reply. For local testing, open `/#world?v=1&k=swans&x=0&z=0`. The visitor decides whether to submit a preview or a correction. Vite alone does not run the review function. Local tests use synthetic examples and never need the review store.

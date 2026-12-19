@@ -38,13 +38,14 @@ export function harbourHeight(x: number, z: number, t: number, camera?: { x: num
   return height * exposure(x, z) * fade;
 }
 
-export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene) {
+export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral = true) {
   const sea = scene.children.find(child => child.userData.pickSurface === 'water') as Water | undefined;
   if (!sea) throw new Error('Missing water surface');
-  if (!supportsHalfFloatRenderTarget(renderer)) {
+  const halfFloat = supportsHalfFloatRenderTarget(renderer);
+  if (!spectral || !halfFloat) {
     // Three Water uses a half-float mirror by default. Switch it to RGBA8
     // before its first draw so the original shader can still reflect the scene.
-    sea.material.uniforms.mirrorSampler.value.type = T.UnsignedByteType;
+    if (!halfFloat) sea.material.uniforms.mirrorSampler.value.type = T.UnsignedByteType;
     return {
       surface: sea,
       supported: false,
