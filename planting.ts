@@ -349,7 +349,10 @@ export function loadWoodland(invalidate: () => void) {
       console.warn('Woodland texture unavailable', url);
     }
   }
-  void texture(new URL('./study/sword.webp', import.meta.url).href, fernMaterial);
+  const fern = import.meta.glob<string>('./study/sword.local.webp', {
+    query: '?url', import: 'default', eager: true,
+  });
+  void texture(fern['./study/sword.local.webp'] ?? new URL('./study/sword.webp', import.meta.url).href, fernMaterial);
   const bark = import.meta.glob<string>('./study/{douglas,douglas-relief}.webp', {
     query: '?url', import: 'default', eager: true,
   });

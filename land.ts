@@ -134,6 +134,13 @@ export async function buildLandscape(
       if (!indices.length) continue;
       tile.setIndex(indices);
       tile.boundingSphere = bounds.expandByScalar(20).getBoundingSphere(new T.Sphere());
+      // Include every corner, including those used only by the coarse edge fans.
+      // The position buffer is shared by all tiles, so bound this tile explicitly.
+      const box = new T.Box3();
+      for (let j = row; j <= Math.min(row + 64, n - 1); j++)
+        for (let i = col; i <= Math.min(col + 64, n - 1); i++)
+          box.expandByPoint(corner.fromBufferAttribute(vertices, j * n + i));
+      tile.boundingBox = box;
       const terrain = new T.Mesh(tile, surface);
       terrain.userData.reliefTile = true;
       terrain.userData.coarse = coarseTile(tile, row, col, n, heights);

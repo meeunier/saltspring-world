@@ -5,6 +5,8 @@ import { east, south } from '../island/navigation';
 import { MODEL_URL } from './views';
 import { finishHarbour } from './finishes';
 import { floatTide } from './floats';
+import { car, parking, type VehiclePlacement } from '../downtown/car';
+import { Model } from '../model';
 import { plantHarbour } from './grove';
 
 export async function loadFulford(refresh: () => void, ground: (x: number, z: number) => number) {
@@ -22,6 +24,18 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
   const tide = floatTide(village);
   const finishes = finishHarbour(village, refresh);
   const grove = plantHarbour(village, refresh, (x, z) => ground(east + x, south + z));
+  const streets = village.getObjectByName('Village_streetscape')!;
+  // Older, offline exports already contain vehicle geometry.
+  const spots: VehiclePlacement[] = JSON.parse(streets.userData.vehicles ?? '[]');
+  const lot = new T.Group();
+  const vehicles = new Model();
+  for (const [model, x, y, z, yaw, colour] of spots)
+    car(vehicles, x, y, z, colour, yaw, { model, noseIn: true });
+  vehicles.bake(lot);
+  village.add(lot);
+  approach.add(lot.clone());
+  // The aerial stop still resolves individual vehicles in the compact queue.
+  const cars = parking(lot, refresh, 320);
   const local = new T.Vector3();
   return {
     village,
@@ -33,6 +47,7 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
         tide(level);
         finishes(local);
         grove(local);
+        cars(eye);
       }
     },
   };

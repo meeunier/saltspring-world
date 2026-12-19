@@ -2,18 +2,15 @@ import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import dimensions from './vehicles.json' with { type: 'json' };
 import type { Model } from '../model';
 
 // The little silhouettes are also the collision shapes. Use the same local
 // +X nose and tyre datum as the detailed models in parked.glb.
-function silhouette(
-  name: string,
-  length: number,
-  height: number,
-  width: number,
-  cab: number,
-  offset: number,
-) {
+type Vehicle = keyof typeof dimensions;
+export type VehiclePlacement = [model: Vehicle, x: number, y: number, z: number, yaw: number, colour: string];
+function silhouette(name: Vehicle) {
+  const [length, height, width, cab, offset] = dimensions[name];
   const base = height * 0.54;
   const shape = mergeGeometries([
     new T.BoxGeometry(length, base - 0.16, width).translate(0, base / 2 + 0.16, 0),
@@ -23,13 +20,16 @@ function silhouette(
   shape.userData.vehicle = true;
   return shape;
 }
-const pickup = silhouette('pickup', 5.17, 1.83, 2.04, 2.48, 0.15),
-  square = silhouette('square', 5.01, 1.83, 2.04, 1.96, 0.36),
-  trail = silhouette('trail', 4.85, 1.94, 2.02, 3.56, -0.38),
-  kei = silhouette('kei', 3.39, 1.8, 1.73, 1.34, 1),
-  saloon = silhouette('saloon', 4.81, 1.45, 1.99, 2.8, -0.1),
-  wagon = silhouette('wagon', 4.74, 1.42, 1.87, 2.8, -0.21),
-  compact = silhouette('compact', 4.38, 1.38, 1.78, 2.6, -0.23);
+const shapes = {
+  pickup: silhouette('pickup'),
+  square: silhouette('square'),
+  trail: silhouette('trail'),
+  kei: silhouette('kei'),
+  saloon: silhouette('saloon'),
+  wagon: silhouette('wagon'),
+  compact: silhouette('compact'),
+};
+const { pickup, square, trail, kei, saloon, wagon, compact } = shapes;
 const mix = [
   pickup,
   square,
@@ -52,15 +52,21 @@ export function car(
   z: number,
   colour: string,
   angle: number,
-  placement: { high?: boolean; noseIn?: boolean } = {},
+  placement: { high?: boolean; noseIn?: boolean; model?: Vehicle } = {},
 ) {
   const seed = Math.abs(Math.sin(241 * x + 51 * z) * 8192);
   const { high, noseIn } = placement;
-  const vehicle = high ? (seed % 2 < 1 ? trail : pickup) : mix[Math.floor(seed) % mix.length];
+  const vehicle = placement.model
+    ? shapes[placement.model]
+    : high
+      ? seed % 2 < 1 ? trail : pickup
+      : mix[Math.floor(seed) % mix.length];
   const reverse = !noseIn && !high && seed % 1 < 0.29;
   m.add(vehicle, x, y, z, 1, 1, 1, colour, reverse ? angle + Math.PI : angle);
 }
 
+// The villages load independently, but use the same decoded geometry and materials.
+let sharedFleet: Promise<Map<string, T.Mesh>> | undefined;
 async function loadFleet(vehicleFile: string) {
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   const { scene } = await new GLTFLoader()
@@ -121,7 +127,12 @@ async function loadFleet(vehicleFile: string) {
 
 // Split only the parked cars in view range between two instanced draws.
 // The harbour can render immediately without fetching or decoding any cars.
-export function parking(scene: T.Scene, invalidate: () => void) {
+export function parking(
+  scene: T.Object3D,
+  invalidate: () => void,
+  detailRadius = 76,
+  vehicleFile = import.meta.glob<string>('./parked.glb', { query: '?url', import: 'default', eager: true })['./parked.glb'],
+) {
   const lots: T.InstancedMesh[] = [];
   scene.traverse((obj) => {
     if (obj instanceof T.InstancedMesh && obj.geometry.userData.vehicle) lots.push(obj);
@@ -140,6 +151,7 @@ export function parking(scene: T.Scene, invalidate: () => void) {
       near.name = source.name;
       near.castShadow = near.receiveShadow = true;
       far.parent!.add(near);
+      far.updateWorldMatrix(true, false);
       const spots = Array.from({ length: far.count }, (_, i) => {
         const matrix = new T.Matrix4(),
           color = new T.Color();
@@ -152,7 +164,7 @@ export function parking(scene: T.Scene, invalidate: () => void) {
       updates.push(() => {
         let changed = first;
         for (const spot of spots) {
-          const visible = spot.centre.distanceToSquared(eye) < (spot.detailed ? 86 : 76) ** 2;
+          const visible = spot.centre.distanceToSquared(eye) < (detailRadius + (spot.detailed ? 10 : 0)) ** 2;
           if (spot.detailed !== visible) changed = true;
           spot.detailed = visible;
         }
@@ -172,16 +184,19 @@ export function parking(scene: T.Scene, invalidate: () => void) {
         }
       });
     }
+    // The eye may have stopped moving while the asset was in transit.
+    for (const update of updates) update();
     invalidate();
   }
-  const vehicleFile = import.meta.glob<string>('./parked.glb', { query: '?url', import: 'default', eager: true })['./parked.glb'];
   return (position: T.Vector3) => {
     eye.copy(position);
-    if (vehicleFile && !requested && eye.y < 130) {
+    if (vehicleFile && !requested && lots.length && eye.y < Math.max(130, detailRadius)) {
       requested = true;
-      loadFleet(vehicleFile)
-        .then(install)
-        .catch((error) => console.warn('Using distant cars', error));
+      sharedFleet ??= loadFleet(vehicleFile).catch((error) => {
+        sharedFleet = undefined;
+        throw error;
+      });
+      sharedFleet.then(install).catch((error) => console.warn('Using distant cars', error));
     }
     for (const update of updates) update();
   };

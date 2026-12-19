@@ -48,7 +48,7 @@ export function shopGlass(scene: T.Scene, refresh: () => void) {
     mesh.castShadow = mesh.visible = false;
   }
   let requested = false;
-  return (eye: T.Vector3, phase: number) => {
+  return (eye: T.Vector3, phase: number, warm?: T.WebGLRenderer) => {
     hour.value = phase;
     let needed = false;
     for (const { mesh, bounds } of batches) {
@@ -56,10 +56,11 @@ export function shopGlass(scene: T.Scene, refresh: () => void) {
       mesh.visible = near && !!horizon.value && mesh.count > 0;
       needed ||= near;
     }
-    if (!needed || requested) return;
+    if ((!needed && !warm) || requested) return;
     requested = true;
     new T.TextureLoader().load(new URL('../study/reflection.webp', import.meta.url).href, (t) => {
       t.wrapS = T.RepeatWrapping;
+      warm?.initTexture(t);
       horizon.value = t;
       refresh();
     });

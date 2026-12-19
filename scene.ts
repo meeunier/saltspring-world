@@ -38,12 +38,21 @@ export type Frame = {
   shadowCenter?: { x: number; z: number };
 };
 
+// Three updates hidden children as well. Skip the entire distant village
+// during a Fulford visit and refresh its transforms when it returns.
+class GangesGroup extends T.Group {
+  override updateMatrixWorld(force?: boolean) {
+    if (this.visible) super.updateMatrixWorld(force);
+  }
+}
+
 // Assemble the 3D world independently of tour navigation and HTML controls.
 export async function createScene(
   renderer: T.WebGLRenderer,
   tourCamera: T.PerspectiveCamera,
   invalidate: () => void,
   onTerrain: () => void,
+  spectralWater = true,
 ) {
   const boats = new BoatView();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -79,14 +88,15 @@ export async function createScene(
   scene.add(pedestrian.root);
   // Keep the Ganges batches together. From Fulford they are more than
   // 7 km away, outside both the harbour fog and the local shadow volume.
-  const ganges = new T.Group();
+  const ganges = new GangesGroup();
   ganges.name = 'Ganges scenery';
   ganges.add(...scene.children.slice());
   scene.add(ganges);
   const wildlife = riverOtters(floats, invalidate);
   const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
-  const water = harbourWater(renderer, scene);
+  const water = harbourWater(renderer, scene, spectralWater);
   let firstFrame = true;
+  let warmStreetAt = Infinity;
   let tideCamera: { x: number; z: number } | undefined;
   let tideOrigin = '';
   const originKey = (p: { x: number; z: number }) => `${Math.floor(p.x * 4)},${Math.floor(p.z * 4)}`;
@@ -128,6 +138,15 @@ export async function createScene(
       // During a boat visit, avoid sharing its download with car models
       // and close-up textures. On a slow link keep the distant scenery.
       const deferScenery = loadingBoat || (slow && (frame.moving || !!frame.boatTarget));
+      // Prepare the close street materials once the harbour has settled.
+      // A boat visit or a constrained connection keeps the on-demand path.
+      if (performance.now() >= warmStreetAt && !loadingBoat && !frame.moving &&
+          !frame.boatTarget && radius < 2100 && !constrained(1)) {
+        warmStreetAt = Infinity;
+        updateBoardwalk(camera.position, true);
+        updateGlass(camera.position, phase, renderer);
+        void renderer.compileAsync(ganges, camera, scene);
+      }
       if (updateScenery && !deferScenery) {
         updateScenery = false;
         cars(camera.position);
@@ -162,6 +181,7 @@ export async function createScene(
     if (firstFrame) {
       firstFrame = false;
       performance.mark('harbour-detail');
+      if (!spectralWater) warmStreetAt = performance.now() + 500;
       // Start with procedural foliage and silhouettes. Invalidate even in
       // reduced motion so the queue runs without requiring a user gesture.
       requestAnimationFrame(() => {

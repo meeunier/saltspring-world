@@ -1,4 +1,5 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
+import { attribute, storage, uint, vertexIndex } from 'three/tsl';
 import { components } from './harbour.ts';
 
 // The vertex shader centres this grid on the eye, so its ordinary bounding
@@ -10,13 +11,22 @@ export function waterPatches(grid: T.BufferGeometry) {
   const { widthSegments: width, heightSegments: height } = grid.parameters;
   const block = 16;
   if (width % block || height % block) return;
-  const shape = new T.BufferGeometry();
-  for (const [name, attribute] of Object.entries(grid.attributes)) shape.setAttribute(name, attribute);
-  const source = grid.index.array;
-  const index = new T.BufferAttribute(new Uint32Array(source.length), 1);
-  shape.setIndex(index);
+  // One indexed block per patch, reading the original Float32 coordinates.
+  // Recomputing the nonlinear grid spacing on GPU can introduce seams.
+  const patch = new T.PlaneGeometry(2, 2, block, block);
+  const shape = new T.InstancedBufferGeometry().setIndex(patch.index);
+  for (const [key, value] of Object.entries(patch.attributes)) shape.setAttribute(key, value);
   shape.boundingSphere = grid.boundingSphere;
+  const starts = new T.InstancedBufferAttribute(new Uint32Array((width * height) / (block * block)), 1);
+  shape.setAttribute('patchStart', starts);
+  shape.instanceCount = 0;
   const p = grid.getAttribute('position');
+  const coordinates = new T.StorageBufferAttribute(p.count, 2);
+  for (let i = 0; i < p.count; i++) coordinates.setXY(i, p.getX(i), p.getY(i));
+  const row = vertexIndex.div(uint(block + 1));
+  const offset = vertexIndex.add(row.mul(uint(width - block)));
+  const address = attribute('patchStart', 'uint').add(offset);
+  const position = storage(coordinates, 'vec2', p.count).toReadOnly().element(address);
   const boxes: T.Box3[] = [];
   for (let row = 0; row < height; row += block) {
     for (let col = 0; col < width; col += block) {
@@ -32,8 +42,7 @@ export function waterPatches(grid: T.BufferGeometry) {
   }
   const previous = new T.Matrix4(),
     relative = new T.Matrix4();
-  const frustum = new T.Frustum(),
-    active = new Uint8Array(boxes.length);
+  const frustum = new T.Frustum();
   function select(camera: T.Camera, level: number) {
     relative
       .makeTranslation(camera.position.x, level, camera.position.z)
@@ -42,35 +51,28 @@ export function waterPatches(grid: T.BufferGeometry) {
     if (previous.equals(relative)) return shape;
     previous.copy(relative);
     frustum.setFromProjectionMatrix(relative, camera.coordinateSystem, camera.reversedDepth);
-    let dirty = false;
+    let count = 0,
+      changed = false;
+    const stride = width / block;
     for (let i = 0; i < boxes.length; i++) {
-      const visible = Number(frustum.intersectsBox(boxes[i]));
-      if (active[i] !== visible) dirty = true;
-      active[i] = visible;
-    }
-    if (!dirty) return shape;
-    // Preserve the original winding and even the row order, compacting only
-    // complete runs. Most camera movements reuse the current index buffer.
-    let offset = 0;
-    for (let row = 0; row < height; row++) {
-      const base = Math.floor(row / block) * (width / block);
-      let first = -1;
-      for (let col = 0; col <= width; col += block) {
-        if (col < width && active[base + col / block]) {
-          if (first < 0) first = col;
-        } else if (first >= 0) {
-          index.array.set(source.subarray((row * width + first) * 6, (row * width + col) * 6), offset);
-          offset += (col - first) * 6;
-          first = -1;
-        }
+      if (!frustum.intersectsBox(boxes[i])) continue;
+      const first = (Math.floor(i / stride) * (width + 1) + (i % stride)) * block;
+      if (starts.array[count] !== first) {
+        starts.array[count] = first;
+        changed = true;
       }
+      count++;
     }
-    shape.setDrawRange(0, offset);
-    index.clearUpdateRanges();
-    if (offset) index.addUpdateRange(0, offset);
-    index.needsUpdate = true;
+    shape.instanceCount = count;
+    if (changed) starts.needsUpdate = true;
     return shape;
   }
-  shape.setDrawRange(0, 0);
-  return { select, dispose: () => shape.dispose() };
+  return {
+    select,
+    position,
+    dispose() {
+      coordinates.dispose();
+      shape.dispose();
+    },
+  };
 }

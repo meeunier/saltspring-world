@@ -297,13 +297,36 @@ export async function marina(
   const { tide, updateBuoys, fuelStation, aircraft, floats, placements, launch, movingBoats, materials } =
     buildDocks(scene, true);
   // Finish seeded placements before yielding to terrain generation.
-  const [overview, shapes] = await Promise.all([
+  // An optional compressed fleet uses the same fictional positions as the bundled models.
+  const files = import.meta.glob<string>('./boats/pair.local/{ketch,pilothouse}{,.mid}.glb', {
+    eager: true,
+    import: 'default',
+    query: '?url',
+  });
+  const [silhouettesURL] = Object.values(
+    import.meta.glob<string>('./boats/pair.local/silhouettes.glb', {
+      eager: true,
+      import: 'default',
+      query: '?inline',
+    }),
+  );
+  const file = (name: string) => files['./boats/pair.local/' + name + '.glb'];
+  const [overview, shapes, pair] = await Promise.all([
     new GLTFLoader().loadAsync(silhouettes),
     loadModels(fleetOverview),
+    silhouettesURL ? loadModels(silhouettesURL).catch(() => undefined) : undefined,
     aircraft,
   ]);
   const updateSurfaces = marinaTextureLoader(materials!, refresh);
-  const updateBoats = boatDetail(floats, refresh, overview.scene, featuredBoats, prepare);
+  const designs = featuredBoats.map((boat) => {
+    if (!pair || (boat !== ketch && boat !== pilothouse)) return boat;
+    const key = boat.name.toLowerCase();
+    const shape = pair.get(key);
+    const mid = file(key + '.mid'), full = file(key);
+    if (!shape || !mid || !full) return boat;
+    return { ...boat, mid, full, packed: { key, overview: shape } };
+  });
+  const updateBoats = boatDetail(floats, refresh, overview.scene, designs, prepare);
   const updateFleet = fleetDetail(floats, placements, launch, shapes);
   return { floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats };
 }

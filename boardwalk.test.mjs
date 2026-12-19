@@ -86,3 +86,34 @@ test('Mouat’s shares the two wood maps and loads the window reflection only on
   assert.equal(glass.visible, false);
   assert.equal(wall.material, plain);
 });
+
+test('preparing street textures at a distance keeps glass hidden and reuses all three maps', async t => {
+  const { boardwalk } = await import('./waterfront/boardwalk.ts');
+  const { pane, shopGlass } = await import('./downtown/mouats-glass.ts');
+  const scene = new T.Scene();
+  const glass = new T.InstancedMesh(pane, new T.MeshLambertMaterial(), 1);
+  const near = new T.Vector3(110, 6, 425);
+  const far = new T.Vector3(87, 700, 1100);
+  glass.setMatrixAt(0, new T.Matrix4().setPosition(near));
+  scene.add(glass);
+  const requests = [];
+  t.mock.method(T.TextureLoader.prototype, 'load', (_, finish) => {
+    const texture = new T.Texture();
+    requests.push(() => finish(texture));
+    return texture;
+  });
+  const timber = boardwalk(scene, () => 4.1, () => {}, new T.BoxGeometry());
+  const reflect = shopGlass(scene, () => {});
+  let reflection;
+  timber(far, true);
+  reflect(far, 0, { initTexture(texture) { reflection = texture; } });
+  assert.equal(requests.length, 3);
+  for (const finish of requests) finish();
+  assert.ok(reflection?.isTexture);
+  assert.equal(glass.visible, false);
+  timber(near);
+  reflect(near, 0);
+  assert.equal(glass.visible, true);
+  assert.equal(glass.material.uniforms.horizon.value, reflection);
+  assert.equal(requests.length, 3);
+});

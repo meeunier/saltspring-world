@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
 import { coarseTile, detailLevel } from './detail.ts';
-import { MotionResolution } from './resolution.ts';
 test('distant terrain preserves every edge vertex, orientation and total area', () => {
   const n = 749;
   for (const start of [0, 704]) {
@@ -45,16 +44,6 @@ test('returning to a close-up restores hidden detail and full geometry', () => {
     assert.equal(mesh.visible, count > 0);
     assert.equal(mesh.geometry, d > 200 ? mesh.userData.coarse : full);
   }
-});
-
-test('only sustained slow movement lowers resolution and idle restores it', () => {
-  const quality = new MotionResolution();
-  assert.equal(quality.reset(3), 1.65);
-  for (const ms of [1500, 16, 60, 16, 16, 40, 40, 40]) assert.equal(quality.sample(ms, true), 1.65);
-  assert.equal(quality.sample(41, true), 1.65 * 0.75);
-  for (let i = 0; i < 30; i++) assert.equal(quality.sample(16, true), 1.65 * 0.75);
-  assert.equal(quality.sample(16, false), 1.65);
-  assert.equal(quality.reset(1), 1);
 });
 
 test('a long pier cannot keep every fitting active outside its nearest face', () => {

@@ -34,7 +34,7 @@ const cube = new T.BoxGeometry();
 cube.userData.structure = true;
 const pole = new T.CylinderGeometry(0.5, 0.5, 1, 8);
 const stone = new T.DodecahedronGeometry(0.5);
-const surfaces = brush(new T.MeshLambertMaterial(), 'detail');
+export const surfaces = brush(new T.MeshLambertMaterial(), 'detail');
 export const bulbs = new T.MeshBasicMaterial();
 const fabric = new T.MeshStandardMaterial({
   vertexColors: true,

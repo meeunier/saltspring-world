@@ -40,7 +40,7 @@ export async function rememberMap() {
   }
 }
 
-export function constrained() {
+export function constrained(minDownlink = 2) {
   const connection = (
     navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string; downlink?: number };
@@ -52,6 +52,6 @@ export function constrained() {
     connection?.effectiveType === 'slow-2g' ||
     connection?.effectiveType === '2g' ||
     connection?.effectiveType === '3g' ||
-    (connection?.downlink ?? Infinity) < 2
+    (connection?.downlink ?? Infinity) < minDownlink
   );
 }

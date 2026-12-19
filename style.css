@@ -1,5 +1,6 @@
 @import './styles/tokens.css';
 @import './styles/fonts.css';
+@import './styles/contributions.css';
 * {
   box-sizing: border-box;
 }
@@ -76,6 +77,8 @@ header {
   flex-direction: column;
   align-items: flex-start;
   max-width: 42%;
+  min-height: var(--control-diameter);
+  justify-content: center;
   pointer-events: none;
 }
 h1 {
@@ -86,28 +89,19 @@ h1 {
   text-shadow: 0 2px 10px #082636ca;
   text-wrap: balance;
 }
-.about-link {
-  min-height: 26px;
-  margin-top: 0.15rem;
-  padding: 0.2rem 0.2rem 0.2rem 0;
-  border-radius: 4px;
-  color: rgb(255 255 255 / 92%);
-  font: 500 clamp(0.8125rem, 1.1vw, 0.875rem)/1.3 var(--font-sans);
-  text-decoration: underline;
-  text-decoration-color: rgb(255 255 255 / 50%);
-  text-underline-offset: 0.22em;
-  text-decoration-thickness: 1px;
-  text-shadow: 0 1px 6px rgba(4, 25, 36, 0.85), 0 1px 2px rgba(4, 25, 36, 0.65);
-  pointer-events: auto;
-  transition: color var(--duration-fast) var(--ease-out),
-    text-decoration-color var(--duration-fast) var(--ease-out);
+#help-panel .about-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 6px;
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid #15364c22;
 }
-.about-link:hover,
-.about-link:focus-visible {
-  color: #ffffff;
-  text-decoration-color: #ffffff;
-  text-decoration-thickness: 1.5px;
-}
+#help-panel .about-link svg { width: 17px; height: 17px; }
+#help-panel .about-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sky,
 ui-segmented-control,
 .map-buttons {
@@ -278,6 +272,10 @@ aside:has(#help-button[data-open]) {
   opacity: 0;
   transform: translateY(6px) scale(0.96);
 }
+#help-panel .share-head h2 {
+  font: 600 19px/1.25 var(--font-sans);
+  letter-spacing: -.03em;
+}
 #help-panel dl {
   margin: 0 0 0 32px;
   font-size: 14px;
@@ -311,9 +309,10 @@ aside:has(#help-button[data-open]) {
 @media (max-width: 540px) {
   #help-panel {
     position: fixed;
-    inset: auto var(--pad) calc(32px + env(safe-area-inset-bottom));
+    inset: auto 12px max(12px, env(safe-area-inset-bottom));
     width: auto;
     max-height: calc(100dvh - var(--pad) - 32px - env(safe-area-inset-bottom));
+    background: #fdfefe;
   }
   #help-panel:is([data-starting-style], [data-ending-style]) {
     transform: translateY(24px);
@@ -871,11 +870,6 @@ noscript a,
     font-size: clamp(1.125rem, 5vw, 1.25rem);
   }
 }
-@media (max-width: 359px), (max-height: 440px) and (max-width: 440px) {
-  .about-link .project {
-    display: none;
-  }
-}
 @media (max-width: 360px) {
   body {
     --pad: 9px;
@@ -1212,12 +1206,14 @@ body.touch-walk #walk-pad {
 #shore-nav label svg {
   width: 16px;
 }
-body:has(#shore-nav:not([hidden])) #panorama {
-  max-width: calc(100vw - 175px);
+/* The stop picker already names the current place. */
+body:has(#shore-nav:not([hidden])) #panorama { display: none; }
+body:has(#shore-nav[hidden]):has(#panorama:not([hidden])) #world-tools {
+  top: calc(var(--pad) + env(safe-area-inset-top) + 118px);
 }
 
-/* Keep search available above the map while a stop selector or spot card occupies the bottom row. */
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]) #open-directory {
+/* Keep search available above the map while a stop selector, spot card or build card occupies the bottom row. */
+body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory {
   inset: auto;
   bottom: calc(max(var(--pad), 26px) + env(safe-area-inset-bottom));
   left: 50%;
@@ -1228,11 +1224,11 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
   gap: 9px;
   box-shadow: var(--shadow-lg);
 }
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]) #open-directory span {
+body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory span {
   display: inline;
 }
 @media (max-width: 1049px) {
-  body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]) #open-directory {
+  body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory {
     bottom: calc(52px + env(safe-area-inset-bottom));
   }
 }
@@ -1297,53 +1293,17 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
   pointer-events: none;
   will-change: transform;
 }
-.spot-pin-dot {
+#spot-pin svg {
+  width: 30px; height: 38px; stroke: none;
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  border: 2px solid white;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 1px 4px rgba(8, 38, 54, 0.55);
+  bottom: -1px;
+  left: -15px;
+  filter: drop-shadow(0 2px 3px rgb(0 26 42 / 45%));
 }
-.spot-pin-stem {
-  position: absolute;
-  left: 0;
-  bottom: 4px;
-  width: 2px;
-  height: 16px;
-  transform: translateX(-50%);
-  background: white;
-  box-shadow: 0 1px 3px rgba(8, 38, 54, 0.45);
-}
-.spot-pin-head {
-  position: absolute;
-  left: 0;
-  bottom: 18px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  border: 2.5px solid white;
-  transform: translateX(-50%);
-  box-shadow: 0 2px 8px rgba(8, 38, 54, 0.45);
-}
-#spot-pin.dropping .spot-pin-head,
-#spot-pin.dropping .spot-pin-stem {
-  animation: spot-drop 220ms var(--ease-out);
-}
+#spot-pin.dropping svg { animation: spot-drop 180ms ease-out; }
 @keyframes spot-drop {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -8px) scale(0.85);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
+  from { transform: translateY(-8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 body:has(#share-view-popover:popover-open) #share-view {
   color: white;
@@ -1433,84 +1393,9 @@ body:has(#share-view-popover:popover-open) #share-view {
   color: var(--color-ink);
   font: 500 12px/1 var(--font-mono);
 }
-#spot-card {
-  position: fixed;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(max(var(--pad), 20px) + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: min(360px, calc(100vw - var(--pad) * 2));
-  padding: 10px 12px 12px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-lg);
-}
-body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card {
-  bottom: calc(var(--pad) + 64px + env(safe-area-inset-bottom));
-}
-.spot-meta {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.spot-badge {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-surface-tint);
-}
-.spot-titles {
-  min-width: 0;
-  flex: 1;
-}
-.spot-titles strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-ink);
-  line-height: 1.25;
-}
-.spot-titles small {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-ink-muted);
-  line-height: 1.25;
-}
-#spot-dismiss {
-  flex: none;
-  min-width: 36px;
-  min-height: 36px;
-  font-size: 1.3rem;
-  margin: -4px -4px -4px 4px;
-}
-#spot-card .share-actions {
-  margin-top: 8px;
-}
-@media (max-width: 1049px) {
-  #spot-card {
-    bottom: calc(52px + env(safe-area-inset-bottom));
-  }
-  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card {
-    bottom: calc(112px + env(safe-area-inset-bottom));
-  }
-}
 @media (max-width: 740px) {
   #share-view-popover {
     inset: auto var(--pad) calc(112px + env(safe-area-inset-bottom)) auto;
-  }
-  #spot-card {
-    bottom: calc(52px + env(safe-area-inset-bottom));
-    max-width: calc(100vw - var(--pad) * 2);
-  }
-  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card {
-    max-width: calc(100vw - var(--pad) * 2 - 64px);
-    left: var(--pad);
-    transform: none;
   }
 }
 @media (max-height: 540px) {
@@ -1524,50 +1409,9 @@ body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidde
     right: calc(var(--pad) + 156px);
     max-width: calc(100vw - 2 * var(--pad) - 156px);
   }
-  #spot-card {
-    bottom: 8px;
-    max-width: min(340px, calc(100vw - 140px));
-    padding: 8px 10px 10px 12px;
-  }
-  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card {
-    left: var(--pad);
-    transform: none;
-  }
 }
 body:has(#spot-card:not([hidden]), #help-button[data-open]) #experience #movement-hint {
   display: none;
-}
-body #experience #spot-card.above {
-  top: calc(var(--pad) + 72px);
-  bottom: auto;
-}
-
-body:has(#walk-nav:not([hidden])) #experience #spot-card {
-  top: calc(var(--pad) + 72px);
-  bottom: auto;
-}
-@media (max-height: 540px) {
-  @media (max-width: 440px) {
-    #spot-card {
-      left: var(--pad);
-      transform: none;
-      max-width: calc(100vw - var(--pad) * 2 - 156px);
-    }
-    #spot-card .share-actions button {
-      padding-inline: 7px;
-    }
-  }
-  /* Reserve the navigation row below the card, even for low pins. */
-  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden])) #experience #spot-card {
-    top: auto;
-    bottom: calc(112px + env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 112px - var(--pad) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-  }
-  body:has(#walk-nav:not([hidden])) #experience #spot-card {
-    left: calc(var(--pad) + 108px);
-    max-width: calc(100vw - 260px);
-  }
 }
 
 /* Keep the two map actions together, leaving the corner controls clear. */
@@ -1579,10 +1423,10 @@ body:has(#walk-nav:not([hidden])) #experience #spot-card {
   padding: 0 18px;
   box-shadow: var(--shadow-lg);
 }
-body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden]), #spot-card:not([hidden]), main:not([hidden])) #island {
+body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden]), #spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) #island {
   display: none;
 }
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(main[hidden]) #open-directory {
+body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]):has(main[hidden]) #open-directory {
   transform: translateX(4px);
 }
 @media (max-width: 1049px) {
@@ -1590,6 +1434,79 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
 }
 
 #experience.wide aside + #movement-hint { display: none !important; }
+#build-error {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: calc(var(--pad) + env(safe-area-inset-top) + 124px);
+  width: max-content;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - var(--pad) * 2));
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius-lg);
+  background: rgb(255 247 244 / 96%);
+  border: 1px solid #d79c8f;
+  color: #5c1f16;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  line-height: 1.4;
+}
+#build-error p {
+  margin: 0;
+}
+#build-error button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
+  color: #5c1f16;
+}
+#world-tools {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#world-tools {
+  left: var(--pad);
+  top: calc(var(--pad) + env(safe-area-inset-top) + 68px);
+}
+#world-tools button {
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 600;
+}
+#world-tools button { gap: 5px; padding: 0 13px; }
+#world-tools svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+@media (max-width: 359px) {
+  #world-tools button { padding: 0 10px; }
+}
+body:has(#spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) #world-tools { display: none; }
+#help-panel .chat-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  min-height: 52px;
+  border-bottom: 1px solid #15364c22;
+}
+#help-panel #chat-app {
+  position: static;
+  opacity: 1;
+  color: var(--color-primary);
+  font: 500 16px var(--font-sans);
+  width: auto;
+  min-height: 44px;
+  appearance: auto;
+  background: transparent;
+  border: none;
+}
 
 #camera-steps {
   border-top: 1px solid var(--color-surface-tint);

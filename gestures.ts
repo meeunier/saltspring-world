@@ -320,3 +320,40 @@ export function gestures(
   }
   return flush;
 }
+
+// Keep the user's orbit separate from the extra tilt needed to see the
+// island. Zooming back in must return to the same height and perspective.
+export function overviewTilt(tilt: number, radius: number) {
+  const t = Math.max(0, Math.min(1, (radius - 2100) / 3000));
+  return tilt + Math.max(0, 1.47 - tilt) * t * t * (3 - 2 * t);
+}
+
+// A mouse notch or zoom button changes the scale by about 20%. Spread that
+// step over a few display frames. Keep the exact total even across rapid
+// reversals. Pinches and small trackpad deltas stay directly coupled to input.
+export class ZoomSteps {
+  private steps: { start: number; amount: number; applied: number }[] = [];
+  private pivot?: Point;
+
+  add(factor: number, time: number, pivot?: Point) {
+    this.steps.push({ start: time, amount: Math.log(factor), applied: 0 });
+    this.pivot = pivot;
+  }
+
+  cancel() {
+    this.steps.length = 0;
+  }
+
+  advance(now: number, zoom: (factor: number, pivot?: Point) => void) {
+    if (!this.steps.length) return;
+    let change = 0;
+    for (const step of this.steps) {
+      const progress = Math.min(1, Math.max(0, now - step.start) / 72);
+      const applied = step.amount * (1 - (1 - progress) ** 2);
+      change += applied - step.applied;
+      step.applied = applied;
+    }
+    while (this.steps.length && now - this.steps[0].start >= 72) this.steps.shift();
+    if (change) zoom(Math.exp(change), this.pivot);
+  }
+}

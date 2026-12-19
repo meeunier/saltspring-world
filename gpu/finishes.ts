@@ -41,7 +41,6 @@ const matrix = referenceAttribute('instanceMatrix', 'mat4') as unknown as T.Node
   Record<number, T.Node<'vec4'>>;
 const scale = varying(vec2(matrix[0].xyz.length(), matrix[1].xyz.length()));
 const metres = uv().mul(scale);
-const site = varying(positionLocal);
 const view = normalize(cameraPosition.sub(positionWorld));
 const wood = wgslFn(`
 fn streetFinish(p:vec2f,span:vec2f,fibre:f32,kind:f32)->f32{
@@ -115,7 +114,7 @@ fn siding(site:vec3f,n:vec3f)->f32{
   return mix(.35*lap,.22*smoothstep(.77,1.,fract(tile.x))*aa.x+.13*smoothstep(.93,1.,fract(tile.y))*aa.y,smoothstep(.15,.72,abs(n.y)));
 }`);
 
-export function brushNode(mat: T.NodeMaterial, mode: string, key = '') {
+export function brushNode(mat: T.NodeMaterial, mode: string, key = '', site: T.Node<'vec3'> = varying(positionLocal)) {
   const grain = texture(
     pigment(),
     site.xz.add(site.y.mul(vec2(0.58, 1.27))).div(mode === 'land' ? 82 : 13),

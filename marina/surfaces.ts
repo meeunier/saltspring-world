@@ -803,7 +803,7 @@ export function buildSaltSpringGangway(scene: T.Object3D, materials: MarinaMater
   };
 }
 
-// Build Salt Spring Marina's 43 floats in spatially cullable clusters (~55 m cells) with
+// Build Salt Spring Marina's 43 floats in spatially cullable clusters (110 m cells) with
 // distance-culled fine hardware (bolts/cleats/pile hoops) via detail.ts's userData.counts.
 export function buildSaltSpringFloats(
   floatsGroup: T.Object3D,
@@ -814,7 +814,7 @@ export function buildSaltSpringFloats(
   type Cell = { deck: MeshBatch; rail: MeshBatch; pontoon: MeshBatch };
   const cells = new Map<string, Cell>();
   const getCell = (x: number, z: number) => {
-    const key = `${Math.floor(x / 55)},${Math.floor(z / 55)}`;
+    const key = `${Math.floor(x / 110)},${Math.floor(z / 110)}`;
     let cell = cells.get(key);
     if (!cell) {
       cell = { deck: new MeshBatch(true), rail: new MeshBatch(true), pontoon: new MeshBatch(true) };

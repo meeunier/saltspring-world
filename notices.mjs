@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 const notices = ['meshoptimizer\n' + (await readFile('licenses/meshoptimizer.txt', 'utf8'))];
 notices.push(`Mouat’s boardwalk timber adapted from Wood Planks Grey by Rob Tuytel, Poly Haven, CC0 1.0
@@ -42,6 +43,8 @@ https://opendatacommons.org/licenses/odbl/1-0/
 Ordered 256-node highway centerline from Purvis Lane to Morningside Road (21 OSM ways).
 Elevations are estimated and corridor scenery is illustrative.`);
 notices.push(await readFile('ASSETS.md', 'utf8'));
+if (existsSync('downtown/parked.glb') || existsSync('study/douglas.webp') || existsSync('study/sword.local.webp'))
+  notices.push(await readFile('materials.local/credits.txt', 'utf8'));
 for (const lib of ['three', '@ui-sdk/web', '@ui-sdk/core'])
   notices.push(lib + '\n' + (await readFile('node_modules/' + lib + '/LICENSE', 'utf8')));
 for (const font of ['inter', 'jetbrainsmono', 'gloock'])
