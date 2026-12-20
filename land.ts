@@ -1,4 +1,5 @@
 import { gradeThresholds } from './downtown/thresholds';
+import { jacksonLawn, jacksonPark } from './downtown/jackson-park';
 import { yieldToInput } from './refine';
 import { projection } from './roads/network';
 import { sidewalks } from './roads/sidewalks';
@@ -99,6 +100,7 @@ export async function buildLandscape(
     // Beyond the village canvas, the forest mask has no road data.
     // Sample excluded trees too so the seeded forest elsewhere stays put.
     if (
+      jacksonLawn(tree.x, tree.z) ||
       hotelCourt(tree.x, tree.z) ||
       roads.nearby(tree.x, tree.z).some((s) => s[6] > 0 && projection(s, tree.x, tree.z) < 1.8)
     ) {
@@ -224,6 +226,15 @@ export async function buildLandscape(
   }
   await yieldToInput();
   nearby.bake(scene);
+  const park = new Model();
+  jacksonPark(park, meshHeight, shadeTree);
+  const parkGroup = new T.Group();
+  park.bake(parkGroup);
+  // Keep the small set of posts, lights, rails and boards visible together.
+  for (const mesh of parkGroup.children) {
+    if (mesh.userData.rigidBatch) delete mesh.userData.counts;
+  }
+  scene.add(parkGroup);
   await yieldToInput();
   distant.bake(scene);
   await yieldToInput();
