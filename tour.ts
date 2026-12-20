@@ -1990,7 +1990,7 @@ async function start() {
           ? 10
           : tracking === 'otters' || tracking === 'otter' ? 1.1 : tracking
             ? 15
-            : 32;
+            : selected?.key?.startsWith('farm/') ? 3.5 : 32;
     const minR = sharedViewActive || activeSpot ? Math.min(baseMinR, 2.4) : Math.min(baseMinR, goal.r);
     const travelling = !reduced.matches && performance.now() - started < duration;
     const interrupt = free && (rotation !== 0 || (scale === 1 && interruptsTravel(dx, dy, before, after))
@@ -2323,6 +2323,17 @@ async function start() {
       // the full scene also uploads textures and renders the shadow map.
       while (performance.now() - lastControl < 160 || (!reduced.matches && performance.now() - started < duration))
         await new Promise(requestAnimationFrame);
+      // Correct the grade before replacing the opening height sampler. Keep
+      // the visitor's orbit, zoom, focus and any pending Walk request.
+      const farm = farms.find(s => s.key === selected?.key);
+      if (farm) {
+        const before = standPose(farm, island.ground);
+        const after = standPose(farm, full.ground);
+        for (const view of [goal, pose, from]) {
+          view.y += after.y - before.y;
+          view.angle += after.angle - before.angle;
+        }
+      }
       wildlife = next.wildlife;
       ({ scene, terrain, tide, pedestrian, movingBoats, updateCamera, draw } = next);
       walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
@@ -2351,9 +2362,6 @@ async function start() {
       // Keep the small Ganges mesh for subsequent approaches from the island.
       aerial = undefined;
       personal.remount();
-      // The opening relief has a different grade from the detailed mesh.
-      const farm = farms.find(s => s.key === selected?.key);
-      if (farm) visitFarm(farm);
       void upgrade();
       if (location.hash.toLowerCase() === '#walk') enterWalk();
       else if (activeBuild && isStorefrontBuildHash(location.hash)) fromLink(true);
