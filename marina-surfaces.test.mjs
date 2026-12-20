@@ -239,6 +239,33 @@ test('detailed marina preserves tide motion, picking frames, light halos, distan
   assert.ok(rampHit && rampHit.anchor.frame === 'world', 'picking gangway must anchor to world');
 
   assert.equal(detailedHarbour.placements.length, baseHarbour.placements.length);
+
+  // The visitor selects the dock detail. An auxiliary camera must neither
+  // change that selection nor submit the WebGL reflector to WebGPU.
+  const station = detailedHarbour.fuelStation;
+  const detail = station.detail;
+  const lights = () => {
+    let count = 0;
+    station.traverseVisible((child) => { if (child.isPointLight) count++; });
+    return count;
+  };
+  camera.position.copy(station.getWorldPosition(new T.Vector3())).y += 90;
+  assert.equal(detail.prepare(camera, undefined, false), false);
+  const distantLights = lights();
+  camera.position.y -= 85;
+  assert.equal(detail.prepare(camera, undefined, true), true, 'refresh shadows on arrival');
+  assert.equal(detail.prepare(camera, undefined, true), false);
+  assert.equal(lights(), distantLights);
+  const mirror = detail.levels[0].object.children.find(child => child.isReflector);
+  assert.ok(mirror?.userData.ignorePick);
+  camera.coordinateSystem = T.WebGPUCoordinateSystem;
+  detail.update(camera);
+  assert.equal(mirror.visible, false);
+  camera.coordinateSystem = T.WebGLCoordinateSystem;
+  detail.update(camera);
+  assert.equal(mirror.visible, true);
+  camera.position.y += 85;
+  assert.equal(detail.prepare(camera, undefined, false), true, 'clear close shadows on departure');
 });
 
 test('overview bake retains Salt Spring Marina floats and gangway within the 320 kB budget', async () => {
