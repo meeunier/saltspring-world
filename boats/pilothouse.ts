@@ -2,7 +2,7 @@ import type * as T from 'three';
 import type { Boat } from './detail.ts';
 import { fingerWidth, piers, rubRailWidth } from './salt-spring.ts';
 
-const { root: [x, z], end: [u, v], fingers } = piers.C;
+const { root: [x, z], end: [u, v], fingers } = piers.D;
 const [station, northwest, southeast] = fingers.at(-1)!;
 const dx = u - x, dz = v - z;
 const span = Math.hypot(dx, dz);
