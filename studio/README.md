@@ -69,3 +69,18 @@ The WebGPU camera and its reflection each collect visible terrain tiles, tree bi
 The harbour surface retains the 320 × 320 wave grid and its original triangles. Only whole 16 × 16 blocks outside the camera's view at every possible wave height are omitted. To inspect transitions, follow the moving Grand Banks, turn the camera across the shoreline, then zoom out past the hills and back to the pier. Check for missing tree stands, seams in the water and disappearing boats. Compare the same route with the previous build at the same drawing buffer size. A decrease in draw calls alone cannot establish a frame rate improvement.
 
 Production starts fetching the two baked lighting textures once the terrain and street data are available on an unconstrained connection with WebGPU enabled. They can finish while the village is being constructed. The first frame has no network dependency on either image.
+
+### Temporal reconstruction experiment
+
+Start Vite and open the same view in Chrome with WebGPU and motion enabled. The experiment applies only to the detailed harbour renderer in development. Use the normal URL to return to the native renderer.
+
+- [Native resolution](http://localhost:5173/?studio#grand-banks-42) uses four-sample antialiasing.
+- [Half width and height](http://localhost:5173/?webgpu&studio&temporal=0.5#grand-banks-42) shades one quarter of the pixels per frame.
+- [Half width and height with multisampling](http://localhost:5173/?webgpu&studio&temporal=0.5&msaa#grand-banks-42) takes four coverage samples per source pixel. The depth lookup uses sample zero.
+- Set the temporal parameter to 0.667 to try a larger source image. Other values leave the renderer unchanged.
+
+The display pass shifts by a quarter of a source pixel on each axis in a four-frame cycle. The next pass projects the output pixel into the previous camera view, compares depth and limits the contribution of old colour. It writes the visible canvas and the next history texture together. The two full-size history textures consume about 63 MiB at 4K, in addition to the source colour and depth buffers.
+
+Watch the antennae, braces around the mast, wake and reflected shoreline as the boat moves. Then try #mouats-boardwalk and #hastings-house. Compare rails, edges and trees during a slow zoom and check for old colours after a change of tide, light, camera or window size. The algorithm models camera motion only. Moving hulls and water can leave trails. Single samples can miss thin geometry and the result can shimmer. A paused frame or a camera cut lacks the history needed for a converged image. Keep the experiment disabled for normal viewing.
+
+For the [Grand Banks motion study](http://localhost:5173/?webgpu&studio&temporal=0.5&msaa&hull#grand-banks-42), add the hull option. During tracking, the shader projects the depth sample into the launch's local coordinate system. It uses the previous boat transform inside a box around the hull and superstructure above the waterline. This is approximate. It can miss rigging and misclassify spray or neighbours. The rest of the scene still uses camera motion.

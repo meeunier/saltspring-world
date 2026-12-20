@@ -28,6 +28,11 @@ export async function waterRenderer(
   >;
   const sun = scene.children.find((o) => o instanceof T.DirectionalLight) as T.DirectionalLight;
   if (!sea.material.uniforms.windMap) return;
+  const scale = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('temporal')) : 0;
+  const temporal =
+    scale === 0.5 || scale === 0.667
+      ? await (await import('../studio/temporal')).temporal(gpu, display, scale)
+      : undefined;
   const wind = await computeWind(gpu);
   const surface = sea.geometry;
   const patches = waterPatches(surface);
@@ -70,10 +75,13 @@ export async function waterRenderer(
   gpu.shadowMap.enabled = true;
   let previous: Look | undefined;
   let previousPhase = NaN;
+  let lastPhase = NaN,
+    lastLevel = NaN;
   function dispose() {
     gl.shadowMap.needsUpdate = true;
     lights.dispose();
     ocean.dispose();
+    temporal?.dispose();
     wind.dispose();
     patches?.dispose();
     target.dispose();
@@ -269,7 +277,12 @@ export async function waterRenderer(
         sea.visible = true;
       }
       if (patches) sea.geometry = patches.select(source, level);
-      display.render(scene, camera);
+      if (temporal) {
+        if (phase !== lastPhase || level !== lastLevel) temporal.reset();
+        lastPhase = phase;
+        lastLevel = level;
+        temporal.draw(scene, camera, trackLaunch && launch?.visible ? launch : undefined);
+      } else display.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
       sea.visible = true;
@@ -280,5 +293,5 @@ export async function waterRenderer(
       pipeline.active = false;
     }
   }
-  return { draw, dispose };
+  return { draw, dispose, reset: temporal?.reset };
 }

@@ -123,6 +123,7 @@ export async function worldRenderer(
       return false;
     }
     return render(() => {
+      water?.reset?.();
       light.update(0, phase, island.sea.position.y);
       sun.color.copy(island.sun.color);
       sun.position.copy(island.sun.position);
