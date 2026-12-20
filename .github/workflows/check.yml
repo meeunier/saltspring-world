@@ -59,7 +59,7 @@ jobs:
           fi
           tail -n 9 "$RUNNER_TEMP/tests.log"
       - name: Report elapsed time including queueing
-        if: always() && steps.clock.outputs.created != ''
+        if: ${{ !cancelled() && steps.clock.outputs.created != '' }}
         env:
           CREATED: ${{ steps.clock.outputs.created }}
         run: |
