@@ -1,5 +1,6 @@
 import { ResidentModels } from '../gpu/resident';
 import { surfaces } from '../model';
+import { east, south } from '../island/navigation';
 import { waterPatches } from './patches';
 import { HarbourPipeline } from '../gpu/batches';
 import type { Illumination } from '../lighting/sky';
@@ -21,6 +22,7 @@ export async function waterRenderer(
   island: T.Material,
   light: Illumination,
   display: T.DirectRenderPipeline,
+  invalidate: () => void,
 ) {
   const sea = scene.children.find((o) => o.userData.pickSurface === 'water') as T.Mesh<
     T.BufferGeometry,
@@ -28,6 +30,13 @@ export async function waterRenderer(
   >;
   const sun = scene.children.find((o) => o instanceof T.DirectionalLight) as T.DirectionalLight;
   if (!sea.material.uniforms.windMap) return;
+  const groveStudy =
+    (import.meta.env.DEV || import.meta.env.MODE === 'woodland') && !!document.body.dataset.cove;
+  let bank: ReturnType<typeof import('../fulford/ledges').ledges> | undefined;
+  let loadingBank = false,
+    disposed = false;
+  let plants: ReturnType<typeof import('../fulford/cove').cove> | undefined;
+  let previousPlants = false;
   const wind = await computeWind(gpu);
   const surface = sea.geometry;
   const patches = waterPatches(surface);
@@ -67,10 +76,26 @@ export async function waterRenderer(
   const materials = new Map<T.ShaderMaterial, Pick<typeof ocean, 'material' | 'update'>>();
   materials.set(sea.material, ocean);
   const lights = dockLights(scene);
+  // Async material compilation can read the light after draw() restores its
+  // WebGL shadow. Point both references at the same cached WebGPU node for
+  // the frozen study. WebGL continues to use its own depth texture.
+  const fallback = originalShadow as typeof originalShadow & { shadowNode?: T.ShadowNode };
+  const savedNode = groveStudy ? fallback.shadowNode : undefined;
+  if (groveStudy) fallback.shadowNode = shade;
   gpu.shadowMap.enabled = true;
   let previous: Look | undefined;
   let previousPhase = NaN;
+  let previousBank: T.Object3D | undefined;
   function dispose() {
+    if (groveStudy) {
+      disposed = true;
+      if (fallback.shadowNode === shade) {
+        if (savedNode) fallback.shadowNode = savedNode;
+        else delete fallback.shadowNode;
+      }
+      bank?.dispose();
+      plants?.dispose();
+    }
     gl.shadowMap.needsUpdate = true;
     lights.dispose();
     ocean.dispose();
@@ -157,6 +182,42 @@ export async function waterRenderer(
     prepare?: 'view' | 'mirror' | 'shadow',
   ) {
     const autoUpdate = scene.matrixWorldAutoUpdate;
+    let blocks: T.Object3D | undefined;
+    let planted = false;
+    if (groveStudy) {
+      const showPlants = document.body.dataset.cove === 'Plants' || document.body.dataset.cove === 'Both';
+      const range = Math.hypot(source.position.x - east + 48, source.position.z - south + 34, source.position.y);
+      if (range < 480) {
+        if (!loadingBank) {
+          loadingBank = true;
+          void import('../fulford/cove')
+            .then((module) => {
+              if (disposed) return;
+              plants = module.cove(invalidate);
+              invalidate();
+            })
+            .catch((error) => console.warn('Keeping the existing trees', error));
+          void import('../fulford/ledges')
+            .then((module) => {
+              if (disposed) return;
+              bank = module.ledges(invalidate, { shade, sun });
+              invalidate();
+            })
+            .catch((error) => console.warn('Keeping original shoreline', error));
+        }
+        blocks = bank?.select(range, sea.position.y, phase, !!look, showPlants);
+      }
+      if (blocks) scene.add(blocks);
+      planted = !!plants && blocks instanceof T.Mesh && showPlants;
+      if (planted && plants && blocks instanceof T.Mesh) {
+        plants.update(blocks.geometry, blocks.name === 'North cove near');
+        scene.add(plants.group);
+      }
+      if (previousPlants !== planted) {
+        gl.shadowMap.needsUpdate = true;
+        previousPlants = planted;
+      }
+    }
     try {
       source.updateMatrixWorld();
       camera.copy(source);
@@ -227,7 +288,13 @@ export async function waterRenderer(
         look?.reflections !== 0 &&
         source.position.y > level
       );
-      const changed = changedScene || previous !== look || phase !== previousPhase || split !== separate;
+      const changed =
+        (groveStudy && previousBank !== blocks) ||
+        changedScene ||
+        previous !== look ||
+        phase !== previousPhase ||
+        split !== separate;
+      if (groveStudy) previousBank = blocks;
       previous = look;
       previousPhase = phase;
       split = separate;
@@ -242,8 +309,11 @@ export async function waterRenderer(
             // context for both cameras so updating shadows in the mirror does
             // not invalidate every caster again in the display pass.
             gpu.setRenderTarget(target);
+            // The sandstone lip hides the smallest plants from the reflected eye.
+            if (groveStudy && planted && plants) plants.groundCover.visible = false;
             display.render(scene, reflected);
           } finally {
+            if (groveStudy && planted && plants) plants.groundCover.visible = blocks?.name === 'North cove near';
             if (split) launch!.visible = wake!.visible = true;
           }
         }
@@ -270,7 +340,19 @@ export async function waterRenderer(
       }
       if (patches) sea.geometry = patches.select(source, level);
       display.render(scene, camera);
+      if (groveStudy) {
+        const status = blocks?.name || 'Loading';
+        if (document.body.dataset.rockReady !== status) {
+          document.body.dataset.rockReady = status;
+          const caption = document.querySelector('#compare small');
+          if (caption) caption.textContent = 'Fulford Harbour · Illustrative woodland · ' + status;
+        }
+      }
     } finally {
+      if (groveStudy) {
+        blocks?.removeFromParent();
+        if (planted) plants?.group.removeFromParent();
+      }
       scene.matrixWorldAutoUpdate = autoUpdate;
       sea.visible = true;
       sea.geometry = surface;

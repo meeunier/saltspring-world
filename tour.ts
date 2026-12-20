@@ -250,8 +250,17 @@ async function start() {
     try {
       const { worldRenderer } = await import('./gpu/renderer');
       native = await worldRenderer(island, canvas, refreshMap, scene, await fullRenderer());
+      if (!native) {
+        compare?.dispose();
+        compare = undefined;
+      }
       refreshMap();
     } catch (error) {
+      if (compare) {
+        compare.dispose();
+        compare = undefined;
+        refreshMap();
+      }
       console.warn('Keeping WebGL', error);
     }
   }
@@ -289,6 +298,18 @@ async function start() {
     lastFrame = '';
     renderer.shadowMap.needsUpdate = true;
   };
+  // Opt into the illustrative woodland comparison only in dev or woodland mode,
+  // keeping ordinary production builds and routes untouched.
+  const study =
+    (import.meta.env.DEV || import.meta.env.MODE === 'woodland') &&
+    params.get('grove') === '1' &&
+    location.hash === '#fulford-docks' &&
+    preferGPU;
+  let compare = study
+    ? (await import('./fulford/compare')).compare(() => {
+        lastFrame = '';
+      })
+    : undefined;
   window.addEventListener('online', refreshMap);
   let village: Awaited<ReturnType<typeof import('./fulford/scene').loadFulford>> | undefined;
   let pendingVillage: Promise<void> | undefined;
@@ -1948,6 +1969,8 @@ async function start() {
     mode: 'pan' | 'orbit' = 'orbit',
     rotation = 0,
   ) {
+    // The fixed study camera still uses the tour pose for fog, clipping and shadows.
+    if (compare) return;
     lastControl = performance.now();
     const free = isFreeOverview();
     const baseMinR = shore
@@ -2121,7 +2144,7 @@ async function start() {
     },
     (e) => {
       if (personal.visible) return;
-      if (walking) return;
+      if (compare || walking) return;
       if (shore?.hash === 'hastings-reception' || shore?.hash === 'hastings-arrival') {
         // Only the rendered cat can be tapped, including while the GLB is loading.
         const cat = scene.children.find(child => child.userData.receptionCat && child.visible);
@@ -2153,7 +2176,7 @@ async function start() {
     { apple, zoom: zoomAt, tilt: dy => lookAround(0, dy) },
   );
   function chooseSpot(e: {clientX: number; clientY: number}) {
-      if (personal.visible || activeBuild) return;
+      if (compare || personal.visible || activeBuild) return;
       if (aerial) return showBuildError('Wait for the map to load, then tap again.');
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -2217,7 +2240,7 @@ async function start() {
   ]);
   window.addEventListener('keydown', (e) => {
     if (
-      e.defaultPrevented ||
+      compare || e.defaultPrevented ||
       tenants.open ||
       document.querySelector('dialog[open]') ||
       buildSubmitDialog.open ||
@@ -2410,7 +2433,7 @@ async function start() {
       lastPhase = phase;
     }
     if (!reduced.matches && !studio?.paused) clock += dt;
-    const seconds = clock;
+    const seconds = compare ? 0 : clock;
     const dismissLoading = () => {
       if (!experience.inert) return;
       window.clearTimeout(sunset);
@@ -2563,10 +2586,15 @@ async function start() {
     const moving = !reduced.matches && ((!waitingForVillage && t < 1) || now - lastControl < 160);
     const stationary = !moving && !hasAnimatedBuild;
     if (villageStatus.hidden === waitingForVillage) villageStatus.hidden = !waitingForVillage;
+    if (compare && native && !native.layer.isConnected) {
+      compare.dispose();
+      compare = undefined;
+    }
     // The wide mesh has no time-based animation. Tide, light and camera
     // changes are part of frame. Asset arrivals explicitly invalidate it.
     const staticIsland = wideIsland && !tracking && (!sharedViewActive || personal.visible);
-    const staticView = aerial || staticIsland || native?.preparing || waitingForVillage;
+    const staticView = aerial || staticIsland || native?.preparing || waitingForVillage ||
+      (!!compare && !!native && !native.layer.hidden && !native.pending(true));
     if ((reduced.matches || (staticView && stationary)) && !detour && frame === lastFrame) {
       requestAnimationFrame(render);
       return;
@@ -2664,6 +2692,7 @@ async function start() {
       camera.updateProjectionMatrix();
       if (r < 4200) updateCamera(camera);
     }
+    compare?.(camera);
     if (r < 4200) village?.update(camera.position, level);
     island.update(r, phase, level);
     if (!aerial && !spectralWater) {
@@ -2698,7 +2727,7 @@ async function start() {
       native?.detail();
       studio?.detail();
       draw(camera, {
-        look: studio?.look,
+        look: compare?.look() ?? studio?.look,
         drawWater: native?.drawWater,
         offscreen: native?.offscreen,
         moving,
@@ -2713,7 +2742,9 @@ async function start() {
         closeDock: !!fuelView && r < 75,
         shore: inVillage ? pose : shore && r < (stops !== shoreStops ? 550 : 245) ? shore : undefined,
         followStop: inVillage || stops !== shoreStops,
-        shadowCenter: inVillage || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined,
+        shadowCenter:
+          compare?.center ??
+          (inVillage || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined),
       });
     }
     studio?.rendered();

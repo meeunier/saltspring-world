@@ -61,7 +61,7 @@ export async function worldRenderer(
   gpu.onError = fail;
   try {
     const { waterRenderer } = await import('../water/webgpu');
-    water = await waterRenderer(scene, renderer, gpu, relief.material, light, display);
+    water = await waterRenderer(scene, renderer, gpu, relief.material, light, display, invalidate);
   } catch (error) {
     fail(error);
   }
