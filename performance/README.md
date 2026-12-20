@@ -1,10 +1,23 @@
 # Desktop performance checks
 
-Run `npm ci --ignore-scripts` and `npm run check` with the Node version in .nvmrc. After the build, run `npm run perf:lint` to check file sizes, compressed entry size, geometry and texture dimensions. These checks are optional during review.
+Every pull request must pass the GitHub `check` job. It checks the asset manifest, types and tests, builds once, enforces the asset budgets and exercises keyboard and wheel input in software WebGL. The build runs alongside the tests, type checking and Chromium installation. The target is under 60 seconds including queue time. A slow run produces a warning. A failed validation blocks the merge.
 
-The reference public build at aa1a8d8 has 46,649,095 bytes overall and 227,092 compressed entry bytes. The 228,000-byte limit leaves 908 bytes for changes to the HTML and directly linked JavaScript and CSS, measured with gzip. The existing Ketch model is 4,133,740 bytes. Its exception applies to that model only. Recheck the inventory if the build platform changes.
+To reproduce locally, use the Node version in `.nvmrc` and run the following commands. Install the Chromium shell once per Playwright version.
 
-For a rendering check, install the matching Chromium shell with `node node_modules/playwright-core/cli.js install chromium --only-shell`, then run `npm run perf:smoke`. Software WebGL confirms that frames render. It cannot establish hardware performance.
+```sh
+npm ci --ignore-scripts
+node check-assets.mjs
+npm run check
+npm run perf:lint
+node node_modules/playwright-core/cli.js install chromium --only-shell
+npm run perf:smoke
+```
+
+The asset budgets cover file sizes, compressed JavaScript and entry size, geometry and texture dimensions. Software WebGL checks that the opening renders and responds to input. It cannot establish hardware speed.
+
+The reference public build at 525fca2 has 46,651,222 bytes overall and 227,086 compressed entry bytes. The 228,000-byte limit leaves 914 bytes for changes to the HTML and directly linked JavaScript and CSS, measured with gzip. The existing Ketch model is 4,133,740 bytes. Its exception applies to that model only. Recheck the inventory if the build platform changes.
+
+## Optional hardware comparisons
 
 To compare two production builds, keep the accepted dist directory outside this checkout. With Chrome installed, run `npm run perf:bench -- /path/to/accepted/dist harbour webgl` from the candidate checkout. Use `harbour webgpu` to check the 3840 × 2160 viewport. The benchmark requests `?webgpu` explicitly because the map defaults to WebGL. Omit the route and backend to run every desktop comparison. The report and captures stay in the ignored performance.local directory. The comparisons use the same machine, browser, camera routes and viewport for both builds.
 

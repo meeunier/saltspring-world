@@ -4,6 +4,7 @@ on: pull_request
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pr-check-${{ github.event.pull_request.number }}
@@ -14,12 +15,56 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Keep the token out of the steps that execute contributor code.
+      - name: Read workflow creation time for the one-minute target
+        id: clock
+        if: github.run_attempt == '1'
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          created=$(curl -fsS --max-time 3 -H "Authorization: Bearer $TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" |
+            jq -er '.created_at | fromdateiso8601')
+          echo "created=$created" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefer-offline
       - run: node check-assets.mjs
-      - run: npm run check
+      - name: Check types, tests, built assets and WebGL interaction
+        shell: bash
+        run: |
+          # One runner and one build. Wait for each process separately so
+          # a successful smoke test cannot mask a failed background check.
+          npm run typecheck &
+          types=$!
+          npm test > "$RUNNER_TEMP/tests.log" 2>&1 &
+          tests=$!
+          node node_modules/playwright-core/cli.js install chromium --only-shell &
+          browser=$!
+
+          npm run build
+          npm run perf:lint
+          wait "$browser"
+          npm run perf:smoke
+          wait "$types"
+          if ! wait "$tests"; then
+            cat "$RUNNER_TEMP/tests.log"
+            exit 1
+          fi
+          tail -n 9 "$RUNNER_TEMP/tests.log"
+      - name: Report elapsed time including queueing
+        if: always() && steps.clock.outputs.created != ''
+        env:
+          CREATED: ${{ steps.clock.outputs.created }}
+        run: |
+          elapsed=$(( $(date +%s) - CREATED ))
+          echo "Time to verdict including queueing was ${elapsed}s (target under 60s)." | tee -a "$GITHUB_STEP_SUMMARY"
+          if (( elapsed >= 60 )); then
+            echo "::warning::PR verdict took ${elapsed}s. Check queue time and slow steps."
+          fi

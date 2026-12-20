@@ -2,6 +2,8 @@
 
 Fork the project, make a branch in your fork and open a pull request against main. Antoine Meunier reviews changes. Keep each change focused and include the route, what changed and how you checked it. Run `npm ci --ignore-scripts` and `npm run check` with the Node version in `.nvmrc`.
 
+Every pull request also needs to pass the [built asset budgets and WebGL smoke test](performance/README.md). Run `npm run perf:lint` and `npm run perf:smoke` after building. The smoke test requires the Playwright Chromium shell.
+
 For a storefront, start with [downtown](downtown/). For terrain, see [terrain](terrain/). For movement and camera behaviour, see [gestures.ts](gestures.ts) and [camera.ts](camera.ts). Use the same viewpoint when comparing changes and preserve hand-built details.
 
 Submit original code under MIT. Read [the asset terms](ASSETS.md) before working with models. Agree on rights and credit with Antoine before adding assets.
