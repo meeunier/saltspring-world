@@ -19,6 +19,9 @@ export function rewritePath(url) {
   if (/^\/(fulford|drive)(?:\.html|\/)?(?:[?#]|$)/.test(url)) {
     return url.replace(/^\/(fulford|drive)(?:\.html|\/)?/, '/index.html');
   }
+  if (/^\/build\/?(?:[?#]|$)/.test(url)) {
+    return url.replace(/^\/build\/?/, '/build/index.html');
+  }
   return url;
 }
 

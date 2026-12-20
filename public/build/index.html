@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <title>George Scene Workshop | Salt Spring World</title>
+    <link rel="icon" href="/island.svg" />
+    <link rel="stylesheet" href="/build/workshop.css" />
+  </head>
+  <body data-mode="editor" data-editor="open">
+    <header class="topbar">
+      <a class="brand" href="/"><img src="/island.svg" width="22" height="22" alt="" />Salt Spring World</a>
+      <a class="map-link" href="/#hastings-george">George on the map ↗</a>
+    </header>
+    <main class="shell">
+      <section class="stage-panel" id="stage" aria-label="George scene preview">
+        <div class="stage-frame">
+          <iframe id="scene-map" class="scene-map" src="/#hastings-george" title="George at Hastings House on Salt Spring World"></iframe>
+          <img id="overlay-image" class="overlay-image" alt="SVG overlay on George’s scene" hidden draggable="false" />
+        </div>
+        <div id="preview-bar" class="preview-bar" hidden>
+          <small>Visitor artwork over the 3D map</small>
+          <button id="toggle-edit-btn" type="button" class="btn-primary">Edit / rebuild</button>
+          <button id="preview-copy-btn" type="button" class="btn-secondary">Copy URL</button>
+        </div>
+        <output id="preview-status" class="status" role="status" aria-live="polite" hidden></output>
+      </section>
+      <section class="editor-panel" id="editor" aria-labelledby="page-title">
+        <h1 id="page-title">George Scene Workshop</h1>
+        <p class="intro">
+          Write original SVG (<code>viewBox="0 0 360 400"</code>) for George at Hastings House (<code>/#hastings-george</code>),
+          including native animation like <code>&lt;animateTransform&gt;</code>. Renders strictly as an <code>&lt;img&gt;</code>
+          so taps pass through to the map. No scripts, links, or external URLs (max 16 KB).
+        </p>
+        <label class="field-label" for="svg-input">SVG overlay markup (360 × 400)</label>
+        <textarea id="svg-input" name="svg" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 360 400&quot;&gt;&#10;  &lt;!-- Original SVG artwork --&gt;&#10;&lt;/svg&gt;"></textarea>
+        <div class="actions">
+          <button id="build-btn" type="button" class="btn-primary">Build preview</button>
+        </div>
+        <output id="build-status" class="status" role="status" aria-live="polite">Write original SVG above, then select Build preview.</output>
+        <div id="result-panel" class="result-panel" hidden>
+          <div class="actions">
+            <a id="open-preview-link" class="btn-primary" href="/build/">Open preview</a>
+            <button id="copy-url-btn" type="button" class="btn-secondary">Copy URL</button>
+          </div>
+          <label class="field-label" for="preview-url">Complete preview URL</label>
+          <textarea id="preview-url" class="preview-url" readonly rows="3" spellcheck="false"></textarea>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/build/workshop.js"></script>
+  </body>
+</html>
