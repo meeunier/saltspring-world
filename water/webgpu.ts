@@ -75,8 +75,7 @@ export async function waterRenderer(
   gpu.shadowMap.enabled = true;
   let previous: Look | undefined;
   let previousPhase = NaN;
-  let lastPhase = NaN,
-    lastLevel = NaN;
+  let previousTide = NaN;
   function dispose() {
     gl.shadowMap.needsUpdate = true;
     lights.dispose();
@@ -235,7 +234,8 @@ export async function waterRenderer(
         look?.reflections !== 0 &&
         source.position.y > level
       );
-      const changed = changedScene || previous !== look || phase !== previousPhase || split !== separate;
+      const lightingChanged = previous !== look || phase !== previousPhase;
+      const changed = changedScene || lightingChanged || split !== separate;
       previous = look;
       previousPhase = phase;
       split = separate;
@@ -278,9 +278,9 @@ export async function waterRenderer(
       }
       if (patches) sea.geometry = patches.select(source, level);
       if (temporal) {
-        if (phase !== lastPhase || level !== lastLevel) temporal.reset();
-        lastPhase = phase;
-        lastLevel = level;
+        // Local splash offsets move the reflection plane even at a fixed tide.
+        if (lightingChanged || sea.position.y !== previousTide) temporal.reset();
+        previousTide = sea.position.y;
         temporal.draw(scene, camera, trackLaunch && launch?.visible ? launch : undefined);
       } else display.render(scene, camera);
     } finally {

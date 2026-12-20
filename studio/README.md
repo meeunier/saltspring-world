@@ -1,6 +1,6 @@
 # Scene studio
 
-Run `npm run dev` from the repository root with the Node version in `.nvmrc`. Use the port Vite prints. Both tools run locally. The public build excludes the panel, agent API and comparison page. Both builds prefer WebGPU for the detailed tour and island.
+Run `npm run dev` from the repository root with the Node version in `.nvmrc`. Use the port Vite prints. Both tools run locally. The public build excludes the panel, agent API and comparison page. Both builds use WebGL by default. Add `webgpu` to the query string to request WebGPU.
 
 ## Tune the detailed scene
 
@@ -14,11 +14,11 @@ Open [the renderer study](http://localhost:5173/studio/renderer.html). Switch be
 
 **Benchmark** runs the same orbit for each renderer at one drawing pixel per CSS pixel. Each pass discards 30 warm-up frames and measures 120 animation frame intervals. The readout shows median and 95th percentile milliseconds. Submit measures time inside the JavaScript draw call. It includes any synchronous waits. Neither figure measures GPU execution alone. Keep the tab visible, the window size fixed and the device and scene the same between runs.
 
-The [studio island view](http://localhost:5173/?studio#island) also uses WebGPU when available. Use [the forced WebGL view](http://localhost:5173/?studio&webgl#island) to compare. Below a camera radius of 4,200 metres the detailed tour replaces the island mesh.
+The [studio island view](http://localhost:5173/?webgpu&studio#island) requests WebGPU when available. Use [the forced WebGL view](http://localhost:5173/?studio&webgl#island) to compare. Below a camera radius of 4,200 metres the detailed tour replaces the island mesh.
 
 ## Compare harbour water
 
-Open the [WebGPU Grand Banks tour](http://localhost:5173/?studio#grand-banks-42) or its [WebGL counterpart](http://localhost:5173/?studio&webgl#grand-banks-42). In the studio, **Water** opens the other renderer in a new tab at the current URL. Read `window.sceneStudio.renderer` in the console to check which renderer drew the view. The link does not copy unsaved edits. Use the sliders icon, the close button, Escape in the panel or `sceneStudio.collapse(true)` to hide the controls without losing edits.
+Open the [WebGPU Grand Banks tour](http://localhost:5173/?webgpu&studio#grand-banks-42) or its [WebGL counterpart](http://localhost:5173/?studio&webgl#grand-banks-42). In the studio, **Water** opens the other renderer in a new tab at the current URL. Read `window.sceneStudio.renderer` in the console to check which renderer drew the view. The link does not copy unsaved edits. Use the sliders icon, the close button, Escape in the panel or `sceneStudio.collapse(true)` to hide the controls without losing edits.
 
 The WebGPU path uses the same wave spectrum and long-wave components as the WebGL tour. Three compute dispatches produce the two bands of slopes. The mirrored camera clips at the simulated tide. WebGPU generates the smaller texture levels in the same compute pass. When following the Grand Banks up close, WebGPU refreshes the launch and wake each frame over a separate, periodically updated reflection of the shoreline. WebGL refreshes the whole mirror while following the launch. Both reuse the mirror between samples in stationary views. To compare, pause at the same time, lower **Reflections** to zero and restore it, then change the tide at `#gangway`. Compare the direct and mirrored hull while the boat moves and check both ends of the ramp. PNG exports the active canvas.
 
@@ -72,15 +72,15 @@ Production starts fetching the two baked lighting textures once the terrain and 
 
 ### Temporal reconstruction experiment
 
-Start Vite and open the same view in Chrome with WebGPU and motion enabled. The experiment applies only to the detailed harbour renderer in development. Use the normal URL to return to the native renderer.
+Start Vite and open the same view in Chrome with WebGPU and motion enabled. The experiment applies only to the detailed harbour renderer in development. Remove `temporal` and keep `webgpu&studio` to return to native WebGPU. Check that `window.sceneStudio.renderer` reads `WebGPU` after the view settles.
 
-- [Native resolution](http://localhost:5173/?studio#grand-banks-42) uses four-sample antialiasing.
+- [Native resolution](http://localhost:5173/?webgpu&studio#grand-banks-42) uses four-sample antialiasing.
 - [Half width and height](http://localhost:5173/?webgpu&studio&temporal=0.5#grand-banks-42) shades one quarter of the pixels per frame.
 - [Half width and height with multisampling](http://localhost:5173/?webgpu&studio&temporal=0.5&msaa#grand-banks-42) takes four coverage samples per source pixel. The depth lookup uses sample zero.
 - Set the temporal parameter to 0.667 to try a larger source image. Other values leave the renderer unchanged.
 
 The display pass shifts by a quarter of a source pixel on each axis in a four-frame cycle. The next pass projects the output pixel into the previous camera view, compares depth and limits the contribution of old colour. It writes the visible canvas and the next history texture together. The two full-size history textures consume about 63 MiB at 4K, in addition to the source colour and depth buffers.
 
-Watch the antennae, braces around the mast, wake and reflected shoreline as the boat moves. Then try #mouats-boardwalk and #hastings-house. Compare rails, edges and trees during a slow zoom and check for old colours after a change of tide, light, camera or window size. The algorithm models camera motion only. Moving hulls and water can leave trails. Single samples can miss thin geometry and the result can shimmer. A paused frame or a camera cut lacks the history needed for a converged image. Keep the experiment disabled for normal viewing.
+Watch the antennae, braces around the mast, wake and reflected shoreline as the boat moves. Then try #mouats-boardwalk and #hastings-house. Compare rails, edges and trees during a slow zoom and check for old colours after a change of tide, light, camera or window size. By default, reconstruction accounts only for camera motion. Moving hulls and water can leave trails. Single samples can miss thin geometry and the result can shimmer. A paused frame or a camera cut lacks the history needed for a converged image. Keep the experiment disabled for normal viewing.
 
 For the [Grand Banks motion study](http://localhost:5173/?webgpu&studio&temporal=0.5&msaa&hull#grand-banks-42), add the hull option. During tracking, the shader projects the depth sample into the launch's local coordinate system. It uses the previous boat transform inside a box around the hull and superstructure above the waterline. This is approximate. It can miss rigging and misclassify spray or neighbours. The rest of the scene still uses camera motion.
