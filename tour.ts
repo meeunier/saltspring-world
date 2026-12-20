@@ -250,7 +250,7 @@ async function start() {
     try {
       const { worldRenderer } = await import('./gpu/renderer');
       native = await worldRenderer(island, canvas, refreshMap, scene, await fullRenderer());
-      if (!native) {
+      if (!native?.drawWater) {
         compare?.dispose();
         compare = undefined;
       }
@@ -1716,7 +1716,11 @@ async function start() {
       started = -Infinity;
     }
   } else syncMapControls();
-  window.addEventListener('hashchange', () => fromLink());
+  window.addEventListener('hashchange', () => {
+    // The woodland renderer is configured at startup. Recreate it for the new route.
+    if (compare) location.reload();
+    else fromLink();
+  });
   const landmarks = sites.flatMap((site) => {
     const point = locationOf(site);
     if (!point || places.some((p) => p.name === site.name)) return [];

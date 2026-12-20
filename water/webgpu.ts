@@ -34,6 +34,7 @@ export async function waterRenderer(
     (import.meta.env.DEV || import.meta.env.MODE === 'woodland') && !!document.body.dataset.cove;
   let bank: ReturnType<typeof import('../fulford/ledges').ledges> | undefined;
   let loadingBank = false,
+    bankFailed = false,
     disposed = false;
   let plants: ReturnType<typeof import('../fulford/cove').cove> | undefined;
   let previousPlants = false;
@@ -203,7 +204,11 @@ export async function waterRenderer(
               bank = module.ledges(invalidate, { shade, sun });
               invalidate();
             })
-            .catch((error) => console.warn('Keeping original shoreline', error));
+            .catch((error) => {
+              console.warn('Keeping original shoreline', error);
+              bankFailed = true;
+              if (!disposed) invalidate();
+            });
         }
         blocks = bank?.select(range, sea.position.y, phase, !!look, showPlants);
       }
@@ -341,7 +346,7 @@ export async function waterRenderer(
       if (patches) sea.geometry = patches.select(source, level);
       display.render(scene, camera);
       if (groveStudy) {
-        const status = blocks?.name || 'Loading';
+        const status = blocks?.name || (bankFailed || bank?.unavailable ? 'Sandstone unavailable' : 'Loading');
         if (document.body.dataset.rockReady !== status) {
           document.body.dataset.rockReady = status;
           const caption = document.querySelector('#compare small');

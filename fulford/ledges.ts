@@ -94,9 +94,13 @@ export function ledges(refresh: () => void, study?: { shade: T.ShadowNode; sun: 
   ) as T.Node<'vec3'>;
   const meshes = new Map<string, T.Mesh>();
   const requested = new Set<string>();
+  const failed = new Set<string>();
   let disposed = false;
   let lod = 'far';
   return {
+    get unavailable() {
+      return failed.has(lod);
+    },
     dispose() {
       disposed = true;
       stone.dispose();
@@ -131,6 +135,7 @@ export function ledges(refresh: () => void, study?: { shade: T.ShadowNode; sun: 
           })
           .catch((error) => {
             console.warn('Keeping original shoreline', error);
+            failed.add(requestedLod);
             if (!disposed) refresh();
           });
       }
