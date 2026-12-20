@@ -298,7 +298,7 @@ export function createFeedbackService(options: FeedbackServiceOptions = {}) {
       context,
     };
     const receipt = await transport.submit(base, report);
-    pendingDraft = null;
+    if (pendingDraft?.requestId === requestId) pendingDraft = null;
     store.recordPending(receipt);
     return receipt;
   }
@@ -420,20 +420,20 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
 
   function open(target: PublicFeedbackTarget, trigger?: HTMLElement | null) {
     onOpen?.();
-    dialogSession += 1;
-    sending = false;
-    if (currentTarget?.object !== target.object || currentTarget.screen !== target.screen || currentTarget.step !== target.step) {
+    if (!currentTarget || currentTarget.object !== target.object || currentTarget.screen !== target.screen || currentTarget.step !== target.step) {
+      dialogSession += 1;
+      sending = false;
       service.resetDraft();
       elements.message.value = '';
     }
     currentTarget = target;
     lastTrigger = trigger ?? null;
     elements.contextMeta.textContent = target.label;
-    elements.message.disabled = false;
-    elements.status.textContent = '';
+    elements.message.disabled = sending;
+    if (!sending) elements.status.textContent = '';
     syncFormState();
     elements.dialog.showModal();
-    elements.message.focus({ preventScroll: true });
+    if (!sending) elements.message.focus({ preventScroll: true });
   }
 
   function attachPlaceAction(container: HTMLElement, target: PublicFeedbackTarget): HTMLButtonElement {
@@ -527,8 +527,6 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
   };
 
   const handleClose = () => {
-    dialogSession += 1;
-    sending = false;
     const trigger = lastTrigger;
     lastTrigger = null;
     if (trigger && !trigger.hidden && trigger.isConnected !== false) {

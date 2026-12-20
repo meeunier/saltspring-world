@@ -71,7 +71,7 @@
 header:has(#feedback-notice:not([hidden])) {
   flex-wrap: wrap;
 }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   #feedback-notice {
     order: 3;
     flex: 1 0 100%;
@@ -79,10 +79,10 @@ header:has(#feedback-notice:not([hidden])) {
     border-radius: var(--radius-lg);
   }
   body:has(#feedback-notice:not([hidden])) #world-tools {
-    top: var(--feedback-bottom, 200px);
+    top: var(--feedback-bottom, 200px) !important;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   body:has(#feedback-notice:not([hidden])):has(#fuel-nav:not([hidden]), #shore-nav:not([hidden]), #walk-nav:not([hidden])) #open-directory {
     top: var(--feedback-bottom, 200px);
   }

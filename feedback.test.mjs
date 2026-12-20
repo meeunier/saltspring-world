@@ -383,7 +383,10 @@ test('contextual shore and fuel actions submit public object context, preserve r
   elements.shoreButton.onclick();
   assert.equal(elements.message.value, 'Synthetic patio detail');
   failNext = false;
-  await elements.form.onsubmit({ preventDefault() {} });
+  const retry = elements.form.onsubmit({ preventDefault() {} });
+  elements.dialog.close();
+  await retry;
+  elements.shoreButton.onclick();
   assert.equal(seen.length, 2);
   assert.equal(seen[1].requestId, seen[0].requestId);
   assert.deepEqual(seen[1].context, { screen: 'shore-stop', object: 'tree-house-cafe' });
