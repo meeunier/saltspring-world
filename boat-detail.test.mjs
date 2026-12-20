@@ -42,9 +42,13 @@ test('both berths remain occupied across the old cutoff, delayed loads, failures
       .filter((c) => c.visible)
       .map((c) => c.name)
       .sort();
+  // Align the portrait view with the two berths.
+  const a = ketch.berth, b = pilothouse.berth;
+  const centre = new T.Vector3((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+  camera.up.set(b.x - a.x, 0, b.z - a.z).normalize();
   function frame(y, now) {
-    camera.position.set(-40, y, 0);
-    camera.lookAt(-40, 0, 0);
+    camera.position.set(centre.x, y, centre.z);
+    camera.lookAt(centre);
     view.set(camera, 780, now);
     update(view);
     view.queue.run(() => {});
@@ -82,7 +86,7 @@ test('both berths remain occupied across the old cutoff, delayed loads, failures
   assert.deepEqual(visible(), ['Ketch mid', 'Pilothouse']);
   assert.equal(requests.mock.callCount(), 4);
   const beforePan = shadows;
-  camera.lookAt(-40, 200, 0);
+  camera.lookAt(centre.x, 200, centre.z);
   for (const now of [1100, 1400]) {
     view.set(camera, 780, now);
     update(view);
