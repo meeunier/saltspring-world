@@ -43,8 +43,8 @@ test('both berths remain occupied across the old cutoff, delayed loads, failures
       .map((c) => c.name)
       .sort();
   function frame(y, now) {
-    camera.position.set(306, y, 129);
-    camera.lookAt(306, 0, 129);
+    camera.position.set(-40, y, 0);
+    camera.lookAt(-40, 0, 0);
     view.set(camera, 780, now);
     update(view);
     view.queue.run(() => {});
@@ -82,7 +82,7 @@ test('both berths remain occupied across the old cutoff, delayed loads, failures
   assert.deepEqual(visible(), ['Ketch mid', 'Pilothouse']);
   assert.equal(requests.mock.callCount(), 4);
   const beforePan = shadows;
-  camera.lookAt(306, 200, 129);
+  camera.lookAt(-40, 200, 0);
   for (const now of [1100, 1400]) {
     view.set(camera, 780, now);
     update(view);
@@ -223,8 +223,8 @@ test('a fly-by loads mid models but only the centred boat gets full detail on ar
     await Promise.all(requests.mock.calls.map(call => call.result));
     await flush();
   }
-  camera.position.set(306, 75, 129);
-  camera.lookAt(306, 0, 129);
+  camera.position.set(-40, 75, 0);
+  camera.lookAt(-40, 0, 0);
   await frame(true);
   const urls = () => requests.mock.calls.map(call => call.arguments[0]);
   assert.deepEqual(urls().sort(), [ketch.mid, pilothouse.mid].sort());
@@ -339,7 +339,7 @@ test('portrait view displays both intermediate designs without requesting the cl
   const update = boatDetail(floats, () => {}, scene, [ketch, pilothouse]);
   const requests = t.mock.method(GLTFLoader.prototype, 'loadAsync', async (url) => read(url));
   const camera = new T.PerspectiveCamera(44, 390 / 844, 0.24, 11000);
-  camera.position.set(306, 0, 129);
+  camera.position.set(-40, 0, 0);
   placeCamera(camera, { r: 309 * 1.86, angle: 1.19, tilt: 0.61 }, () => -10, 0);
   const view = new BoatView();
   for (const now of [0, 100]) {

@@ -1,5 +1,13 @@
 import type { Boat } from './detail.ts';
-const berth = { x: 520, z: 207 };
+import { outerFloats, rubRailWidth } from './salt-spring.ts';
+
+const [[x, z], [u, v], width] = outerFloats[1];
+const yaw = Math.atan2(u - x, v - z);
+const out = (width + rubRailWidth) / 2 + 0.6 + 2.497;
+const berth = {
+  x: x + 15.61 * Math.sin(yaw) - out * Math.cos(yaw),
+  z: z + 15.61 * Math.cos(yaw) + out * Math.sin(yaw),
+};
 
 export const expedition: Boat = {
   name: 'Expedition yacht',
@@ -10,7 +18,7 @@ export const expedition: Boat = {
   fullFrame: 'centre+Z',
   place(model) {
     model.position.set(berth.x, 0, berth.z);
-    model.rotation.y = -2.21;
+    model.rotation.y = yaw;
   },
 };
 

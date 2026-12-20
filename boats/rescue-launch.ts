@@ -1,5 +1,8 @@
 import type { Boat } from './detail.ts';
-const x = 280, z = 482;
+import { heading, wharfLocal, wharfPoint } from '../waterfront/wharf-layout.ts';
+
+const [, station] = wharfLocal(122.44, 396.27);
+const [x, z] = wharfPoint(-(4.955 + 0.55 + 2.15), station);
 
 export const rescueLaunch: Boat = {
   name: 'Rescue launch',
@@ -10,7 +13,7 @@ export const rescueLaunch: Boat = {
   fullFrame: 'centre+Z',
   place(model) {
     model.position.set(x, 0, z);
-    model.rotation.y = -2.25;
+    model.rotation.y = Math.PI - heading;
   },
 };
 

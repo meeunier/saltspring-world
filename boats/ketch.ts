@@ -1,9 +1,15 @@
 import type * as T from 'three';
 import type { Boat } from './detail.ts';
 
-const yaw = 0.7;
+import { piers } from './salt-spring.ts';
+
+const { root: [x, z], end: [u, v] } = piers.B;
+const yaw = Math.atan2(v - z, x - u);
 const length = 31;
-export const berth = { x: 299, z: 106 };
+export const berth = {
+  x: (x + u) / 2 - 4.85 * Math.sin(yaw),
+  z: (z + v) / 2 - 4.85 * Math.cos(yaw),
+};
 
 export function placeKetch(model: T.Object3D) {
   model.name = 'Ketch';
