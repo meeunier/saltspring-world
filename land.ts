@@ -225,8 +225,16 @@ export async function buildLandscape(
     nearby.shrub(x, ground(x, z), z, 2.542, 0.888, 2.721, pick(['#789342', '#677533', '#63762b']), i);
   }
   await yieldToInput();
-  jacksonPark(nearby, meshHeight, shadeTree);
   nearby.bake(scene);
+  const park = new Model();
+  jacksonPark(park, meshHeight, shadeTree);
+  const parkGroup = new T.Group();
+  park.bake(parkGroup);
+  // Keep the small set of posts, lights, rails and boards visible together.
+  for (const mesh of parkGroup.children) {
+    if (mesh.userData.rigidBatch) delete mesh.userData.counts;
+  }
+  scene.add(parkGroup);
   await yieldToInput();
   distant.bake(scene);
   await yieldToInput();
