@@ -33,6 +33,10 @@ export function launch(smoke) {
     : { channel: 'chrome', args: ['--enable-gpu'] });
 }
 
+export function benchmarkUrl(origin, route, backend) {
+  return origin + '/?' + backend + '#' + route;
+}
+
 export async function measure(browser, origin, { route, backend, viewport, smoke }, capture) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
   const errors = [];
@@ -42,15 +46,14 @@ export async function measure(browser, origin, { route, backend, viewport, smoke
     if (response.status() >= 400) errors.push(response.status() + ' ' + response.url());
   });
   page.on('console', message => {
-    if (/Using WebGL for the map|context lost|device lost/i.test(message.text())) errors.push(message.text());
+    if (/Using WebGL for the map|Keeping WebGL|context lost|device lost/i.test(message.text())) errors.push(message.text());
   });
   try {
     // Hold the expensive refinement while testing the interactive opening.
     if (smoke) await page.route('**/assets/scene-*.js', () => {});
     if (backend === 'webgpu') await page.addInitScript(installTimestamps);
     await page.addInitScript(observe, backend);
-    const url = origin + '/' + (backend === 'webgl' ? '?webgl' : '') + '#' + route;
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.goto(benchmarkUrl(origin, route, backend), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(({ gpu, smoke }) => performance.getEntriesByName('harbour-interactive').length &&
       (smoke || performance.getEntriesByName('harbour-detail').length) &&
       (!gpu || performance.getEntriesByName('world-webgpu').length), { gpu: backend === 'webgpu', smoke }, { timeout: 90000 });

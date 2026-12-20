@@ -5,8 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inventory, model, snapshot } from './performance/assets.mjs';
 import { violations } from './performance/budgets.mjs';
-import { blockers, compare, summarize } from './performance/compare.mjs';
+import { blockers, compare, profiles, routes, summarize } from './performance/compare.mjs';
 import { verifyIdentity } from './performance/release.mjs';
+import { benchmarkUrl } from './performance/browser.mjs';
+import { mapRenderer } from './gpu/preference.ts';
+
+test('each benchmark opens the requested camera and renderer on a WebGPU-capable desktop', () => {
+  for (const backend of Object.keys(profiles)) {
+    for (const route of routes) {
+      const url = new URL(benchmarkUrl('http://localhost', route, backend));
+      assert.equal(url.hash, '#' + route);
+      assert.equal(mapRenderer({ gpu: {} }, url.searchParams).preferGPU, backend === 'webgpu');
+    }
+  }
+});
 
 test('a changed byte, rename or extra file invalidates the measured build', t => {
   const dir = mkdtempSync(join(tmpdir(), 'map-gate-'));
