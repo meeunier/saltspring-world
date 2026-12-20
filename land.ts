@@ -1,3 +1,4 @@
+import { shoreRocks } from './water/rocks';
 import { gradeThresholds } from './downtown/thresholds';
 import { yieldToInput } from './refine';
 import { projection } from './roads/network';
@@ -55,6 +56,7 @@ export async function buildLandscape(
   const nearby = new Model(),
     distant = new Model(),
     excluded = new Model();
+  const rocks = shoreRocks();
   let slice = performance.now();
   for (let i = 0; i < n * n; i++) {
     if (!(i % 2048) && performance.now() - slice > 12) {
@@ -81,10 +83,12 @@ export async function buildLandscape(
     const onRamp = x > -59 && x < -40 && z > -175 && z < -130;
     if (!yard && !onRamp && r < 980 && h > -2.4 && h < 2.4 && random() < 0.84) {
       const s = (2 + random() * 4.6) * (Math.hypot(x - 23, z - 388) < 16 ? 0.45 : 1);
+      const dx = Math.sin(x * 37 + z) * 1.9, dz = Math.cos(z * 11 - x) * 1.8;
+      rocks.add(x, z, dx, dz, h - .2, s);
       nearby.rock(
-        x + Math.sin(x * 37 + z) * 1.9,
+        x + dx,
         h - 0.2,
-        z + Math.cos(z * 11 - x) * 1.8,
+        z + dz,
         s,
         s * 0.54,
         s * 0.9,
@@ -233,5 +237,5 @@ export async function buildLandscape(
   await yieldToInput();
   const coast = coastalDetail(scene, ground, topOfBank);
   surface.userData.contacts.value = coast.contacts;
-  return { surface, coast, heights, n, axis, ground, obstacles, meshHeight };
+  return { surface, coast, stones: rocks.map, heights, n, axis, ground, obstacles, meshHeight };
 }

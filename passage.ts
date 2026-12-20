@@ -1,25 +1,7 @@
 import * as T from 'three';
 import { swell } from './sea.ts';
+import { fraction, route, speed } from './water/track.ts';
 
-// Follow the channel just outside the marina fingers. Distances along the track
-// are measured from amidships, positive towards the bow.
-const route = new T.CatmullRomCurve3(
-  [
-    [150, 136],
-    [129, 86],
-    [126, 54],
-    [144, 40],
-    [168, 66],
-    [202, 154],
-    [216, 211],
-    [198, 229],
-    [175, 207],
-  ].map(([x, z]) => new T.Vector3(x, 0, z)),
-  true,
-);
-const length = route.getLength();
-const speed = (5 * 1852) / 3600;
-const fraction = (metres: number) => T.MathUtils.euclideanModulo(metres / length, 1);
 const samples = route.getSpacedPoints(120);
 export const inPassage = (x: number, z: number) =>
   samples.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 23 ** 2);
@@ -99,7 +81,7 @@ export function passage(parent: T.Group, proxy: T.Group) {
   foam.mesh.userData.ignorePick = true;
   parent.add(launch, foam.mesh);
   const heading = new T.Vector3();
-  return (time: number, phase: number, sample = swell) => {
+  return (time: number, phase: number, sample = swell, includeFoam = true) => {
     const metres = time * speed;
     const u = fraction(metres),
       p = launch.position;
@@ -114,7 +96,7 @@ export function passage(parent: T.Group, proxy: T.Group) {
       (height(0, 1.8) - height(0, -1.8)) / 3.6,
       'YXZ',
     );
-    foam.update(metres, time, phase, sample);
+    if (includeFoam) foam.update(metres, time, phase, sample);
     return p;
   };
 }

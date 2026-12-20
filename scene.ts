@@ -64,7 +64,7 @@ export async function createScene(
   }
   const textures = prepareTextures();
   let usingWebGPU = false;
-  const [{ floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
+  const [{ floats, tide, move, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
     marina(docks, refresh, async (model) => {
       // Once WebGPU is drawing the harbour, a WebGL compile only delays display.
       if (!usingWebGPU) await renderer.compileAsync(model, tourCamera, scene);
@@ -94,12 +94,11 @@ export async function createScene(
   scene.add(ganges);
   const wildlife = riverOtters(floats, invalidate);
   const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
-  const water = harbourWater(renderer, scene, spectralWater);
+  const water = harbourWater(renderer, scene, spectralWater, terrain.stones);
   let firstFrame = true;
   let warmStreetAt = Infinity;
   let tideCamera: { x: number; z: number } | undefined;
-  let tideOrigin = '';
-  const originKey = (p: { x: number; z: number }) => `${Math.floor(p.x * 4)},${Math.floor(p.z * 4)}`;
+  let pendingSample: Parameters<typeof tide>[3];
 
   function updateTide(
     level: number,
@@ -107,10 +106,10 @@ export async function createScene(
     phase: number,
     sample?: Parameters<typeof tide>[3],
   ) {
-    tideOrigin = tideCamera ? originKey(tideCamera) : '';
-    const surface = sample ?? water.height(tideCamera);
-    wildlife.move(seconds, surface);
-    return tide(level, seconds, phase, surface);
+    // Tracking needs the hull before the camera moves. Defer the foam
+    // mesh until draw knows which camera-relative waves will be visible.
+    pendingSample = sample;
+    return tide(level, seconds, phase, sample ?? water.height(tideCamera), false);
   }
 
   let updateScenery = false;
@@ -132,7 +131,8 @@ export async function createScene(
     if (ganges.visible) {
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
       updateBoats(boats);
-      updateFleet(boats);
+      const wake = water.wake(camera.position);
+      updateFleet(boats, wake && ((x, z) => wake(x, z, seconds)));
       const slow = constrained();
       const loadingBoat = (!firstFrame || frame.boatTarget) && boats.queue.run(invalidate, frame.moving, slow);
       // During a boat visit, avoid sharing its download with car models
@@ -154,13 +154,10 @@ export async function createScene(
       }
       terrain.coast.update(camera.position, refresh, !deferScenery);
       tideCamera = camera.position;
-      const nextOrigin = originKey(camera.position);
-      const activeHeight = water.height(camera.position);
-      if (activeHeight && nextOrigin !== tideOrigin) {
-        tideOrigin = nextOrigin;
-        wildlife.move(seconds, activeHeight);
-        tide(level, seconds, phase, activeHeight);
-      }
+      const surface = pendingSample ?? water.height(tideCamera);
+      wildlife.move(seconds, surface);
+      move(seconds, phase, surface);
+      pendingSample = undefined;
     }
     wildlife.animate(seconds, camera.position, phase);
     const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.shadowCenter, frame.look);

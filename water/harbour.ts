@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { rockVertex } from './rocks.ts';
+import { launchWake, wakeVertex } from './wake.ts';
 import type { Water } from 'three/addons/objects/Water.js';
 import { supportsHalfFloatRenderTarget, windWaves } from './spectrum.ts';
 
@@ -23,14 +25,10 @@ export function exposure(x: number, z: number) {
     + .58 * T.MathUtils.smoothstep(x, 225, 520);
 }
 export function harbourHeight(x: number, z: number, t: number, camera?: { x: number; z: number }) {
-  const fade = camera
-    ? 1 -
-      T.MathUtils.smoothstep(
-        Math.hypot(x - camera.x, z - camera.z),
-        44,
-        105,
-      )
-    : 1;
+  return longWaves(x, z, t, liftAt(x, z, camera));
+}
+
+function longWaves(x: number, z: number, t: number, fade: number) {
   if (fade === 0) return 0;
   let height = 0;
   for (const w of components)
@@ -38,7 +36,7 @@ export function harbourHeight(x: number, z: number, t: number, camera?: { x: num
   return height * exposure(x, z) * fade;
 }
 
-export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral = true) {
+export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral = true, stones?: T.DataTexture) {
   const sea = scene.children.find(child => child.userData.pickSurface === 'water') as Water | undefined;
   if (!sea) throw new Error('Missing water surface');
   const halfFloat = supportsHalfFloatRenderTarget(renderer);
@@ -49,6 +47,8 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     return {
       surface: sea,
       supported: false,
+      interactions: (_on: boolean) => {},
+      wake: (_camera: T.Vector3): WaveHeight | undefined => undefined,
       select: (_enabled: boolean, _time?: number): WaveHeight | undefined => undefined,
       update(_time: number, refreshReflection = false) {
         sea.userData.refreshReflection = refreshReflection;
@@ -60,6 +60,8 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
   const original = water.material;
   const grid = water.geometry;
   const wind = windWaves(renderer);
+  const wake = launchWake();
+  const interactions = { value: true };
   // Concentrate vertices around the camera, retaining the distant horizon.
   const mesh = new T.PlaneGeometry(2, 2, 320, 320);
   const pos = mesh.getAttribute('position');
@@ -68,10 +70,21 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
   const material = new T.ShaderMaterial({
     lights: true, fog: true,
     // Reuse Three Water's planar reflection, tide, sunlight and shore data.
-    uniforms: { ...original.uniforms, windMap: { value: wind.texture } },
+    uniforms: {
+      ...original.uniforms,
+      windMap: { value: wind.texture },
+      rings: { value: wake.rings },
+      wakeBounds: { value: wake.bounds },
+      stones: { value: stones },
+      interactions,
+    },
     vertexShader: `
+      ${wakeVertex}
+      ${rockVertex}
       varying vec4 chop;
       ` + original.vertexShader.replace(/vec2 p=vec2\(position.x,[\s\S]*?mirrorCoord = modelMatrix/, `
+        // Move the sampling grid continuously. Snapping it makes crests
+        // and their reflected highlights jump under a tracking camera.
         vec2 p=vec2(position.x,-position.y)+cameraPosition.xz;
         float shelter=.24+.76*smoothstep(85.,145.,p.x-.13*(p.y-152.))
           +.58*smoothstep(225.,520.,p.x);
@@ -86,11 +99,16 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         float d=length(position.xy);
         float lift=1.-smoothstep(44.,105.,d);
         chop=vec4(slope*shelter*(1.-smoothstep(49.,110.,d)),h*shelter*lift,shelter);
+        applyWake(p,lift,seconds,chop);
+        rockEdge=shoreContact(p,modelMatrix[3].y+chop.z,d);
         vec3 displaced=vec3(p.x,-p.y,chop.z);
         mirrorCoord = modelMatrix`),
     fragmentShader: `
       varying vec4 chop;
       uniform sampler2D windMap;
+      uniform bool interactions;
+      varying float crestFoam;
+      varying float rockEdge;
       ` + original.fragmentShader.replace(/vec4 noise = getNoise[\s\S]*?gl_FragColor = vec4\( outgoingLight/, `
         vec2 p=worldPosition.xz;
         vec3 V=normalize(eye-worldPosition.xyz);
@@ -131,6 +149,20 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         float den=1.+nh*nh*(a2-1.);
         float glint=a2/(3.14159*den*den);
         outgoingLight+=sunColor*sunlit*glint*.043*smoothstep(0.,.16,lit);
+        if(interactions && (crestFoam>.01 || rockEdge<1.5 || (depth<1.6 && d<135.))){
+          vec2 flecks=texture2D(normalSampler,p*.073+time*vec2(.014,-.01)).rg-.5;
+          vec2 froth=texture2D(normalSampler,p*.38+flecks*.21-time*.047).rg-.5;
+          float noise=flecks.x*3.6+froth.y*3.+breeze.y;
+          float wake=smoothstep(.36,1.05,crestFoam+noise)*smoothstep(.05,.58,crestFoam);
+          float lap=.26+.16*sin(depth*7.-time*3.3+breeze.y*8.)+noise*.22;
+          float shore=(1.-smoothstep(.0,.38,abs(depth-lap)))*(1.-smoothstep(65.,135.,d));
+          float surge=.14*sin(time*4.6+p.x*.84+p.y*.47)+noise*.31;
+          float contact=1.-smoothstep(.04,.53,abs(rockEdge-.14-surge));
+          float foam=max(wake*.84,max(contact,shore)*.7)*smoothstep(-.16,.37,noise);
+          vec3 white=vec3(.86,.98,.96)*sunlit*(.055+.945*daylight);
+          outgoingLight+=vec3(.018,.12,.135)*crestFoam*sunlit*daylight;
+          outgoingLight=mix(outgoingLight,white,foam);
+        }
         outgoingLight=otterLight(outgoingLight,V.xz,daylight*sunlit,caps,ripple);
         gl_FragColor = vec4( outgoingLight`),
   });
@@ -144,18 +176,41 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     if (enabled && time !== undefined) wind.update(time);
     return enabled ? harbourHeight : undefined;
   }
+  const sampleWake = (camera: { x: number; z: number }): WaveHeight =>
+    (x, z, t) => {
+      const lift = liftAt(x, z, camera);
+      return lift && wake.height(x, z, t) * lift;
+    };
   select(true);
   return {
     surface: sea,
     supported: true,
+    interactions(on: boolean) { interactions.value = on; },
+    wake(camera: T.Vector3) {
+      return enabled && interactions.value ? sampleWake(camera) : undefined;
+    },
     select,
     update(time: number, refreshReflection = false) {
       water.userData.refreshReflection = refreshReflection;
-      if (enabled) wind.update(time);
+      if (enabled) {
+        wind.update(time);
+        if (interactions.value) wake.advance(time);
+      }
     },
     height(camera?: { x: number; z: number }): WaveHeight | undefined {
       if (!enabled) return undefined;
-      return camera ? (x, z, t) => harbourHeight(x, z, t, camera) : harbourHeight;
+      if (!camera) return harbourHeight;
+      const active = interactions.value;
+      return (x, z, t) => {
+        const lift = liftAt(x, z, camera);
+        if (!lift) return 0;
+        return longWaves(x, z, t, lift) + (active ? wake.height(x, z, t) * lift : 0);
+      };
     },
   };
+}
+
+function liftAt(x: number, z: number, camera?: { x: number; z: number }) {
+  if (!camera) return 1;
+  return 1 - T.MathUtils.smoothstep(Math.hypot(x - camera.x, z - camera.z), 44, 105);
 }

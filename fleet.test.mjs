@@ -251,3 +251,25 @@ test('failed detail requests leave catalog silhouettes on moorings and the movin
     ['Grand Banks 42 Classic'],
   );
 });
+
+test('a passing crest tilts the moored hull while preserving its position and heading', () => {
+  const floats = new T.Group(), launch = new T.Group();
+  passage(floats, launch);
+  const site = field.find(p => p.x === 229 && p.z === 153);
+  const paint = fleetDetail(floats, [site], launch, low);
+  const view = new BoatView();
+  view.set(above(site.x, 22, site.z), 700, 0, true);
+  function pose(wave) {
+    paint(view, wave);
+    const matrix = new T.Matrix4();
+    draws(floats, 'Catalina 25')[0].getMatrixAt(0, matrix);
+    return matrix;
+  }
+  const flat = pose();
+  const raised = pose((x, z) => .03 + (x - site.x) * .02);
+  const angles = new T.Euler().setFromRotationMatrix(raised, 'YXZ');
+  assert.ok(Math.abs(angles.y - site.yaw) < 1e-6);
+  assert.ok(Math.abs(angles.x) > .005 && Math.abs(angles.z) > .005);
+  assert.ok(new T.Vector3().setFromMatrixPosition(raised).distanceTo(new T.Vector3(site.x, .03, site.z)) < 1e-6);
+  assert.ok(pose().equals(flat));
+});

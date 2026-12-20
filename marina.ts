@@ -276,7 +276,7 @@ export function buildDocks(scene: T.Object3D, detailed = false) {
   fixed.bake(scene);
   m.bake(floats);
   far.bake(floats);
-  function tide(level: number, seconds: number, phase: number, sample?: Parameters<typeof move>[2]) {
+  function tide(level: number, seconds: number, phase: number, sample?: Parameters<typeof move>[2], includeFoam = true) {
     floats.position.y = level;
     northRamp(level);
     fuelRamp(level);
@@ -284,9 +284,9 @@ export function buildDocks(scene: T.Object3D, detailed = false) {
     dinghyRamp(level);
     for (const ramp of basinRamps) ramp(level);
     materials?.setLightPhase(phase);
-    return move(seconds, phase, sample);
+    return move(seconds, phase, sample, includeFoam);
   }
-  return { tide, updateBuoys, fuelStation, aircraft, floats, placements, launch, movingBoats, materials };
+  return { tide, move, updateBuoys, fuelStation, aircraft, floats, placements, launch, movingBoats, materials };
 }
 
 export async function marina(
@@ -294,7 +294,7 @@ export async function marina(
   refresh: () => void,
   prepare: (model: T.Object3D) => Promise<unknown>,
 ) {
-  const { tide, updateBuoys, fuelStation, aircraft, floats, placements, launch, movingBoats, materials } =
+  const { tide, move, updateBuoys, fuelStation, aircraft, floats, placements, launch, movingBoats, materials } =
     buildDocks(scene, true);
   // Finish seeded placements before yielding to terrain generation.
   // An optional compressed fleet uses the same fictional positions as the bundled models.
@@ -328,5 +328,5 @@ export async function marina(
   });
   const updateBoats = boatDetail(floats, refresh, overview.scene, designs, prepare);
   const updateFleet = fleetDetail(floats, placements, launch, shapes);
-  return { floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats };
+  return { floats, tide, move, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats };
 }

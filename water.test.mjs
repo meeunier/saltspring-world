@@ -236,3 +236,64 @@ test('original water keeps the half-float reflection and skips wind simulation w
   assert.equal(sea.material.uniforms.mirrorSampler.value.type, T.HalfFloatType);
   assert.equal(water.height(), undefined);
 });
+
+test('the launch leaves a delayed crest and trough at the Catalina, even after seeking', () => {
+  const { scene } = waterScene();
+  const water = harbourWater(mockRenderer(['EXT_color_buffer_float']), scene);
+  const eye = new T.Vector3(243, 4, 143);
+  const wave = water.wake(eye);
+  const at = t => wave(229, 153, t);
+  assert.equal(at(94), 0);
+  const crest = at(118);
+  assert.ok(crest > .06 && crest < .13);
+  assert.ok(at(120) < -.05);
+  assert.equal(at(140), 0);
+  assert.equal(at(118), crest);
+  assert.ok(Math.abs(water.height(eye)(229, 153, 118) - harbourHeight(229, 153, 118, eye) - crest) < 1e-10);
+  assert.equal(water.wake(new T.Vector3())(229, 153, 118), 0);
+  water.interactions(false);
+  assert.equal(water.wake(eye), undefined);
+  assert.equal(water.height(eye)(229, 153, 118), harbourHeight(229, 153, 118, eye));
+  water.interactions(true);
+  water.select(false);
+  assert.equal(water.wake(eye), undefined);
+});
+
+test('older wave fronts do not erase the new bow wave after a turn', () => {
+  const { scene } = waterScene();
+  const water = harbourWater(mockRenderer(['EXT_color_buffer_float']), scene);
+  const move = passage(new T.Group(), new T.Group());
+  for (const time of [6, 65, 75, 155]) {
+    const p = move(time, 0);
+    const sample = water.wake(p);
+    assert.ok(sample(p.x, p.z, time) < -.06);
+  }
+});
+
+test('tracking can read the hull before fitting the foam once to the final camera', () => {
+  const { scene } = waterScene();
+  const water = harbourWater(mockRenderer(['EXT_color_buffer_float']), scene);
+  function launch() {
+    const floats = new T.Group();
+    const proxy = new T.Group();
+    const move = passage(floats, proxy);
+    const foam = floats.children.find(child => child.isMesh).geometry.getAttribute('position');
+    return { move, foam, hull: proxy.parent };
+  }
+  const tracked = launch(), direct = launch();
+  const previous = water.height({ x: 480, z: 500 });
+  for (const time of [32, 65, 118, 155]) {
+    const version = tracked.foam.version;
+    const p = tracked.move(time, 0, previous, false);
+    assert.deepEqual(p, direct.move(time, 0, previous));
+    assert.equal(tracked.foam.version, version);
+
+    const final = water.height({ x: p.x + 18, z: p.z - 12 });
+    tracked.move(time, 0, final);
+    direct.move(time, 0, final);
+    assert.equal(tracked.foam.version, version + 1);
+    assert.deepEqual(tracked.foam.array, direct.foam.array);
+    assert.deepEqual(tracked.hull.position, direct.hull.position);
+    assert.ok(tracked.hull.rotation.equals(direct.hull.rotation));
+  }
+});

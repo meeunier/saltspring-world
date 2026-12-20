@@ -58,6 +58,7 @@ export async function loadModels(url: string, signal?: AbortSignal) {
   return models;
 }
 
+type Wave = (x: number, z: number) => number;
 type Site = Pick<Mooring, 'x' | 'z' | 'hull' | 'cover' | 'yaw'>;
 export type Placement = Site & { key: Design };
 export function fleetInstances(source: T.BufferGeometry, capacity: number) {
@@ -78,6 +79,7 @@ export function fleetInstances(source: T.BufferGeometry, capacity: number) {
 function batch(parent: T.Group, key: Design, sites: Site[]) {
   const boats = sites.map((site) => ({
     ...site,
+    rocking: false,
     matrix: new T.Matrix4().makeRotationY(site.yaw).setPosition(site.x, 0, site.z),
     colour: new T.Color(site.hull),
     cloth: new T.Color(site.cover),
@@ -95,13 +97,32 @@ function batch(parent: T.Group, key: Design, sites: Site[]) {
     parent.add(draw.mesh);
   }
 
-  function update(view: BoatView, tide: number, middle: DetailSlot, close: DetailSlot, moving?: T.Vector3) {
+  const rotation = new T.Euler();
+  function update(view: BoatView, tide: number, middle: DetailSlot, close: DetailSlot, moving?: T.Vector3, wave?: Wave) {
     let changed = false;
     for (const boat of boats) {
       const { x, z } = moving ?? boat;
       const hull = view.project(x, tide + (moving?.y ?? 0), z, fleet[key].length);
       view.queue.preload(hull, middle, close, view.destination(x, z, fleet[key].length, !!moving));
       boat.lod.update(hull.pixels, !!draws[1], !!draws[2], view.now, view.reduced || !hull.visible);
+      if (!moving && hull.visible && (wave || boat.rocking)) {
+        // Sample across the waterplane. Retain the berth and yaw, and
+        // damp the response so a short wave cannot tip a long hull.
+        const { length, beam } = fleet[key];
+        const a = length * .29, b = beam * .38;
+        const dx = Math.sin(boat.yaw), dz = Math.cos(boat.yaw);
+        const fore = wave?.(x + dx * a, z + dz * a) ?? 0;
+        const aft = wave?.(x - dx * a, z - dz * a) ?? 0;
+        const right = wave?.(x + dz * b, z - dx * b) ?? 0;
+        const left = wave?.(x - dz * b, z + dx * b) ?? 0;
+        const rocking = !!(fore || aft || right || left);
+        if (rocking || boat.rocking) {
+          rotation.set(.32 * (aft - fore) / a, boat.yaw, .32 * (right - left) / b, 'YXZ');
+          boat.matrix.makeRotationFromEuler(rotation).setPosition(x, (fore + aft + right + left) / 4, z);
+          boat.rocking = rocking;
+          changed = true;
+        }
+      }
       for (const level of levels) {
         const weight = hull.visible ? boat.lod.coverage(level) : 0;
         if (boat.mask[level] !== weight) changed = true;
@@ -142,7 +163,7 @@ export function fleetDetail(
   shapes: Map<string, T.BufferGeometry>,
   load = loadModels,
 ) {
-  const updates: ((view: BoatView) => void)[] = [];
+  const updates: ((view: BoatView, wave?: Wave) => void)[] = [];
   for (const key of Object.keys(fleet) as Design[]) {
     const places = sites.filter((p) => p.key === key);
     const moored = places.length ? batch(floats, key, places) : undefined;
@@ -168,12 +189,12 @@ export function fleetDetail(
     add(overview, 0);
     const middle = slot(fleet[key].mid, 1);
     const close = slot(fleet[key].url, 2);
-    updates.push((view) => {
-      moored?.update(view, floats.position.y, middle, close);
+    updates.push((view, wave) => {
+      moored?.update(view, floats.position.y, middle, close, undefined, wave);
       moving?.update(view, floats.position.y, middle, close, launch.parent!.position);
     });
   }
-  return (view: BoatView) => {
-    for (const update of updates) update(view);
+  return (view: BoatView, wave?: Wave) => {
+    for (const update of updates) update(view, wave);
   };
 }

@@ -10,12 +10,27 @@ const light = get<HTMLSelectElement>('light');
 const play = get('play');
 const load = get('load');
 const params = new URLSearchParams(location.search);
+const interactions = params.has('interactions');
+if (interactions) {
+  const tags = document.querySelectorAll('#tags span');
+  tags[0].textContent = getMode('original').textContent = 'Before';
+  tags[1].textContent = getMode('spectral').textContent = 'After';
+  shot.value = params.get('shot') ?? 'wake';
+  light.value = params.get('light') ?? '0';
+}
+function getMode(name: string) {
+  return document.querySelector<HTMLButtonElement>(`[data-mode="${name}"]`)!;
+}
 let mode = params.get('mode') || 'split';
-let time = Number(params.get('t') ?? 6);
+// Show the wave arriving at the Catalina in either comparison. Respect a
+// pinned time when comparing different camera angles at the same instant.
+const arrival = 114;
+let mooring = shot.value === 'mooring';
+let time = Number(params.get('t') ?? (mooring ? arrival : 6));
 let playing = !params.has('t') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let dirty = true;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-const camera = new T.PerspectiveCamera(44, 1, .24, 11000);
+const camera = new T.PerspectiveCamera(44, 1, .24, 130000);
 const ctx = overlay.getContext('2d')!;
 function resize() {
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
@@ -44,7 +59,13 @@ slider.oninput = () => {
   get('divider').style.left = at + '%';
 };
 play.onclick = () => { playing = !playing; controls(); };
-shot.onchange = light.onchange = () => { renderer.shadowMap.needsUpdate = dirty = true; };
+light.onchange = () => { renderer.shadowMap.needsUpdate = dirty = true; };
+shot.onchange = () => {
+  const wasMooring = mooring;
+  mooring = shot.value === 'mooring';
+  if (!params.has('t') && (interactions || mooring || wasMooring)) time = mooring ? arrival : 6;
+  renderer.shadowMap.needsUpdate = dirty = true;
+};
 controls();
 
 async function start() {
@@ -59,12 +80,24 @@ async function start() {
   }
   const level = -.35;
   function render(spectral: boolean) {
-    world.water.select(spectral, time);
+    world.water.select(interactions || spectral, time);
+    world.water.interactions(spectral);
     const boat = world.tide(level, time, Number(light.value));
     const { x, z } = boat;
     const target = new T.Vector3(x, level + 1.45, z);
     camera.position.set(x + 19, level + 5.8, z - 11);
-    if (shot.value === 'quarter') {
+    if (shot.value === 'wake') {
+      const heading = world.movingBoats.get('grand-banks-42')!.rotation.y;
+      const dx = Math.sin(heading), dz = Math.cos(heading);
+      camera.position.set(x - 32 * dx + 11 * dz, level + 12, z - 32 * dz - 11 * dx);
+      target.set(x - 9 * dx, level, z - 9 * dz);
+    } else if (shot.value === 'mooring') {
+      camera.position.set(243, level + 4.5, 143);
+      target.set(229, level + 2.6, 153);
+    } else if (shot.value === 'shore') {
+      camera.position.set(-37, level + 4, 236);
+      target.set(-57, level, 220);
+    } else if (shot.value === 'quarter') {
       camera.position.set(x + 23, level + 4.3, z + 4);
     } else if (shot.value === 'low') {
       camera.position.set(x + 14, level + 1.1, z - 8);
@@ -82,6 +115,7 @@ async function start() {
     camera.lookAt(target);
     camera.updateMatrixWorld();
     world.updateCamera(camera);
+    // Both sides need their own reflected hull at the same paused instant.
     world.draw(camera, { moving: false, refreshReflection: true, seconds: time, level, phase: Number(light.value),
       radius: camera.position.distanceTo(target), closeDock: false, followStop: false });
   }
@@ -103,6 +137,7 @@ async function start() {
     const dt = Math.min(.1, (now - last) / 1000);
     last = now;
     if (playing) time += dt;
+    if (mooring && !params.has('t') && time > 127) time = arrival;
     if (playing || dirty || now < settleUntil) {
       dirty = false;
       if (mode === 'split') {
