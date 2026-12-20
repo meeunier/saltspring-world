@@ -2,6 +2,7 @@ import { mapRenderer } from './gpu/preference';
 import { buildWorldUrl } from './world/codec';
 import { connectChat, mapPrompt } from './chat-handoff.ts';
 import { personalWorld } from './personal-world';
+import { farms, standPose } from './farmstands/layout';
 import { wheelInput, type WheelPreference } from './wheel';
 import { rememberMap, constrained } from './network/connection';
 import { crossingLift, east, fulford, islandView, legacyView, lens, maxRadius, nearFulford, south, travelDuration, worldPose } from './island/navigation';
@@ -965,7 +966,7 @@ async function start() {
       }
       const query = searchable ? businessSlug(searchInput.value).replace('ganges-marina', 'fuel-dock') : '';
       const filtered = query
-        ? choices
+        ? (choices === directory ? directory.concat(farmChoices) : choices)
             .filter((c) => businessSlug([c.label, c.detail ?? '', c.keywords ?? ''].join(' ')).includes(query))
             .sort((a, b) => {
               const rank = (c: Choice) =>
@@ -1288,6 +1289,34 @@ async function start() {
       tilt: 0.295,
     },
   };
+  function visitFarm(stand: typeof farms[number]) {
+    go('harbour');
+    link(stand.key);
+    selected = stand;
+    get('main h2').textContent = stand.name;
+    get('main p').textContent = 'Fictional farm stand for the map preview. There is no shop at this location.';
+    const browse = document.createElement('button');
+    browse.textContent = 'All stands';
+    browse.onclick = browseFarms;
+    cardActions.replaceChildren(browse);
+    cardActions.hidden = false;
+    panel.hidden = false;
+    syncMapControls();
+    get('#back').focus({ preventScroll: true });
+    const { x, y, z, angle } = standPose(stand, island.ground);
+    const portrait = camera.aspect < 0.86;
+    travel({
+      x, y: y + (portrait ? 0.12 : 1.2), z,
+      angle: angle + 0.32, tilt: 0.22, r: 6,
+    });
+  }
+  function browseFarms() {
+    showChoices('Farm stands', farmChoices, true);
+  }
+  const farmChoices: Choice[] = farms.map(stand => ({
+    label: stand.name, symbol: 'Shops', detail: 'Farm stand · ' + stand.kind,
+    keywords: 'farmstand', group: 'Farm stands', open: () => visitFarm(stand),
+  }));
   const directory: Choice[] = [
     { label: 'Ganges Harbour', symbol: 'Marine', keywords: 'Ganges Harbour', open: () => go('harbour') },
     { label: 'Village', symbol: 'Shops', keywords: downtown[0].name, open: () => showShore(downtown[0]) },
@@ -1300,6 +1329,7 @@ async function start() {
       keywords: 'Fulford Harbour ferry terminal south end',
       open: () => go('fulford'),
     },
+    { label: 'Farm stands (demo)', symbol: 'Shops', keywords: 'farmstands', open: browseFarms },
     { label: 'Island view', symbol: 'pin', keywords: 'Ganges Fulford', open: showIsland },
   ];
   // A business and its 3D stop share one result. List alternate viewpoints separately.
@@ -1665,6 +1695,8 @@ async function start() {
       return go('harbour');
     }
     const stop = location.hash.slice(1).toLowerCase();
+    const farm = farms.find(s => s.key === stop);
+    if (farm) return visitFarm(farm);
     if (stop === 'island') return showIsland();
     if (stop === 'walk') return enterWalk();
     if (stop === 'village' || stop === 'ganges') return showShore(downtown[0]);
@@ -1689,7 +1721,7 @@ async function start() {
   }
   if (location.hash) {
     fromLink(true);
-    if (current === 'island' || current === 'fulford' || sharedViewActive) {
+    if (current === 'island' || current === 'fulford' || sharedViewActive || selected?.key?.startsWith('farm/')) {
       if (Math.hypot(goal.x - east, goal.z - south) < 2400 && goal.r < 6000) await requestVillage();
       pose = { ...goal };
       started = -Infinity;
@@ -2319,6 +2351,9 @@ async function start() {
       // Keep the small Ganges mesh for subsequent approaches from the island.
       aerial = undefined;
       personal.remount();
+      // The opening relief has a different grade from the detailed mesh.
+      const farm = farms.find(s => s.key === selected?.key);
+      if (farm) visitFarm(farm);
       void upgrade();
       if (location.hash.toLowerCase() === '#walk') enterWalk();
       else if (activeBuild && isStorefrontBuildHash(location.hash)) fromLink(true);
@@ -2502,7 +2537,7 @@ async function start() {
       if (camera.view?.enabled) camera.clearViewOffset();
       else camera.updateProjectionMatrix();
       previousEye.copy(camera.position);
-      updateCamera(camera);
+      updateCamera(camera, island.ground);
       native?.detail();
       studio?.detail();
       draw(camera, {
@@ -2609,7 +2644,7 @@ async function start() {
     if (reposition) {
       camera.position.set(
         pose.x,
-        pose.y + (inVillage || shore || selected?.key === 'place/harbour-house-hotel' || sharedViewActive ? 0 : level),
+        pose.y + (inVillage || shore || selected?.key?.startsWith('farm/') || selected?.key === 'place/harbour-house-hotel' || sharedViewActive ? 0 : level),
         pose.z,
       );
       const follow = tracking === 'otter' ? wildlife?.follow() : undefined;
@@ -2648,7 +2683,8 @@ async function start() {
         follow ? 0.25 : 1.5,
       );
       previousEye.copy(camera.position);
-      const destinationZoom = follow || group ? Math.min(1, camera.aspect * 0.91) : sharedViewActive
+      const destinationZoom = selected?.key?.startsWith('farm/') ? Math.min(1, camera.aspect * 1.2)
+        : follow || group ? Math.min(1, camera.aspect * 0.91) : sharedViewActive
         ? sharedZoom
         : shore && stops === fulford && shore !== stops[0]
           ? lens(FULFORD_STOPS[stops.indexOf(shore)].fov, camera.aspect)
@@ -2662,7 +2698,7 @@ async function start() {
       camera.near = Math.max(0.24, (r - 700) * 0.012);
       camera.zoom = T.MathUtils.lerp(fromZoom, zoom, t);
       camera.updateProjectionMatrix();
-      if (r < 4200) updateCamera(camera);
+      if (r < 4200) updateCamera(camera, island.ground);
     }
     if (r < 4200) village?.update(camera.position, level);
     island.update(r, phase, level);
@@ -2713,7 +2749,7 @@ async function start() {
         closeDock: !!fuelView && r < 75,
         shore: inVillage ? pose : shore && r < (stops !== shoreStops ? 550 : 245) ? shore : undefined,
         followStop: inVillage || stops !== shoreStops,
-        shadowCenter: inVillage || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined,
+        shadowCenter: inVillage || selected?.key?.startsWith('farm/') || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined,
       });
     }
     studio?.rendered();

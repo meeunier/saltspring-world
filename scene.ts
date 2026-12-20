@@ -1,3 +1,4 @@
+import { farmScenery } from './farmstands/scene';
 import { nearFulford } from './island/navigation';
 import { constrained } from './network/connection';
 import { receptionCat } from './hastings/george';
@@ -114,7 +115,9 @@ export async function createScene(
   }
 
   let updateScenery = false;
-  function updateCamera(camera: T.PerspectiveCamera) {
+  const updateFarms = farmScenery(scene);
+  function updateCamera(camera: T.PerspectiveCamera, ground = terrain.meshHeight) {
+    updateFarms(camera.position, ground);
     const nearby = !nearFulford(camera.position);
     if (ganges.visible !== nearby) {
       ganges.visible = nearby;
