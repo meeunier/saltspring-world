@@ -1716,6 +1716,11 @@ async function start() {
       started = -Infinity;
     }
   } else syncMapControls();
+  // The route may have changed while the comparison or village was loading.
+  if (compare && location.hash !== '#fulford-docks') {
+    location.reload();
+    return;
+  }
   window.addEventListener('hashchange', () => {
     // The woodland renderer is configured at startup. Recreate it for the new route.
     if (compare) location.reload();
