@@ -153,7 +153,6 @@ test('250 ms complementary masks reverse continuously and hysteresis holds each 
 
 test('the Ketch camera loads the centred hull before Pilothouse behind the eye', async (t) => {
   const { scene } = await read(new URL('./boats/silhouettes.glb', import.meta.url));
-  const update = boatDetail(new T.Group(), () => {}, scene, [ketch, pilothouse]);
   const requests = t.mock.method(GLTFLoader.prototype, 'loadAsync', () => new Promise(() => {}));
   const camera = new T.PerspectiveCamera(44, 1440 / 900, 0.24, 11000);
   const pose = { ...ketch.berth, y: 3.6, r: 34, angle: -1.42, tilt: 0.09 };
@@ -161,6 +160,13 @@ test('the Ketch camera loads the centred hull before Pilothouse behind the eye',
   placeCamera(camera, pose, () => -10, 0);
   const view = new BoatView();
   view.set(camera, 900, 0);
+  // Keep the hull centre behind the eye but its bounding sphere in the frustum.
+  const { x, z } = camera.localToWorld(new T.Vector3(-9, -7, 5));
+  const behind = { ...pilothouse, berth: { x, z } };
+  const projection = view.project(x, 0, z, behind.length);
+  assert.ok(projection.visible && !projection.onScreen && !projection.nearFrame);
+  assert.ok(projection.pixels > view.project(ketch.berth.x, 0, ketch.berth.z, ketch.length).pixels);
+  const update = boatDetail(new T.Group(), () => {}, scene, [ketch, behind]);
   update(view);
   view.queue.run(() => {});
   assert.deepEqual(
@@ -227,8 +233,10 @@ test('a fly-by loads mid models but only the centred boat gets full detail on ar
     await Promise.all(requests.mock.calls.map(call => call.result));
     await flush();
   }
-  camera.position.set(-40, 75, 0);
-  camera.lookAt(-40, 0, 0);
+  const x = (ketch.berth.x + pilothouse.berth.x) / 2;
+  const z = (ketch.berth.z + pilothouse.berth.z) / 2;
+  camera.position.set(x, 75, z);
+  camera.lookAt(x, 0, z);
   await frame(true);
   const urls = () => requests.mock.calls.map(call => call.arguments[0]);
   assert.deepEqual(urls().sort(), [ketch.mid, pilothouse.mid].sort());
