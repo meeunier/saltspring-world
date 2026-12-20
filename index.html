@@ -56,6 +56,14 @@
         <div class="brand">
           <h1>Salt Spring World</h1>
         </div>
+        <section id="feedback-notice" role="status" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8.5 12.2 2.3 2.3 4.8-5" />
+          </svg>
+          <p id="feedback-notice-text">Thanks — an update from your feedback is now live.</p>
+          <button id="feedback-notice-dismiss" type="button" aria-label="Dismiss feedback update">×</button>
+        </section>
         <div class="sky">
           <ui-segmented-control aria-label="Time of day" default-value="Day">
             <ui-segmented-control-item value="Day" title="Day"
@@ -261,6 +269,9 @@
             <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         </div>
+        <button id="shore-feedback" class="nav-feedback" type="button" aria-haspopup="dialog" aria-label="Send feedback" title="Send feedback" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+        </button>
       </div>
       <div id="fuel-nav" hidden>
         <button id="leave-fuel" aria-label="Back to harbour" title="Back to harbour">
@@ -271,6 +282,9 @@
           <ui-segmented-control-item value="Fuel pumps">Pumps</ui-segmented-control-item>
           <ui-segmented-control-item value="Pay station">Pay station</ui-segmented-control-item>
         </ui-segmented-control>
+        <button id="fuel-feedback" class="nav-feedback" type="button" aria-haspopup="dialog" aria-label="Send feedback" title="Send feedback" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+        </button>
       </div>
       <div id="village-pending" role="status" hidden>Loading Fulford…</div>
       <div id="walk-pending" role="status" hidden>Preparing Walk…</div>
@@ -339,6 +353,25 @@
           <div class="share-actions"><button type="button" class="share-primary" disabled id="review-send">Submit for review</button></div>
           <output id="build-submit-status" aria-live="polite"></output>
         </div>
+      </dialog>
+      <dialog id="feedback-dialog" class="build-dialog" aria-labelledby="feedback-dialog-title">
+        <form method="dialog" class="build-dialog-head">
+          <div>
+            <h2 id="feedback-dialog-title">Send feedback</h2>
+            <p id="feedback-context" class="build-dialog-meta"></p>
+          </div>
+          <button type="submit" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </form>
+        <form id="feedback-form" class="build-dialog-body" novalidate>
+          <label for="feedback-message">What should we improve or fix?</label>
+          <textarea id="feedback-message" rows="4" maxlength="2000" required placeholder="Share a note about this place. Leave out personal information."></textarea>
+          <div class="feedback-form-meta">
+            <p class="build-privacy-note">Only your note and this public place name are sent. No account, URL, GPS or attachments.</p>
+            <span id="feedback-count" class="feedback-count" aria-live="off">0 / 2000</span>
+          </div>
+          <div class="share-actions"><button type="submit" class="share-primary" id="feedback-send" disabled>Send feedback</button></div>
+          <output id="feedback-status" class="feedback-status" aria-live="polite"></output>
+        </form>
       </dialog>
       <div
         id="walk-pad"
