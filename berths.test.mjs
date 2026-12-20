@@ -1,3 +1,4 @@
+import * as T from 'three';
 import { raftedPairs } from './boats/grace-point.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -12,15 +13,21 @@ import {
 } from './boats/harbour-floats.ts';
 import { marinaFloats, rubRailWidth } from './boats/salt-spring.ts';
 import { tenders, dinghyDock, yaw as dinghyYaw } from './boats/tenders.ts';
-import { berth as ketch } from './boats/ketch.ts';
+import { ketch } from './boats/ketch.ts';
 import { cruiser, cruiserYaw } from './boats/cruiser.ts';
-import { pilothouseBerth } from './boats/pilothouse.ts';
+import { pilothouse } from './boats/pilothouse.ts';
 import { expedition } from './boats/expedition.ts';
 import { sloop, sloopYaw } from './boats/sloop.ts';
 import { motorYacht } from './boats/motor-yacht.ts';
 import { rescueLaunch } from './boats/rescue-launch.ts';
 import { heading as wharfHeading } from './waterfront/wharf-layout.ts';
 import { otterBerths, station as govStation, yaw as govYaw } from './boats/government-dock.ts';
+
+function headingOf(boat) {
+  const model = new T.Group();
+  boat.place(model);
+  return model.rotation.y + (boat.fullFrame === 'stern+X' ? Math.PI / 2 : 0);
+}
 
 function box(name, { x, z }, angle, [bow, stern, halfBeam]) {
   const dx = Math.sin(angle),
@@ -124,15 +131,27 @@ const allPilings = [
 
 test('every dock-bound boat sits cleanly beside a floating dock without overlaps or fairway drift', () => {
   const featured = [
-    box('Ketch', ketch, 0.7 + Math.PI * 1.5, [16.8, 15.56, 3.285]),
-    box('Pilothouse', pilothouseBerth, 0.78 + Math.PI / 2, [8.75, 8.75, 2.75]),
+    box('Ketch', ketch.berth, headingOf(ketch), [16.8, 15.56, 3.285]),
+    box('Pilothouse', pilothouse.berth, headingOf(pilothouse), [8.75, 8.75, 2.75]),
     box(sloop.name, sloop.berth, sloopYaw, [8.3, 8.3, 2.25]),
-    box('Motor yacht', motorYacht.berth, -2.3, [23.14, 23.14, 4.821]),
-    box(expedition.name, expedition.berth, -2.21, [14.056, 15.61, 2.497]),
+    box('Motor yacht', motorYacht.berth, headingOf(motorYacht), [23.14, 23.14, 4.821]),
+    box(expedition.name, expedition.berth, headingOf(expedition), [14.056, 15.61, 2.497]),
     box(cruiser.name, cruiser.berth, cruiserYaw, [7.626, 8.115, 2.316]),
-    box(rescueLaunch.name, rescueLaunch.berth, -2.25, [rescueLaunch.length / 2, rescueLaunch.length / 2, 2.15]),
+    box(rescueLaunch.name, rescueLaunch.berth, headingOf(rescueLaunch), [rescueLaunch.length / 2, rescueLaunch.length / 2, 2.15]),
   ];
 
+  const yacht = govStation(55, 8.061);
+  assert.ok(Math.hypot(motorYacht.berth.x - yacht.x, motorYacht.berth.z - yacht.z) < 1e-6);
+  assert.equal(headingOf(motorYacht), govYaw);
+  assert.equal(headingOf(rescueLaunch), Math.PI - wharfHeading);
+  for (const [i, hull] of featured.entries()) {
+    for (const [x, z, radius] of allPilings)
+      assert.ok(circleBoxGap(x, z, radius, hull) > 0, hull.name + ' hits piling');
+    const distance = Math.min(...allFloats.map(f => gap(hull, f.box)));
+    assert.ok(distance > 0 && distance < 4, hull.name + ' dock gap ' + distance);
+    for (const other of [...featured.slice(0, i), ...otterObstacles, ...extraFloats])
+      assert.ok(gap(hull, other) > 0, hull.name + ' overlaps ' + other.name);
+  }
   const seenHulls = [...featured];
   for (const [index, boat] of docked.entries()) {
     const label = `#${index} ${boat.key} (${boat.x.toFixed(1)}, ${boat.z.toFixed(1)})`;

@@ -6,7 +6,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { decodeGrid } from './terrain/grid.ts';
 import { elevation } from './elevation.ts';
 import { field } from './boats/field.ts';
-import { docked } from './boats/berths.ts';
 import { ketch } from './boats/ketch.ts';
 import { pilothouse } from './boats/pilothouse.ts';
 import { motorYacht } from './boats/motor-yacht.ts';
@@ -19,16 +18,13 @@ import { inPassage } from './passage.ts';
 
 const boats = [ketch, pilothouse, motorYacht, expedition, sloop, cruiser, rescueLaunch];
 
-test('featured boats are fictional offshore displays, separated from the dock fleet and one another', () => {
+test('featured boats clear the passage and mooring field', () => {
   const [x, z] = trawlerPose.position;
   const sites = [...boats, { berth: { x, z }, length: 16.61, name: 'Fishing boat' }];
   for (const boat of sites) {
     const { x, z } = boat.berth;
     assert.ok(!inPassage(x, z));
-    for (const b of docked) assert.ok(Math.hypot(x-b.x, z-b.z) > 60, boat.name);
     for (const b of field) assert.ok(Math.hypot(x-b.x, z-b.z) > (boat.length+b.length)/2 + 3, boat.name);
-    for (const b of sites) if (b !== boat)
-      assert.ok(Math.hypot(x-b.berth.x, z-b.berth.z) > (boat.length+b.length)/2 + 5, boat.name);
   }
 });
 
