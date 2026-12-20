@@ -130,6 +130,7 @@ export async function createScene(
   function draw(camera: T.PerspectiveCamera, frame: Frame) {
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     if (ganges.visible) {
+      if (fuelStation.detail.prepare(camera, frame.look, closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
       updateBoats(boats);
       updateFleet(boats);

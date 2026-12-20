@@ -6,27 +6,47 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Illustrative finishes. Keep the dock's original structure for distant views and collisions.
 export class DockDetail extends T.LOD {
+  private mirror?: ReturnType<typeof dampBoards>;
+  private previousLook?: object;
+  private previousClose = false;
+
   constructor(private panorama: T.CubeTexture) {
     super();
+    // Keep the shader light count constant when crossing the detail boundary.
+    const taskLight = new T.PointLight(0xffebc9, 1.85, 3.9);
+    taskLight.position.set(0, 2.13, 1.24);
+    this.add(taskLight);
     this.addLevel(new T.Group(), 0);
     this.addLevel(new T.Group(), 48, 0.12);
   }
 
-  override update(camera: T.Camera) {
-    super.update(camera);
+  // Select once from the visitor's camera, before either renderer bakes shadows.
+  // A secondary view (water, shadow or deck) must not switch the level back.
+  prepare(camera: T.Camera, look: object | undefined, close: boolean) {
     const near = this.levels[0].object;
+    const wasActive = near.visible && !!this.mirror;
+    camera.updateWorldMatrix(true, false);
+    this.updateWorldMatrix(true, false);
+    super.update(camera);
     if (near.visible && !near.children.length) {
-      decking(near);
+      this.mirror = decking(near);
       hardware(near, this.panorama);
       counter(near);
       fittings(near, this.panorama);
       lamps(near);
       dockLine(near);
-      const taskLight = new T.PointLight(0xffebc9, 1.85, 3.9);
-      taskLight.position.set(0, 2.13, 1.24);
-      near.add(taskLight);
       near.updateMatrixWorld(true);
     }
+    if (this.mirror && (look !== this.previousLook || close !== this.previousClose))
+      this.mirror.forceUpdate = true;
+    this.previousLook = look;
+    this.previousClose = close;
+    return near.visible !== wasActive;
+  }
+
+  override update(camera: T.Camera) {
+    // Three's Reflector requires WebGL. Keep the textured timber on WebGPU.
+    if (this.mirror) this.mirror.visible = camera.coordinateSystem === T.WebGLCoordinateSystem;
   }
 }
 
@@ -119,9 +139,11 @@ function decking(group: T.Object3D) {
     mergeGeometries(panels),
     new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.007, roughness: 0.46, color: 0xaea699 }),
   );
+  deck.material.polygonOffset = true;
+  deck.material.polygonOffsetUnits = -1;
   deck.receiveShadow = true;
   group.add(deck);
-  dampBoards(group, deck, map);
+  const mirror = dampBoards(group, deck, map);
 
   // Soft occlusion beneath the tray, bollards and office, in the floating dock frame.
   const shade = texture(1024, 1024, (c) => {
@@ -154,7 +176,11 @@ function decking(group: T.Object3D) {
   );
   ao.rotation.x = -Math.PI / 2;
   ao.position.set(3, 0.707, -4);
+  ao.userData.ignorePick = true;
+  ao.material.polygonOffset = true;
+  ao.material.polygonOffsetUnits = -3;
   group.add(ao);
+  return mirror;
 }
 
 function hardware(group: T.Object3D, panorama: T.CubeTexture) {

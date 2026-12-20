@@ -1,3 +1,4 @@
+import { supportsHalfFloatRenderTarget } from './water/spectrum.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
@@ -60,6 +61,9 @@ export function dampBoards(group: T.Object3D, deck: T.Mesh, grain: T.Texture) {
   mirror.position.y = 0.706;
   mirror.rotation.x = -Math.PI / 2;
   const material = mirror.material as T.ShaderMaterial;
+  mirror.userData.ignorePick = true;
+  material.polygonOffset = true;
+  material.polygonOffsetUnits = -2;
   material.transparent = true;
   material.depthWrite = false;
   material.uniforms.wood.value = grain;
@@ -74,10 +78,11 @@ export function dampBoards(group: T.Object3D, deck: T.Mesh, grain: T.Texture) {
     const [renderer, scene, camera] = args;
     const strength = material.uniforms.strength;
     strength.value = 0;
-    if (renderer.getRenderTarget()) return;
+    if (!('isWebGLRenderer' in renderer) || !renderer.isWebGLRenderer || renderer.getRenderTarget()) return;
     const distance = camera.position.distanceTo(new T.Vector3().setFromMatrixPosition(mirror.matrixWorld));
     if (distance > 30) return;
     if (!sun) {
+      if (!supportsHalfFloatRenderTarget(renderer)) mirror.getRenderTarget().texture.type = T.UnsignedByteType;
       group.parent!.parent!.traverse((obj) => obj.layers.enable(dockLayer));
       mirror.layers.disable(dockLayer);
       scene.traverse((obj) => {
@@ -90,6 +95,7 @@ export function dampBoards(group: T.Object3D, deck: T.Mesh, grain: T.Texture) {
     if (camera.position.y <= level) return;
     strength.value = (1 - T.MathUtils.smoothstep(distance, 18, 30)) * (0.87 - 0.09 * intensity);
     if (
+      !mirror.forceUpdate &&
       height === level &&
       sunlight === intensity &&
       pose.equals(camera.matrixWorld) &&
@@ -104,4 +110,5 @@ export function dampBoards(group: T.Object3D, deck: T.Mesh, grain: T.Texture) {
     reflect.apply(mirror, args);
   };
   group.add(mirror);
+  return mirror;
 }

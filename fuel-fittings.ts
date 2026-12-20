@@ -113,6 +113,7 @@ export function lamps(group: T.Object3D) {
   }
   halo(4.08, 2.895, -3.56, 4.72, 0.91);
   const bloom = new T.Mesh(mergeGeometries(planes), material);
+  bloom.userData.ignorePick = true;
   group.add(bloom);
   const tubes: T.BufferGeometry[] = [];
   for (const s of [-1, 1]) tubes.push(new T.PlaneGeometry(0.875, 0.019).translate(s * 0.553, 2.288, 0.447));

@@ -398,6 +398,7 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     m.box(u, 1.779, -0.48, 0.926, 0.109, 0.876, u < -7 ? '#eaa929' : charcoal);
   }
   m.bake(group);
-  group.add(new DockDetail(reflection));
-  return group;
+  const detail = new DockDetail(reflection);
+  group.add(detail);
+  return Object.assign(group, { detail });
 }
