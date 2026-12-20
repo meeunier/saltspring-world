@@ -71,6 +71,9 @@ export const gangesFingers: readonly FingerSpec[] = [
   [[52, 137], [73, 253], 14, -1, 20, -0.48],
 ];
 
+// Opposite sides of the fourth finger on the outer Ganges pier.
+export const sailboatFinger = fingerSegments(gangesFingers[3])[3];
+
 // Public floats at Rainbow Road and the smaller basin north of the seaplane pier.
 export const townJetties: readonly JettySpec[] = [
   [

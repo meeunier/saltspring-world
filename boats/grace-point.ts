@@ -76,4 +76,4 @@ for (const distance of [4, 7, 11]) {
 vessel(66, 6.9, Math.PI / 2 - .11, 'tender');
 vessel(63, 6.6, Math.PI / 2 - .11, 'tender');
 
-export const trawlerPose = { position: [570, 385] as Point, yaw: -2.34 };
+export const trawlerPose = { position: point(26.7, 45), yaw: heading };

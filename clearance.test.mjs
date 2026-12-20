@@ -12,15 +12,21 @@ import { field } from './boats/field.ts';
 import { tenders } from './boats/tenders.ts';
 import { marinaFloats, rubRailWidth } from './boats/salt-spring.ts';
 import { extents } from './boats/extents.ts';
-import { berth as ketch } from './boats/ketch.ts';
+import { ketch } from './boats/ketch.ts';
 import { cruiser, cruiserYaw } from './boats/cruiser.ts';
-import { pilothouseBerth } from './boats/pilothouse.ts';
+import { pilothouse } from './boats/pilothouse.ts';
 import { expedition } from './boats/expedition.ts';
 import { sloop, sloopYaw } from './boats/sloop.ts';
 import { motorYacht } from './boats/motor-yacht.ts';
 import { yaw } from './boats/government-dock.ts';
 
 // Plan-view separating axes. The models have asymmetric bow and stern fittings.
+function headingOf(boat) {
+  const model = new T.Group();
+  boat.place(model);
+  return model.rotation.y + (boat.fullFrame === 'stern+X' ? Math.PI / 2 : 0);
+}
+
 function box(name, { x, z }, angle, [bow, stern, halfBeam]) {
   const dx = Math.sin(angle), dz = Math.cos(angle);
   const shift = (bow - stern) / 2;
@@ -35,11 +41,11 @@ function gap(a, b) {
 test('fitted hulls clear one another and Salt Spring Marina floats including rails', () => {
   const obstacles = marinaFloats.map(([[x, z], [u, v], width], i) =>
     box('float ' + i, { x, z }, Math.atan2(u - x, v - z), [Math.hypot(u - x, v - z), 0, (width + rubRailWidth) / 2]));
-  obstacles.push(box('Ketch', ketch, 0.7 + Math.PI * 1.5, [16.8, 15.56, 3.285]),
-    box('Pilothouse', pilothouseBerth, 0.78 + Math.PI / 2, [8.75, 8.75, 2.75]),
+  obstacles.push(box('Ketch', ketch.berth, headingOf(ketch), [16.8, 15.56, 3.285]),
+    box('Pilothouse', pilothouse.berth, headingOf(pilothouse), [8.75, 8.75, 2.75]),
     box(sloop.name, sloop.berth, sloopYaw, [8.3, 8.3, 2.25]),
-    box('Motor yacht', motorYacht.berth, -2.3, [23.14, 23.14, 4.821]));
-  const expeditionHull = box(expedition.name, expedition.berth, -2.21, [14.056, 15.61, 2.497]);
+    box('Motor yacht', motorYacht.berth, headingOf(motorYacht), [23.14, 23.14, 4.821]));
+  const expeditionHull = box(expedition.name, expedition.berth, headingOf(expedition), [14.056, 15.61, 2.497]);
   for (const other of obstacles) assert.ok(gap(expeditionHull, other) > .59, other.name);
   obstacles.push(expeditionHull);
   // Extents include the bow roller, stern solar panels and fenders.
@@ -79,6 +85,7 @@ test('Grace Point boats clear all fingers, floats and neighbouring hulls', () =>
   });
   const boats = [box('Fishing boat', {x,z}, trawlerPose.yaw, [max.z,-min.z,Math.max(-min.x,max.x)]),
     ...graceBerths.map(([x,z,yaw,key], i) => box(key + ' ' + i, {x,z}, yaw, extents[key]))];
+  assert.ok(Math.min(...obstacles.map(float => gap(boats[0], float))) < 1);
   const conflicts = [];
   for (const hull of boats) {
     for (const other of obstacles)
