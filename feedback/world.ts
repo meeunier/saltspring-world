@@ -422,11 +422,13 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
     onOpen?.();
     dialogSession += 1;
     sending = false;
-    service.resetDraft();
+    if (currentTarget?.object !== target.object || currentTarget.screen !== target.screen || currentTarget.step !== target.step) {
+      service.resetDraft();
+      elements.message.value = '';
+    }
     currentTarget = target;
     lastTrigger = trigger ?? null;
     elements.contextMeta.textContent = target.label;
-    elements.message.value = '';
     elements.message.disabled = false;
     elements.status.textContent = '';
     syncFormState();
@@ -527,7 +529,6 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
   const handleClose = () => {
     dialogSession += 1;
     sending = false;
-    service.resetDraft();
     const trigger = lastTrigger;
     lastTrigger = null;
     if (trigger && !trigger.hidden && trigger.isConnected !== false) {
@@ -556,6 +557,12 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
   };
   doc.addEventListener('visibilitychange', handleVisibilityChange);
 
+  const header = elements.notice.parentElement;
+  const observer = header && new ResizeObserver(() => {
+    header.ownerDocument.documentElement.style.setProperty('--feedback-bottom', (header.getBoundingClientRect().bottom + 10) + 'px');
+  });
+  if (header) observer?.observe(header);
+
   if (service.hasPendingNotice()) {
     elements.notice.hidden = false;
   }
@@ -569,6 +576,7 @@ export function mountWorldFeedback(options: MountWorldFeedbackOptions): WorldFee
     open,
     checkOnReturn,
     destroy() {
+      observer?.disconnect();
       elements.dialog.removeEventListener('click', handleBackdropClick);
       elements.dialog.removeEventListener('close', handleClose);
       doc.removeEventListener('visibilitychange', handleVisibilityChange);

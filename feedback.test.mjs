@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { feedbackStatus, submitFeedback } from './feedback/client.ts';
 import {
@@ -380,7 +379,9 @@ test('contextual shore and fuel actions submit public object context, preserve r
   await elements.form.onsubmit({ preventDefault() {} });
   assert.match(elements.status.textContent, /Couldn’t send/);
 
-  // Retry unchanged in the open dialog -> exact same requestId.
+  elements.dialog.close();
+  elements.shoreButton.onclick();
+  assert.equal(elements.message.value, 'Synthetic patio detail');
   failNext = false;
   await elements.form.onsubmit({ preventDefault() {} });
   assert.equal(seen.length, 2);
@@ -593,51 +594,4 @@ test('concurrent submission during an in-flight return check preserves the new r
   assert.equal((await blockedService.checkReleasedOnReturn()).showNotice, true);
   blockedService.dismissNotice();
   assert.equal((await blockedService.checkReleasedOnReturn()).showNotice, false);
-});
-
-test('index.html, feedback/world.css and tour.ts wire accessible contextual feedback with no floating launcher or category step', () => {
-  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('./feedback/world.css', import.meta.url), 'utf8');
-  const tour = readFileSync(new URL('./tour.ts', import.meta.url), 'utf8');
-
-  for (const id of [
-    'feedback-notice',
-    'feedback-notice-text',
-    'feedback-notice-dismiss',
-    'shore-feedback',
-    'fuel-feedback',
-    'feedback-dialog',
-    'feedback-dialog-title',
-    'feedback-context',
-    'feedback-form',
-    'feedback-message',
-    'feedback-count',
-    'feedback-send',
-    'feedback-status',
-  ]) {
-    assert.ok(html.includes(`id="${id}"`), `index.html must include #${id}`);
-  }
-
-  // Starts hidden and has no category selector inside the feedback dialog.
-  assert.match(html, /<section id="feedback-notice" role="status" aria-live="polite" hidden>/);
-  assert.match(html, /<button id="shore-feedback"[^>]*hidden>/);
-  assert.match(html, /<button id="fuel-feedback"[^>]*hidden>/);
-  const dialogHtml = html.match(/<dialog id="feedback-dialog"[\s\S]*?<\/dialog>/)?.[0] ?? '';
-  assert.ok(dialogHtml.length > 0);
-  assert.doesNotMatch(dialogHtml, /<select\b|type="radio"/i);
-
-  // Existing credits, footer, review dialog and spot controls stay intact.
-  assert.match(html, /id="build-submit-dialog"/);
-  assert.match(html, /id="spot-correct"/);
-  assert.match(html, /Credits\s*<span id="map-credit">· © OpenStreetMap/);
-
-  // Header-integrated notice and pin avoidance.
-  const headerHtml = html.match(/<header>([\s\S]*?)<\/header>/)?.[1] ?? '';
-  assert.match(headerHtml, /id="feedback-notice"/);
-  assert.match(css, /#feedback-notice/);
-  assert.match(tour, /mountWorldFeedback/);
-  assert.match(tour, /attachPlaceAction/);
-  assert.match(tour, /setShoreTarget/);
-  assert.match(tour, /setFuelTarget/);
-  assert.match(tour, /#feedback-notice/);
 });

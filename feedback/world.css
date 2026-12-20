@@ -79,11 +79,11 @@ header:has(#feedback-notice:not([hidden])) {
     border-radius: var(--radius-lg);
   }
   body:has(#feedback-notice:not([hidden])) #world-tools {
-    top: calc(var(--pad) + env(safe-area-inset-top) + 124px);
+    top: var(--feedback-bottom, 200px);
   }
 }
 @media (max-width: 860px) {
-  body:has(#feedback-notice:not([hidden])) :is(#open-directory, #island) {
-    top: calc(var(--pad) + env(safe-area-inset-top) + 124px);
+  body:has(#feedback-notice:not([hidden])):has(#fuel-nav:not([hidden]), #shore-nav:not([hidden]), #walk-nav:not([hidden])) #open-directory {
+    top: var(--feedback-bottom, 200px);
   }
 }
