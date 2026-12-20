@@ -1,3 +1,4 @@
+import { DockDetail, meter, meterGlass, servicePlate } from './fuel-detail';
 import * as T from 'three';
 import { Model } from './model';
 import { dockName, fuelPoint, yaw } from './fuel-views';
@@ -47,6 +48,7 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     );
     face.position.set(x, y, z);
     group.add(face);
+    return face;
   }
   function label(c: CanvasRenderingContext2D, text: string, y: number, size: number, ink: string) {
     c.fillStyle = ink;
@@ -57,7 +59,7 @@ export function fuelDock(floats: T.Group, fixed: Model) {
   }
   function pipe(points: XYZ[], diameter: number, colour: string) {
     const line = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
-    m.add(new T.TubeGeometry(line, points.length * 5, diameter / 2, 8), 0, 0, 0, 1, 1, 1, colour);
+    m.add(new T.TubeGeometry(line, points.length * 10, diameter / 2, 12), 0, 0, 0, 1, 1, 1, colour);
   }
 
   // Continuous fuel face, wider office platform and the landing behind the pumps.
@@ -176,11 +178,33 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     c.fillRect(300, 118, 50, 45);
     c.fillStyle = '#b1b0a0';
     c.fillRect(305, 121, 40, 11);
+    c.fillStyle = '#c8daba';
+    c.fill(new Path2D('M528 83L497 114L506 122L474 148H528Z M474 110L452 131L466 128Z'));
+    c.strokeStyle = '#ffffff55';
+    c.lineWidth = 0.8;
+    for (let i = 1; i < 6; i++) c.strokeRect(409, 71, i * 19, 79);
+    for (let i = 1; i < 4; i++) c.strokeRect(409, 71, 119, i * 19);
+    c.fillStyle = '#f7eacc';
+    c.font = 'bold 10px Arial';
+    c.fillText('GANGES', 467, 96);
+    c.fillStyle = '#65787d';
+    c.fillRect(164, 86, 109, 64);
+    c.fillStyle = '#e4ebdb';
+    c.fillRect(169, 90, 99, 55);
+    c.fillStyle = trim;
+    c.fillRect(169, 90, 99, 12);
+    for (let i = 0; i < 5; i++) c.fillRect(175, 107 + i * 8, 76 - (i % 3) * 11, 3);
   });
   for (const u of [2.47, 5.67]) m.box(u, 2.25, -3.72, 0.18, 1.38, 0.055, '#74928d');
   m.box(4.09, 2.55, -3.719, 3.1, 0.06, 0.1, timber);
   for (let i = 0; i < 12; i++)
     m.box(2.8 + i * 0.23, 2.715, -3.7, 0.18, 0.26, 0.08, [cream, '#6bafa3', '#d9974b'][i % 3]);
+  for (let i = 0; i < 12; i++) {
+    const x = 2.8 + i * 0.23;
+    for (const y of [2.594, 2.844]) m.box(x, y, -3.694, 0.186, 0.014, 0.09, zinc);
+    m.box(x - 0.04, 2.862, -3.7, 0.065, 0.028, 0.053, charcoal);
+  }
+  m.box(4.08, 2.568, -3.636, 3.1, 0.016, 0.018, zinc);
   m.light(4.08, 2.918, -3.68, 3.16, 0.062, 0.075, '#ffdfac');
   m.box(4.08, 1.74, -3.49, 3.98, 0.18, 0.91, timber);
   m.box(4.08, 1.847, -3.49, 4.01, 0.045, 0.92, '#c1895a');
@@ -217,6 +241,11 @@ export function fuelDock(floats: T.Group, fixed: Model) {
   for (const u of [2.87, 3.08, 3.29])
     m.box(u, 2.04, -3.55, 0.193, 0.37, 0.04, u === 3.08 ? '#579795' : cream, 0, -0.16);
   m.box(3.08, 1.944, -3.5, 0.69, 0.15, 0.23, trim);
+  sign(3.08, 1.948, -3.383, 0.648, 0.118, (c) => {
+    c.fillStyle = trim;
+    c.fillRect(0, 0, 600, 200);
+    label(c, 'ISLAND GUIDES', 108, 118, cream);
+  });
   m.add(barrel, 5.55, 1.99, -3.39, 0.3, 0.25, 0.3, '#c16842');
   for (let i = 0; i < 15; i++) {
     const px = 5.55 + 0.127 * Math.cos(i * 2.4),
@@ -229,6 +258,7 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     m.post(u, 2.87, -3.53, 0.32, 0.09, trim);
     m.light(u, 2.78, -3.53, 0.16, 0.14, 0.15, '#ffdda1');
   }
+  const reflection = meterGlass();
   // Two enamel dispensers on a single spill tray, as seen from the fairway.
   m.box(0, 0.796, 0, 2.73, 0.182, 1.03, '#c8cacf');
   sign(0, 0.803, 0.521, 1.33, 0.167, (c) => {
@@ -251,32 +281,43 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     m.box(u, 2.354, 0, 1.054, 0.109, 0.796, cream);
     m.box(u, 2.433, 0, 1.066, 0.068, 0.804, colour);
     for (const v of [1.036, 1.745]) m.box(u, v, 0.35, 0.947, 0.039, 0.042, zinc);
-    sign(u, 2.059, 0.402, 0.872, 0.373, (c) => {
-      c.fillStyle = charcoal;
+    const display = sign(u, 2.059, 0.414, 0.872, 0.373, meter);
+    display.material.color.setHex(0xa4ada7);
+    display.material.emissive.setHex(0xb4cfbe);
+    display.material.envMap = reflection;
+    display.material.combine = T.AddOperation;
+    display.material.reflectivity = 0.084;
+    sign(u + s * 0.232, 1.338, 0.37, 0.215, 0.058, servicePlate);
+    m.light(u, 2.288, 0.42, 0.801, 0.012, 0.012, '#fff0c1');
+    const badge = sign(u, 1.518, 0.369, 0.788, 0.218, (c) => {
+      const ink = s < 0 ? charcoal : cream;
+      c.fillStyle = s < 0 ? '#f8b923' : '#cf3728';
       c.fillRect(0, 0, 600, 200);
-      c.fillStyle = '#c0d0bb';
-      c.fillRect(32, 15, 536, 112);
-      c.fillStyle = '#263830';
-      c.font = 'bold 44px monospace';
-      c.fillText('$     — — —', 70, 61);
-      c.fillText('L     — — —', 70, 110);
-      label(c, 'GANGES MARINA', 165, 36, cream);
+      c.strokeStyle = ink;
+      c.lineWidth = 5;
+      c.strokeRect(6, 8, 588, 184);
+      label(c, s < 0 ? 'DIESEL' : 'PREMIUM', 108, 108, ink);
     });
-    sign(u, 1.497, 0.347, 0.795, 0.23, (c) => {
-      c.fillStyle = colour;
-      c.fillRect(0, 0, 600, 200);
-      label(c, s < 0 ? 'DIESEL' : 'PREMIUM', 106, 109, s < 0 ? charcoal : cream);
-    });
+    badge.material.emissive.setHex(0x292929);
+    badge.material.envMap = reflection;
+    badge.material.combine = T.AddOperation;
+    badge.material.reflectivity = 0.044;
     for (let i = 0; i < 5; i++) m.box(u, 1.137 + 0.032 * i, 0.344, 0.56, 0.018, 0.015, '#563e32');
     const side = u + s * 0.56;
     m.box(side, 1.804, 0.032, 0.21, 0.43, 0.3, charcoal);
     pipe(
       [
         [side, 2.12, -0.019],
+        [s * 1.197, 2.1, -0.034],
+        [s * 1.3, 2.075, -0.053],
         [side + s * 0.39, 1.97, -0.08],
         [side + s * 0.53, 1.12, 0.05],
-        [side + s * 0.32, 0.814, 0.292],
-        [side + s * 0.157, 1.15, 0.3],
+        [side + s * 0.45, 0.838, 0.19],
+        [side + s * 0.345, 0.777, 0.26],
+        [side + s * 0.313, 0.858, 0.291],
+        [side + s * 0.291, 0.975, 0.3],
+        [side + s * 0.17, 1.15, 0.3],
+        [side + s * 0.162, 1.3, 0.277],
         [side + s * 0.162, 1.59, 0.255],
       ],
       0.061,
@@ -342,6 +383,11 @@ export function fuelDock(floats: T.Group, fixed: Model) {
   m.box(-4.62, 2.959, -5.73, 5.17, 0.049, 5.17, '#d8d1be');
   m.box(-2.71, 1.392, -1.193, 0.153, 1.404, 0.195, trim);
   m.box(-2.71, 1.86, -1.172, 0.85, 0.29, 0.197, red);
+  sign(-2.71, 1.907, -1.069, 0.78, 0.136, (c) => {
+    c.fillStyle = red;
+    c.fillRect(0, 0, 600, 200);
+    label(c, 'LIFEBUOY', 107, 130, cream);
+  });
   m.add(ring, -2.71, 1.438, -0.967, 0.681, 0.681, 0.681, '#e34b25');
   for (const k of [-1, 1]) {
     m.box(-2.71 + k * 0.344, 1.438, -0.967, 0.142, 0.098, 0.14, cream);
@@ -352,5 +398,6 @@ export function fuelDock(floats: T.Group, fixed: Model) {
     m.box(u, 1.779, -0.48, 0.926, 0.109, 0.876, u < -7 ? '#eaa929' : charcoal);
   }
   m.bake(group);
+  group.add(new DockDetail(reflection));
   return group;
 }
