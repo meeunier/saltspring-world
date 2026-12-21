@@ -1,3 +1,4 @@
+import { standClearing } from './farmstands/layout';
 import { gradeThresholds } from './downtown/thresholds';
 import { jacksonLawn, jacksonPark } from './downtown/jackson-park';
 import { yieldToInput } from './refine';
@@ -109,7 +110,8 @@ export async function buildLandscape(
     }
     tree.height = roadsideHeight(tree.x, tree.z, tree.height);
     if (r < 850) shadeTree(tree.x, tree.z, tree.height * 0.48);
-    (r < 340 || tree.close ? nearby : distant).tree(tree.x, h - 1.2, tree.z, tree.height, tree.close);
+    const forestModel = r < 340 || tree.close ? nearby : distant;
+    (standClearing(tree.x, tree.z) ? excluded : forestModel).tree(tree.x, h - 1.2, tree.z, tree.height, tree.close);
   }
   geometry.setAttribute('color', colors);
   // Share vertex buffers across tiles so the camera can skip hills outside the view.
