@@ -2570,6 +2570,8 @@ async function start() {
     }
     const { x, z, y, angle, tilt, r } = pose;
     const inVillage = Math.hypot(x - east, z - south) < 550 && r < 550;
+    // Wait for arrival so the stand is visible when the renderer caches its shadow.
+    const localLight = inVillage || (t === 1 && r < 400 && selected?.key?.startsWith('farm/'));
     const spotKey = activeSpot
       ? [activeSpot.frame, activeSpot.frame === 'boat' ? activeSpot.boatId : '', activeSpot.x, activeSpot.y, activeSpot.z].join(':')
       : '';
@@ -2755,9 +2757,9 @@ async function start() {
         phase,
         radius: r,
         closeDock: !!fuelView && r < 75,
-        shore: inVillage ? pose : shore && r < (stops !== shoreStops ? 550 : 245) ? shore : undefined,
-        followStop: inVillage || stops !== shoreStops,
-        shadowCenter: inVillage || selected?.key?.startsWith('farm/') || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined,
+        shore: localLight ? pose : shore && r < (stops !== shoreStops ? 550 : 245) ? shore : undefined,
+        followStop: localLight || stops !== shoreStops,
+        shadowCenter: localLight || (shore === stops[0] && adjustedOverview) || sharedViewActive ? pose : undefined,
       });
     }
     studio?.rendered();
