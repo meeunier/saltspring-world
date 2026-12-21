@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "vite --open",
-    "build": "vite build && node notices.mjs",
+    "build": "node scripts/build-with-revision.mjs",
+    "build:site": "vite build && node notices.mjs",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test *.test.mjs",
     "typecheck": "tsc --noEmit",
