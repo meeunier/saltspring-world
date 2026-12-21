@@ -1,6 +1,6 @@
 # Salt Spring World
 
-Explore [Salt Spring Island](https://saltspring.world/) in a browser. Walk around Ganges, follow the road to Fulford Harbour or watch the tide change at the marina.
+Explore [Salt Spring Island](https://saltspring.world/) in a browser. Walk around Ganges, follow the road to Fulford Harbour or watch the tide change at the marina. We should have Fulford–Ganges Road paved before July 1st.
 
 Antoine Meunier created Salt Spring World. The [original code is open source under MIT](LICENSE). [Boat models and other assets have separate terms](ASSETS.md). You can run the map locally without an account or API key.
 
