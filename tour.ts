@@ -420,6 +420,31 @@ async function start() {
   const walkPad = bindWalkPad(walkPadEl, get('#walk-puck'));
   let walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
   const heldKeys = new Set<string>();
+  const feedbackModule = import.meta.env.VITE_FEEDBACK_BASE_URL
+    ? await Promise.all([import('./feedback/world.ts'), import('./feedback/world.css')]).then(([module]) => module).catch(() => null)
+    : null;
+  const feedback = feedbackModule?.mountWorldFeedback({
+    elements: {
+      dialog: get<HTMLDialogElement>('#feedback-dialog'),
+      form: get<HTMLFormElement>('#feedback-form'),
+      contextMeta: get('#feedback-context'),
+      message: get<HTMLTextAreaElement>('#feedback-message'),
+      count: get('#feedback-count'),
+      send: get<HTMLButtonElement>('#feedback-send'),
+      status: get<HTMLOutputElement>('#feedback-status'),
+      notice: get('#feedback-notice'),
+      noticeDismiss: get<HTMLButtonElement>('#feedback-notice-dismiss'),
+      shoreButton: get<HTMLButtonElement>('#shore-feedback'),
+      fuelButton: get<HTMLButtonElement>('#fuel-feedback'),
+    },
+    onOpen() {
+      heldKeys.clear();
+      walkPad.reset();
+    },
+    onDismissNotice() {
+      canvas.focus({ preventScroll: true });
+    },
+  });
   let walking = false;
   let walkReturn: { kind: 'view'; view: View } | { kind: 'shore'; stop: ShoreStop } = {
     kind: 'view',
@@ -829,6 +854,11 @@ async function start() {
     }
     shore = stop;
     shoreNav.hidden = false;
+    feedback?.setShoreTarget({
+      label: stop.name,
+      screen: 'shore-stop',
+      object: shoreLink(stop),
+    });
     panorama.hidden = false;
     panorama.textContent = stop.name;
     shoreSelect.value = stop.name;
@@ -870,6 +900,16 @@ async function start() {
   function setFuelView(view?: FuelView) {
     fuelView = view;
     fuelNav.hidden = !view;
+    feedback?.setFuelTarget(
+      view
+        ? {
+            label: view === fuelViews[0] ? view : `${fuelViews[0]} · ${view}`,
+            screen: 'fuel-dock',
+            object: 'fuel-dock',
+            step: view === fuelViews[0] ? undefined : slug(view),
+          }
+        : undefined,
+    );
 
     if (view && fuelControl.value !== view) fuelControl.value = view;
     syncMapControls();
@@ -1091,8 +1131,10 @@ async function start() {
     aircraftView = undefined;
     shore = undefined;
     shoreNav.hidden = true;
+    feedback?.setShoreTarget(undefined);
     fuelView = undefined;
     fuelNav.hidden = true;
+    feedback?.setFuelTarget(undefined);
     selected = undefined;
     panel.hidden = true;
     focusPin.hidden = true;
@@ -1143,6 +1185,7 @@ async function start() {
       shoreNav.contains(document.activeElement);
     shore = undefined;
     shoreNav.hidden = true;
+    feedback?.setShoreTarget(undefined);
     get('#explore-pub').hidden = true;
     cardActions.replaceChildren();
     cardActions.hidden = true;
@@ -1181,7 +1224,12 @@ async function start() {
     aircraftView = undefined;
     selected = place;
     cardActions.replaceChildren();
-    cardActions.hidden = true;
+    feedback?.attachPlaceAction(cardActions, {
+      label: place.name,
+      screen: 'place-detail',
+      object: slug(place.name),
+    });
+    cardActions.hidden = !cardActions.childElementCount;
     get('main h2').textContent = place.name;
     get('main p').textContent = place.text;
     get('#explore-pub').hidden = place.name !== 'Moby’s Pub' && place.name !== 'Hastings House';
@@ -1232,6 +1280,11 @@ async function start() {
       more.onclick = () => browseSite(site);
       cardActions.append(more);
     }
+    feedback?.attachPlaceAction(cardActions, {
+      label: entry.name,
+      screen: 'place-detail',
+      object: key,
+    });
     cardActions.hidden = !cardActions.childElementCount;
     panel.hidden = false;
     syncMapControls();
@@ -1441,6 +1494,7 @@ async function start() {
     aircraftView = undefined;
     shore = undefined;
     shoreNav.hidden = true;
+    feedback?.setShoreTarget(undefined);
     get('#explore-pub').hidden = true;
     cardActions.replaceChildren();
     cardActions.hidden = true;
@@ -1542,6 +1596,7 @@ async function start() {
     aircraftView = undefined;
     shore = undefined;
     shoreNav.hidden = true;
+    feedback?.setShoreTarget(undefined);
     get('#explore-pub').hidden = true;
     cardActions.replaceChildren();
     cardActions.hidden = true;
@@ -1835,7 +1890,7 @@ async function start() {
   ];
   setupMovementHint(get('#movement-hint'), get<HTMLButtonElement>('#movement-hint button'), canvas);
   const controls = document.querySelectorAll<HTMLElement>(
-    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
+    '#world-tools, .brand, .sky, #feedback-notice, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
   );
   const sizes = new Map<HTMLButtonElement, { width: number; height: number }>();
   const lastChoices = new Map<HTMLButtonElement, Position>();
@@ -2021,6 +2076,7 @@ async function start() {
           if (region === 'harbour') goal.y = 0;
           shore = undefined;
           shoreNav.hidden = true;
+          feedback?.setShoreTarget(undefined);
           panorama.hidden = true;
           aircraftView = undefined;
           if (!activeSpot && !sharedViewActive) link(current);

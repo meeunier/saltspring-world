@@ -1,0 +1,89 @@
+.nav-feedback {
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
+}
+@media (max-width: 420px) {
+  #shore-nav:has(#shore-feedback:not([hidden])) label {
+    min-width: clamp(104px, 32vw, 170px);
+  }
+}
+#feedback-message {
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  padding: 10px 12px;
+  width: 100%;
+  min-height: 112px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  resize: vertical;
+}
+.feedback-form-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.feedback-count {
+  flex: none;
+  font: 500 12px/1.5 var(--font-mono);
+  color: var(--muted);
+}
+.feedback-status {
+  display: block;
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-ink);
+}
+.feedback-status:empty { display: none; }
+#feedback-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, 100%);
+  min-height: var(--control-diameter);
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+#feedback-notice svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-success);
+}
+#feedback-notice p { margin: 0; }
+#feedback-notice-dismiss {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
+}
+header:has(#feedback-notice:not([hidden])) {
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  #feedback-notice {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: none;
+    border-radius: var(--radius-lg);
+  }
+  body:has(#feedback-notice:not([hidden])) #world-tools {
+    top: var(--feedback-bottom, 200px) !important;
+  }
+}
+@media (max-width: 900px) {
+  body:has(#feedback-notice:not([hidden])):has(#fuel-nav:not([hidden]), #shore-nav:not([hidden]), #walk-nav:not([hidden])) #open-directory {
+    top: var(--feedback-bottom, 200px);
+  }
+}
