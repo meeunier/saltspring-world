@@ -11,7 +11,7 @@ import { createWake } from './wake.ts';
 
 export type Waves = (x: number, z: number) => number;
 export type Cruiser = Machine & {
-  sail: (bike: Bike, input: Pedals, water: Water, waves: Waves, phase: number, dt: number) => void;
+  sail: (bike: Bike, input: Pedals, water: Water, waves: Waves, phase: number, dt: number, reduced: boolean) => void;
   moored: () => void;
 };
 // The flybridge wheel, just off the starboard bench.
@@ -205,9 +205,9 @@ export async function createCruiser(kit: Kit, rider: Rider): Promise<Cruiser> {
     root,
     saddle: hull,
     moored() { helm.reset(); wake.clear(); },
-    sail(bike, input, water, waves, phase, dt) {
+    sail(bike, input, water, waves, phase, dt, reduced) {
       heave = helm.steer(bike, input, water, waves, dt);
-      colours.wave(dt, bike.speed);
+      if (!reduced) colours.wave(dt, bike.speed);
       wake.update(bike, bike.y, waves, phase, dt);
     },
     update(bike, cockpit, _sprint, phase) {

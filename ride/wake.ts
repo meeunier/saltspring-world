@@ -8,7 +8,7 @@ const smooth = T.MathUtils.smoothstep;
 
 // Bubbles gather into a lace of cells as they burst.
 function lace() {
-  const n = 512, canvas = document.createElement('canvas');
+  const n = 256, canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
   const pen = canvas.getContext('2d')!, image = pen.createImageData(n, n);
   let seed = 7;
@@ -103,6 +103,10 @@ export function createWake() {
     if (!last || moved > 30) { marks.length = 0; marks.unshift({ ...stem, way: 0 }); }
     else if (moved >= step) { marks.unshift({ ...stem, way: last.way + moved }); if (marks.length > rows) marks.pop(); }
     const way = marks[0].way + Math.hypot(stem.x - marks[0].x, stem.z - marks[0].z);
+    while (marks.length > 1 && clock - marks[marks.length - 1].at > life) marks.pop();
+    // Nothing to draw beside the dock.
+    root.visible = marks.length > 1 || Math.abs(b.speed) > 0.3 || flying.some((f) => f.age < 0.9);
+    if (!root.visible) return;
     // Day, sunset, night.
     dusk.copy(day).lerp(glow, Math.min(1, phase)).multiplyScalar(1 - 0.12 * Math.min(1, phase));
     if (phase > 1) dusk.lerp(night, phase - 1);
@@ -125,7 +129,7 @@ export function createWake() {
         const foam = Math.min(1, (curl * 1.15 + arm + boil * 1.2 * Math.exp(-behind * 0.038)) * strength * fade) * (1 - smooth(Math.abs(side), 0.86, 1));
         // Water piles up at the bow and in the hump behind the transom.
         const lift = strength * (curl * 0.34 * Math.exp(-d * 0.16) + arm * 0.09 + boil * 0.2 * Math.exp(-((behind - 3.2) ** 2) / 9));
-        position.setXYZ(n, x, level + wave(x, z) + 0.045 + lift, z);
+        position.setXYZ(n, x, foam > 0.002 ? level + wave(x, z) + 0.045 + lift : level, z);
         uv.setXY(n, across / 3.6, m.way / 3.6);
         tint.setXYZW(n, dusk.r, dusk.g, dusk.b, foam);
       }

@@ -41,10 +41,21 @@ export const guests = [
 ] as const;
 // The small private docks and the breakwater, as marina.ts places them.
 const jetties = [[-149, -8, -104, 15], [198, -32, 174, 4], [278, 37, 236, 65], [304, 46, 271, 93], [337, 61, 297, 113], [442, 80, 414, 119]];
+// The fuel dock's own frame, as fuel-views.ts has it: across, then out from shore.
+const fuelYaw = Math.PI / 2 + 0.125;
+const fuel = (x: number, z: number) => [-6.05 + Math.cos(fuelYaw) * x + Math.sin(fuelYaw) * z, 259 - Math.sin(fuelYaw) * x + Math.cos(fuelYaw) * z] as const;
+function fuelDeck(left: number, right: number, back: number, front: number) {
+  const [x, z] = fuel((left + right) / 2, (back + front) / 2);
+  return box(x, z, fuelYaw, (front - back) / 2, (front - back) / 2, (right - left) / 2);
+}
+// Taxiway markers, rocks awash and the raft behind the fishing boat.
+const hazards = [
+  [570.8, 481.2, 1.8], [440.8, 504.1, 1.5], [436.9, 411.1, 1.5], [180.6, 645.6, 1.5],
+  [110.3, -109, 1.5], [-58.2, 180, 1.4], [-61.2, 166.7, 1.3], [-101, 49, 1.4], [158, 453.4, 1.6], [59.3, 725.9, 1.4],
+];
 const line = (x: number, z: number, u: number, v: number, half: number) => box(x, z, Math.atan2(u - x, v - z), Math.hypot(u - x, v - z), 0, half);
 
 export function solids(): Box[] {
-  const fuelYaw = Math.PI / 2 + 0.125;
   return [
     ...[...marinaFloats, ...harbourFloats].map(([[x, z], [u, v], width]) => line(x, z, u, v, width / 2)),
     ...jetties.flatMap(([x, z, u, v]) => [line(x, z, u, v, 0.8), line(u, v, u - 9, v - 6, 0.8)]),
@@ -52,8 +63,12 @@ export function solids(): Box[] {
     // The other pilings stand within their floats.
     box(127.566, 395.214, 0, 0.205, 0.205, 0.205), box(118.913, 406.22, 0, 0.205, 0.205, 0.205),
     ...[...docked, ...field, ...tenders.map(({ site }) => site)].map(({ x, z, yaw, key }) => box(x, z, yaw, ...extents[key])),
-    // The fuel dock's main float.
-    box(-6.05 - 14.27 * Math.cos(fuelYaw), 259 + 14.27 * Math.sin(fuelYaw), fuelYaw, 2.05, 2.05, 28.8),
+    // The fuel dock: its float, the office behind it, and the walkways to shore.
+    fuelDeck(-43, 14.46, -1.95, 2.15), fuelDeck(-7.8, 12.85, -10.5, -1.95), fuelDeck(-23, -18.8, -4.5, -1.95),
+    line(-30, 307, ...fuel(-42, 0), 1.35), line(-52, 288, ...fuel(-21, -3.4), 0.9),
+    // The marina's gangway.
+    line(-94, -129, -61, -91, 1.2),
+    ...hazards.map(([x, z, r]) => box(x, z, 0, r, r, r)),
     ...guests.map(([x, z, yaw, along, across]) => box(x, z, yaw, along, along, across)),
   ];
 }

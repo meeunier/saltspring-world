@@ -56,8 +56,9 @@ export async function createRide(host: Host) {
     bonneville: async () => (await import('./bonneville.ts')).createBonneville(kit, rider),
     async cruiser() {
       const made = await (await import('./cruiser.ts')).createCruiser(kit, rider);
+      let other: T.Object3D | undefined;
       water ??= harbourWater((x, z) => Math.max(terrain.meshHeight(x, z), deckHeight(x, z)), host.tide, () => {
-        const other = host.scene.getObjectByName('Grand Banks passage');
+        other ??= host.scene.getObjectByName('Grand Banks passage');
         return other && { x: other.position.x, z: other.position.z, yaw: other.rotation.y };
       });
       return cruiser = made;
@@ -109,7 +110,7 @@ export async function createRide(host: Host) {
 
   let active = false, cockpit = true, wheelie = false;
   try { cockpit = localStorage.getItem(viewKey) !== 'chase'; } catch { /* Storage is optional. */ }
-  let sprint = false;
+  let sprint = false, still = false;
   let yaw = 0, pitch = 0, lookedAt = -Infinity, clock = 0;
   let distance = 4.6, chaseYaw = 0;
   let flight = 1;
@@ -144,6 +145,11 @@ export async function createRide(host: Host) {
     yaw = pitch = 0;
   }
 
+  // Screen readers should not find an old destination.
+  function lighten() {
+    shade.classList.remove('on');
+    setTimeout(() => { if (!shade.classList.contains('on')) shade.textContent = ''; }, FADE * 1000);
+  }
   let audio: AudioContext | undefined;
   function bell() {
     try {
@@ -183,9 +189,10 @@ export async function createRide(host: Host) {
     // The boat's horn is the big button.
     button('bell').hidden = !sound || !lift;
     if (sound) { button('bell').innerHTML = `${drawing(icons[sound])}<span>${sound}</span>`; button('bell').title = `${sound} (B)`; }
-    button('view').querySelector('span')!.textContent = cockpit ? 'Look from behind' : vehicle === 'cruiser' ? 'Take the helm' : 'Rider’s view';
+    button('view').querySelector('span')!.textContent = cockpit ? 'From behind' : vehicle === 'cruiser' ? 'Take the helm' : 'Rider’s view';
     const light = (['Day', 'Sunset', 'Night'] as const)[sky()];
     button('light').innerHTML = `${drawing(icons[light])}<span>${light}</span>`;
+    button('light').ariaLabel = `Time of day: ${light}`;
     for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
     if (!active) return;
     hint.textContent = short;
@@ -209,7 +216,7 @@ export async function createRide(host: Host) {
   async function pick(kind: Vehicle, show = true) {
     const mine = ++wish;
     chosen = kind;
-    if (kind === vehicle) return;
+    if (kind === vehicle) { uncover(); return; }
     try {
       const next = await build(kind);
       if (mine !== wish) return;
@@ -219,14 +226,14 @@ export async function createRide(host: Host) {
         crossing = mine;
         shade.textContent = kind === 'cruiser' ? 'To the dinghy dock' : 'Back ashore';
         shade.classList.add('on');
-        await new Promise((done) => setTimeout(done, FADE * 1000 + 60));
+        await new Promise((done) => setTimeout(done, still ? 0 : FADE * 1000 + 60));
         if (mine !== wish) { if (crossing === mine) uncover(); return; }
         const from = { pose: { x: bike.x, z: bike.z, heading: bike.heading }, town };
         mount(kind, next);
         if (kind === 'cruiser') { ashore = from; put(berth, 'ganges'); }
         else put(ashore?.pose ?? home, ashore?.town ?? 'ganges');
-        setTimeout(() => { if (crossing === mine) uncover(); }, 350);
-      } else mount(kind, next);
+        setTimeout(() => { if (crossing === mine) uncover(); }, still ? 100 : 350);
+      } else { mount(kind, next); uncover(); }
       try { localStorage.setItem(vehicleKey, kind); } catch { /* Keep the session choice. */ }
       // Step back to see the new machine.
       if (show && active) { cockpit = false; chaseYaw = bike.heading; yaw = pitch = 0; }
@@ -240,7 +247,7 @@ export async function createRide(host: Host) {
   let crossing = 0;
   function uncover() {
     crossing = 0;
-    if (!jump) shade.classList.remove('on');
+    if (!jump) lighten();
   }
   picker.addEventListener('click', (event) => {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
@@ -250,8 +257,11 @@ export async function createRide(host: Host) {
   });
   // Hands are off the controls while the tray is open.
   let choosing = false, tapped = false;
+  // Focus goes back to the vehicle button before `toggle` fires.
+  picker.addEventListener('beforetoggle', (event) => { if (event.newState === 'closed') tools.inert = false; });
   picker.addEventListener('toggle', (event) => {
     choosing = event.newState === 'open';
+    tools.inert = choosing;
     if (choosing) { describe(); wheelie = false; picker.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true }); }
     else if (tapped) button('vehicle').blur();
   });
@@ -288,6 +298,9 @@ export async function createRide(host: Host) {
   const hold = tools.querySelector<HTMLElement>('[data-ride=wheelie]')!;
   hold.onpointerdown = (e) => { hold.setPointerCapture(e.pointerId); lift(); };
   hold.onpointerup = hold.onpointercancel = hold.onlostpointercapture = () => { wheelie = false; };
+  // The same hold for someone who has tabbed to the button.
+  hold.onkeydown = (e) => { if (garage[vehicle].lift && /^(Space|Enter)$/.test(e.code)) wheelie = true; };
+  hold.onkeyup = hold.onblur = () => { wheelie = false; };
   function lift() { if (garage[vehicle].lift) wheelie = true; else bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open, #help-button[data-open]') ||
@@ -348,7 +361,7 @@ export async function createRide(host: Host) {
         else if (jump === trip) {
           // Turn around instead of leaving the rider in the dark.
           jump = undefined;
-          shade.classList.remove('on');
+          lighten();
           put(arrivals.ganges, 'ganges');
         }
       });
@@ -361,7 +374,7 @@ export async function createRide(host: Host) {
       jump.moved = true;
       jump.clock = 0;
     } else if (jump.moved && jump.clock > 0.5) {
-      shade.classList.remove('on');
+      lighten();
       jump = undefined;
     }
   }
@@ -421,6 +434,9 @@ export async function createRide(host: Host) {
     // Resolves to false when a later start replaced this one during a download.
     async start(near: { x: number; z: number; angle: number }, reduced: boolean) {
       const trip = ++trips;
+      still = reduced;
+      document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
+      around.reset();
       const south = nearFulford(near);
       const landed = south && (await prepareFulford());
       if (trip !== trips) return false;
@@ -455,7 +471,7 @@ export async function createRide(host: Host) {
       chosen = vehicle;
       jump = undefined;
       crossing = 0;
-      shade.classList.remove('on');
+      lighten();
       tools.hidden = true;
       document.body.classList.remove('riding');
       if (picker.matches(':popover-open')) picker.hidePopover();
@@ -478,6 +494,7 @@ export async function createRide(host: Host) {
     },
     update(dt: number, input: WalkInput, _height?: unknown, _tide?: number, _obstacles?: unknown, reduced = false) {
       clock += dt;
+      still = reduced;
       if (flight < 1) flight = Math.min(1, flight + dt / FLIGHT);
       travel(dt);
       sprint = !!input.sprint;
@@ -486,7 +503,7 @@ export async function createRide(host: Host) {
       const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : choosing || crossing ? { forward: 0, right: 0 } : { ...input, wheelie };
       if (vehicle === 'cruiser') {
         const time = uniforms?.seconds.value ?? clock;
-        cruiser!.sail(bike, steering, water!, (x, z) => reduced ? 0 : surface(x, z, time), host.phase(), dt);
+        cruiser!.sail(bike, steering, water!, (x, z) => reduced ? 0 : surface(x, z, time), host.phase(), dt, reduced);
       } else if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
       if (input.turn && !choosing) this.look(input.turn * 340 * dt, 0);
       machine.update(bike, cockpit && flight >= 1, sprint, host.phase());

@@ -57,7 +57,8 @@ export function pillow(at: P, size: P, power = 0.45, detail = 40) {
 }
 
 export function createKit() {
-  let envMap: T.Texture = surroundings(), live = false;
+  const drawn = surroundings();
+  let envMap: T.Texture = drawn;
   const materials: T.MeshPhysicalMaterial[] = [];
   const physical = (color: string, metalness: number, roughness: number, extra: T.MeshPhysicalMaterialParameters = {}) => {
     const material = new T.MeshPhysicalMaterial({ color, metalness, roughness, envMap, envMapIntensity: 0.9, ...extra });
@@ -112,10 +113,10 @@ export function createKit() {
     lens: new T.MeshBasicMaterial({ color: '#fff3d4' }),
     tail: new T.MeshBasicMaterial({ color: '#d8261c' }),
     // Night dims what the paint reflects, unless it reflects the night itself.
-    dusk(phase: number) { for (const m of materials) m.envMapIntensity = live ? 1 : 0.9 - 0.38 * phase; },
-    reflect(map: T.Texture) {
-      if (live) return;
-      live = true;
+    dusk(phase: number) { for (const m of materials) m.envMapIntensity = envMap !== drawn ? 1 : 0.9 - 0.38 * phase; },
+    // Without a map, go back to the drawn sky.
+    reflect(map: T.Texture = drawn) {
+      if (map === envMap) return;
       envMap = map;
       for (const m of materials) { m.envMap = map; m.needsUpdate = true; }
     },

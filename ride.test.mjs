@@ -196,6 +196,13 @@ test('every harbour piling stops the boat', () => {
   }), `piling at ${x}, ${z}`);
 });
 
+test('the boat cannot cross the fuel dock, its walkways, the marina gangway or a rock awash', () => {
+  const water = harbourWater(() => -20, () => -0.89);
+  // The office, the link to shore, the ramp, the gangway, a rock and a taxiway marker.
+  for (const [x, z] of [[-12, 257], [-14, 303], [-40, 285], [-78, -110], [-58, 180], [437, 411]])
+    for (let heading = 0; heading < 6; heading += 0.7) assert.ok(water.push(x, z, heading), `${x}, ${z}`);
+});
+
 test('Fulford can be ridden from the top of the hill to the village shops', async () => {
   await MeshoptDecoder.ready;
   const raw = readFileSync(new URL('./public/fulford.glb', import.meta.url));
