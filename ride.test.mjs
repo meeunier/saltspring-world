@@ -10,7 +10,7 @@ import dimensions from './downtown/vehicles.json' with { type: 'json' };
 import { elevation } from './elevation.ts';
 import { east, south } from './island/navigation.ts';
 import { Obstacles } from './obstacles.ts';
-import { SPRINT_SPEED, TOP_SPEED, parked, pedal } from './ride/bike.ts';
+import { machines, parked, pedal } from './ride/bike.ts';
 import { deckHeight } from './ride/decks.ts';
 import { fulfordGround } from './ride/fulford.ts';
 import { gangesGround, nearestStreet } from './ride/ganges.ts';
@@ -20,6 +20,7 @@ import { estateRoads } from './hastings/drive.ts';
 import { decodeGrid } from './terrain/grid.ts';
 import { deck, wharfPoint } from './waterfront/wharf-layout.ts';
 
+const { top: TOP_SPEED, sprint: SPRINT_SPEED } = machines.bicycle;
 const flat = { height: () => 0, surface: () => 'paved', move: (x, z, toX, toZ) => ({ x: toX, z: toZ, blocked: false }) };
 const ride = (bike, input, ground, seconds) => {
   for (let t = 0; t < seconds; t += 1 / 60) pedal(bike, input, ground, 1 / 60);
@@ -47,6 +48,23 @@ test('the bike follows the controls and holds its two top speeds', () => {
   assert.ok(bike.x < x && bike.lean !== 0);
   ride(bike, { forward: -1, right: 0 }, flat, 5);
   assert.ok(bike.speed < 0 && bike.speed >= -1.5);
+});
+
+test('every vehicle reaches its own top speed, turns in a street and never passes through a wall', () => {
+  for (const [name, kmh, room] of [['skateboard', 22, 18], ['bicycle', 40, 30], ['bonneville', 110, 34]]) {
+    const m = machines[name], go = (b, input, ground, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) pedal(b, input, ground, dt, m); return b; };
+    const b = go(parked(0, 0, 0, flat, m), { forward: 1, right: 0 }, flat, 20);
+    assert.equal(Math.round(b.speed * 3.6), kmh, name);
+    // Full steering slows it to a speed that fits the street.
+    go(b, { forward: 1, right: 1 }, flat, 5);
+    const from = { ...b };
+    let wide = 0;
+    for (let t = 0; t < 12; t += 1 / 60) { go(b, { forward: 1, right: 1 }, flat, 1 / 60); wide = Math.max(wide, Math.hypot(b.x - from.x, b.z - from.z)); }
+    assert.ok(wide < room, `${name} turns in ${wide.toFixed(1)} m`);
+    // A fence that only notices someone within 30 cm, met at full speed and at 10 frames a second.
+    const fence = { ...flat, move: (x, z, toX, toZ) => Math.abs(toZ - 400) < 0.3 ? { x: toX, z, blocked: true } : { x: toX, z: toZ, blocked: false } };
+    assert.ok(go(parked(0, 0, 0, fence, m), { forward: 1, right: 0 }, fence, 90, 0.1).z < 400, name);
+  }
 });
 
 test('a wall stops the bike, and turning on the spot frees it', () => {

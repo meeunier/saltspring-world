@@ -1,13 +1,10 @@
 import * as T from 'three';
+import type { Kit } from './parts.ts';
 import type { Pedestrian } from '../walk/pedestrian.ts';
 
 // The rider's island wardrobe: long loose hair, rose-tinted glasses, a tie-dye
 // shirt and flared jeans over the walker's joints. The walker keeps their coat.
 type P = [number, number, number];
-type Kit = {
-  physical: (color: string, metalness: number, roughness: number, extra?: T.MeshPhysicalMaterialParameters) => T.MeshPhysicalMaterial;
-  assemble: (parent: T.Object3D, parts: [T.Material, T.BufferGeometry[]][]) => void;
-};
 
 function seeded(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -162,7 +159,7 @@ export function hairstyle(count = 210, sides = 5, steps = 14) {
   return shape;
 }
 
-export function dressRider({ joints }: Pedestrian, { physical, assemble }: Kit) {
+export function dressRider({ joints }: Pedestrian, { physical, assemble }: Pick<Kit, 'physical' | 'assemble'>) {
   // Phones draw fewer, thicker locks.
   const few = matchMedia('(pointer: coarse)').matches;
   const dye = tieDye();
@@ -298,7 +295,6 @@ export function dressRider({ joints }: Pedestrian, { physical, assemble }: Kit) 
     shirt,
     skin,
     beads,
-    materials: [shirt, skin, lips, ink, denim, braid, wire, suede, petal, rose, mane, ...beads],
     // Speed in m/s, seconds and lean in radians.
     blow(speed: number, seconds: number, lean: number, dt: number) {
       blown += (Math.min(1, Math.max(0, speed) / 8) - blown) * (1 - Math.exp(-2.5 * dt));

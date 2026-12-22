@@ -6,12 +6,16 @@ import type { Obstacles } from '../obstacles.ts';
 import { streets as loadTown } from '../town.ts';
 import { WALK_SPAWN, walkLandmark } from '../walk/bounds.ts';
 import type { WalkInput } from '../walk/controller.ts';
-import { ease, parked, pedal, wrap, type Ground } from './bike.ts';
+import { ease, machines, parked, pedal, wrap, type Ground, type Vehicle } from './bike.ts';
 import { createCycle } from './cycle.ts';
 import { fulfordGround } from './fulford.ts';
 import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
+import type { Machine } from './cycle.ts';
+import { garage, vehicles } from './garage.ts';
 import { arrivals, leaving, type Pose, type Town } from './journey.ts';
+import { createKit } from './parts.ts';
+import { createRider } from './rider.ts';
 
 type Height = (x: number, z: number) => number;
 type Host = {
@@ -28,16 +32,27 @@ type Host = {
 
 const FLIGHT = 2.6;
 const FADE = 0.45;
-const viewKey = 'saltspring.rideView';
+const viewKey = 'saltspring.rideView', vehicleKey = 'saltspring.rideVehicle';
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 export async function createRide(host: Host) {
   const { roads } = await loadTown();
   const { terrain, camera } = host;
-  const cycle = createCycle();
-  cycle.root.userData.ignorePick = true;
-  cycle.root.visible = false;
-  host.scene.add(cycle.root);
+  const root = new T.Group();
+  root.name = 'ride';
+  root.userData.ignorePick = true;
+  root.visible = false;
+  host.scene.add(root);
+  const kit = createKit(), rider = createRider(kit);
+  // The other two are downloaded and built when someone picks them.
+  const makers: Record<Vehicle, () => Promise<Machine>> = {
+    skateboard: async () => (await import('./skateboard.ts')).createSkateboard(kit, rider),
+    bicycle: async () => createCycle(kit, rider),
+    bonneville: async () => (await import('./bonneville.ts')).createBonneville(kit, rider),
+  };
+  const built: Partial<Record<Vehicle, Promise<Machine>>> = {};
+  const build = (kind: Vehicle) => built[kind] ??= makers[kind]().catch((error) => { delete built[kind]; throw error; });
+  let vehicle: Vehicle = 'bicycle', machine = await build(vehicle), wish = 0;
 
   const road = finishes.get(terrain.surface);
   if (road?.type !== 'road') throw Error('Missing street network');
@@ -55,13 +70,20 @@ export async function createRide(host: Host) {
   const tools = document.createElement('div');
   tools.id = 'ride-tools';
   tools.hidden = true;
-  tools.innerHTML = `<button type="button" data-ride="view" title="Change view (C)">View</button>
-    <button type="button" data-ride="wheelie" title="Hold for a wheelie (Space)">Wheelie</button>
-    <button type="button" data-ride="bell" title="Ring the bell (B)">Bell</button>`;
+  tools.innerHTML = `<button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Change vehicle (V)"></button>
+    <button type="button" data-ride="view" title="Change view (C)">View</button>
+    <button type="button" data-ride="wheelie" title="Hold (Space)"></button>
+    <button type="button" data-ride="bell" title="Sound it (B)"></button>`;
+  const picker = document.createElement('div');
+  picker.id = 'ride-garage';
+  picker.popover = 'auto';
+  picker.setAttribute('role', 'group');
+  picker.ariaLabel = 'Choose a vehicle';
+  picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${garage[kind].icon}" /></svg><span>${garage[kind].name}<small>${garage[kind].detail}</small></span></button>`).join('');
   const shade = document.createElement('div');
   shade.id = 'ride-shade';
   shade.setAttribute('role', 'status');
-  host.layer.append(tools, shade);
+  host.layer.append(tools, picker, shade);
 
   let active = false, cockpit = true, wheelie = false;
   try { cockpit = localStorage.getItem(viewKey) !== 'chase'; } catch { /* Storage is optional. */ }
@@ -94,7 +116,7 @@ export async function createRide(host: Host) {
   function put(pose: Pose, where: Town) {
     town = where;
     ground = grounds[where]!;
-    bike = parked(pose.x, pose.z, pose.heading, ground);
+    bike = parked(pose.x, pose.z, pose.heading, ground, machines[vehicle]);
     chaseYaw = pose.heading;
     yaw = pitch = 0;
   }
@@ -104,15 +126,17 @@ export async function createRide(host: Host) {
     try {
       audio ??= new AudioContext();
       const now = audio.currentTime;
-      for (const start of [0, 0.13])
-        for (const [frequency, level] of [[2210, 0.1], [3475, 0.05], [5120, 0.02]]) {
+      const horn = garage[vehicle].sound === 'Horn', length = horn ? 0.35 : 0.9;
+      for (const start of horn ? [0] : [0, 0.13])
+        for (const [frequency, level] of horn ? [[392, 0.035], [494, 0.03]] : [[2210, 0.1], [3475, 0.05], [5120, 0.02]]) {
           const tone = audio.createOscillator(), gain = audio.createGain();
+          if (horn) tone.type = 'sawtooth';
           tone.frequency.value = frequency;
           gain.gain.setValueAtTime(level, now + start);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + 0.9);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + start + length);
           tone.connect(gain).connect(audio.destination);
           tone.start(now + start);
-          tone.stop(now + start + 1);
+          tone.stop(now + start + length + 0.1);
         }
     } catch { /* The ride works without sound. */ }
   }
@@ -122,6 +146,51 @@ export async function createRide(host: Host) {
     yaw = pitch = 0;
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
   }
+  const button = (action: string) => tools.querySelector<HTMLElement>(`[data-ride=${action}]`)!;
+  function describe() {
+    const { name, lift, sound, hint: short, tip: long } = garage[vehicle];
+    button('vehicle').textContent = vehicle === 'bonneville' ? 'Bonneville' : name;
+    button('vehicle').ariaLabel = `Vehicle: ${name}`;
+    button('wheelie').textContent = lift;
+    button('bell').hidden = !sound;
+    button('bell').textContent = sound ?? '';
+    for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
+    if (!active) return;
+    hint.textContent = short;
+    tip.textContent = long;
+  }
+  function mount(kind: Vehicle, next: Machine) {
+    vehicle = kind;
+    machine = next;
+    root.clear();
+    root.add(machine.root);
+    machine.saddle.add(rider.figure);
+    rider.show(true);
+    rider.helmet.visible = kind === 'bonneville';
+    bike.speed = Math.min(bike.speed, machines[kind].top);
+    bike.wheelie = bike.crank = 0;
+    distance = garage[kind].distance;
+    describe();
+  }
+  // Only the latest pick counts when a slow download finishes late.
+  async function pick(kind: Vehicle, show = true) {
+    const mine = ++wish;
+    try {
+      const next = await build(kind);
+      if (mine !== wish) return;
+      mount(kind, next);
+      try { localStorage.setItem(vehicleKey, kind); } catch { /* Keep the session choice. */ }
+      // Step back to see the new machine.
+      if (show && active) { cockpit = false; chaseYaw = bike.heading; yaw = pitch = 0; }
+    } catch (error) { console.error('Vehicle unavailable', error); }
+  }
+  picker.addEventListener('click', (event) => {
+    const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
+    if (!kind) return;
+    picker.hidePopover();
+    if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
+    void pick(kind);
+  });
   // Level street with room to set off, not a doorstep or a parked car.
   function clear({ x, z, heading }: Pose) {
     const { height, move } = grounds.ganges;
@@ -157,7 +226,8 @@ export async function createRide(host: Host) {
     if (e.code === 'Space') { e.preventDefault(); wheelie = true; }
     else if (e.repeat) return;
     else if (e.code === 'KeyC') setView(!cockpit);
-    else if (e.code === 'KeyB') bell();
+    else if (e.code === 'KeyB') { if (garage[vehicle].sound) bell(); }
+    else if (e.code === 'KeyV') void pick(vehicles[(vehicles.indexOf(vehicle) + 1) % vehicles.length]);
     else if (e.code === 'KeyR') rescue();
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') wheelie = false; });
@@ -167,6 +237,11 @@ export async function createRide(host: Host) {
   const tip = document.querySelector<HTMLElement>('.walk-tip')!;
   const pad = document.querySelector<HTMLElement>('#walk-pad')!;
   const walking = [hint.textContent, tip.textContent, pad.ariaLabel] as const;
+  mount(vehicle, machine);
+  try {
+    const saved = localStorage.getItem(vehicleKey) as Vehicle;
+    if (vehicles.includes(saved) && saved !== vehicle) await pick(saved, false);
+  } catch { /* Storage is optional. */ }
 
   function whereabouts() {
     let name = town === 'fulford' ? 'Fulford Harbour' : 'Ganges', nearest = 55;
@@ -226,11 +301,11 @@ export async function createRide(host: Host) {
       pitch = ease(pitch, 0, 2.4, dt);
     }
     chaseYaw = wrap(chaseYaw + wrap(bike.heading - chaseYaw) * (reduced ? 1 : 1 - Math.exp(-3.6 * dt)));
-    const fov = cockpit ? (camera.aspect < 1 ? 78 : 62) : (camera.aspect < 1 ? 62 : 50);
+    const fov = cockpit ? (camera.aspect < 1 ? 78 : 62) * garage[vehicle].wide : (camera.aspect < 1 ? 62 : 50);
     if (cockpit) {
-      cycle.place([0, 1.47, -0.46], eye);
+      machine.place(garage[vehicle].eye, eye);
       const facing = bike.heading + yaw - (reduced ? 0 : bike.steer * 0.25);
-      const down = -0.2 - pitch + (reduced ? 0 : bike.wheelie * 0.55 + bike.pitch * 0.6);
+      const down = garage[vehicle].down - pitch + (reduced ? 0 : bike.wheelie * 0.55 + bike.pitch * 0.6);
       lookAt.set(Math.sin(facing) * Math.cos(down), Math.sin(down), Math.cos(facing) * Math.cos(down)).multiplyScalar(8).add(eye);
       const roll = reduced ? 0 : bike.lean * 0.45;
       up.set(-Math.cos(bike.heading) * Math.sin(roll), Math.cos(roll), Math.sin(bike.heading) * Math.sin(roll));
@@ -262,13 +337,14 @@ export async function createRide(host: Host) {
   }
 
   return {
-    root: cycle.root,
+    root,
     state,
     // Development only. robot.mjs rides every mapped street, and place() helps
     // to inspect one spot from the console.
     grounds, streets, prepareFulford,
     place(pose: Pose, where: Town, over: boolean) { put(pose, where); cockpit = over; flight = 1; },
     get bike() { return bike; },
+    pick,
     // Resolves to false when a later start replaced this one during a download.
     async start(near: { x: number; z: number; angle: number }, reduced: boolean) {
       const trip = ++trips;
@@ -289,8 +365,7 @@ export async function createRide(host: Host) {
       lookedAt = -Infinity;
       active = true;
       tools.hidden = false;
-      hint.textContent = 'WASD to ride · C view · Space wheelie';
-      tip.textContent = 'Use the touch pad, WASD or arrow keys to ride. Hold Shift to go faster and Space for a wheelie. Press C to change the view, B for the bell and R to get back on the road. Drag to look around.';
+      describe();
       pad.ariaLabel = 'Riding pad. Push up to pedal, down to brake and sideways to steer; drag the scene to look around.';
       this.update(0, { forward: 0, right: 0 }, undefined, 0, undefined, reduced);
       return true;
@@ -300,7 +375,8 @@ export async function createRide(host: Host) {
       jump = undefined;
       shade.classList.remove('on');
       tools.hidden = true;
-      cycle.root.visible = false;
+      if (picker.matches(':popover-open')) picker.hidePopover();
+      root.visible = false;
       camera.up.set(0, 1, 0);
       [hint.textContent, tip.textContent, pad.ariaLabel] = walking;
     },
@@ -323,9 +399,11 @@ export async function createRide(host: Host) {
       sprint = !!input.sprint;
       const held = jump && !jump.moved && jump.clock > FADE;
       const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : { ...input, wheelie };
-      if (!held) pedal(bike, steering, ground, dt);
+      if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
       if (input.turn) this.look(input.turn * 340 * dt, 0);
-      cycle.update(bike, cockpit && flight >= 1, sprint, host.phase(), reduced ? 0 : clock, dt);
+      machine.update(bike, cockpit && flight >= 1, sprint, host.phase());
+      rider.blow(bike.speed, reduced ? 0 : clock, bike.lean, dt);
+      kit.dusk(host.phase());
       aim(dt, reduced);
       Object.assign(state, {
         x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
