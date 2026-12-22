@@ -1086,12 +1086,21 @@ async function start() {
         scene, camera, terrain, layer: experience, places: allStops,
         phase: () => phase,
         tide: () => -2.65 + Number(slider.value) * 0.032,
-        fulford: () => requestVillage().then(() => village?.village),
+        fulford: () => {
+          // Ask again after an earlier download failed.
+          if (!village && !fetchingVillage) {
+            pendingVillage = undefined;
+            document.getElementById('retry-detail')?.remove();
+          }
+          return requestVillage().then(() => village?.village);
+        },
       }));
       if (import.meta.env.DEV) Object.assign(window, { ride });
       if (location.hash !== '#ride') return;
       if (!walking || mover !== ride) {
-        await ride.start(pose, reduced.matches);
+        const { x, z, heading } = walkController.state;
+        const from = walking && mover === walkController ? { x, z, angle: heading - Math.PI } : pose;
+        if (!(await ride.start(from, reduced.matches))) return;
         if (location.hash !== '#ride') return ride.stop();
       }
       enterWalk('ride');
@@ -1872,7 +1881,7 @@ async function start() {
   ];
   setupMovementHint(get('#movement-hint'), get<HTMLButtonElement>('#movement-hint button'), canvas);
   const controls = document.querySelectorAll<HTMLElement>(
-    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
+    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #ride, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
   );
   const sizes = new Map<HTMLButtonElement, { width: number; height: number }>();
   const lastChoices = new Map<HTMLButtonElement, Position>();
@@ -2543,6 +2552,7 @@ async function start() {
       previousEye.copy(camera.position);
       updateCamera(camera);
       village?.update(camera.position, level);
+      island.update(walk.cameraDistance, phase, level);
       native?.detail();
       studio?.detail();
       draw(camera, {

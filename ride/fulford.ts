@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { east, south } from '../island/navigation.ts';
+import { yieldToInput } from '../refine.ts';
 import type { Ground, Surface } from './bike.ts';
 
 // The village is one exported model with no collision records. Read the ground,
@@ -20,10 +21,10 @@ function grade(x: number, z: number) {
   return 3 + Math.max(0, x - 144, -z - 55) * 0.27 + ramp * bank;
 }
 
-export function fulfordGround(
+export async function fulfordGround(
   village: T.Object3D,
   tide: () => number,
-): Ground {
+): Promise<Ground> {
   const floor = new Float32Array(cols * rows).fill(-Infinity);
   const kinds = new Uint8Array(cols * rows);
   const coat = new Float32Array(cols * rows).fill(-Infinity);
@@ -43,11 +44,17 @@ export function fulfordGround(
     if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges/i.test(mesh.name)) return;
     meshes.push({ mesh, matrix: local.multiplyMatrices(inverse, mesh.matrixWorld).clone() });
   });
-  function samples(visit: (x: number, y: number, z: number, up: number, kind: number) => void) {
+  // Someone is usually riding meanwhile, so work in short slices.
+  let slice = performance.now();
+  async function samples(visit: (x: number, y: number, z: number, up: number, kind: number) => void) {
     for (const { mesh, matrix } of meshes) {
       const kind = /asphalt|wood|steel|landing/i.test(mesh.name) ? 3 : /gravel/i.test(mesh.name) ? 2 : 1;
       const position = mesh.geometry.getAttribute('position'), order = mesh.geometry.index;
       for (let i = 0; i < (order?.count ?? position.count); i += 3) {
+        if (i % 192 === 0 && performance.now() - slice > 5) {
+          await yieldToInput();
+          slice = performance.now();
+        }
         [a, b, c].forEach((p, k) => p.fromBufferAttribute(position, order ? order.getX(i + k) : i + k).applyMatrix4(matrix));
         if (Math.min(a.y, b.y, c.y) > 24 || Math.max(a.y, b.y, c.y) < 1) continue;
         if (Math.max(a.x, b.x, c.x) < region.left || Math.min(a.x, b.x, c.x) > region.right ||
@@ -63,7 +70,7 @@ export function fulfordGround(
       }
     }
   }
-  samples((x, y, z, up, kind) => {
+  await samples((x, y, z, up, kind) => {
     const i = index(x, z);
     if (i < 0 || up < 0.7) return;
     const ground = grade(x, z);
@@ -75,7 +82,7 @@ export function fulfordGround(
   // uphill meadow in the same cell can still be higher.
   for (let i = 0; i < floor.length; i++)
     if (floor[i] > -Infinity && coat[i] < floor[i] - 0.16) kinds[i] = 1;
-  samples((x, y, z) => {
+  await samples((x, y, z) => {
     const i = index(x, z);
     if (i >= 0 && y > floor[i] + step && y < floor[i] + head) solid[i] = 1;
   });

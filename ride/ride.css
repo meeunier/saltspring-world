@@ -37,7 +37,7 @@
 #ride-shade.on {
   opacity: 1;
 }
-@media (max-width: 1049px) {
+@media (max-width: 1180px) {
   #ride-tools {
     right: var(--pad);
     bottom: calc(168px + env(safe-area-inset-bottom));
@@ -47,5 +47,12 @@
   /* Pinch still zooms. Leave the thumb the riding buttons. */
   body:has(#ride-tools:not([hidden])) .map-buttons {
     display: none;
+  }
+}
+@media (max-height: 540px) {
+  #ride-tools {
+    right: calc(var(--pad) + 60px);
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    flex-direction: row;
   }
 }

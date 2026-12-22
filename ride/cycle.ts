@@ -415,6 +415,6 @@ export function createCycle() {
     root.updateMatrixWorld(true);
     return out.set(...point).applyMatrix4(rear.matrixWorld);
   };
-  return { root, update, place, joints };
+  return { root, update, place };
 }
 export type Cycle = ReturnType<typeof createCycle>;

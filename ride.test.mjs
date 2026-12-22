@@ -95,7 +95,7 @@ test('Fulford can be ridden from the top of the hill to the village shops', asyn
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
   scene.position.set(east, 0, south);
-  const ground = fulfordGround(scene, () => 0.55);
+  const ground = await fulfordGround(scene, () => 0.55);
   // Centreline from fulford/coast.py.
   const line = [[-165, -114], [-48, -105], [-3, -118], [22, -130], [49, -141], [81, -132], [113, -70], [125, -41], [126, 4], [112, 42], [94, 64], [71, 91], [52, 106]];
   let x = line[0][0] + east, z = line[0][1] + south;

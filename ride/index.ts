@@ -71,10 +71,12 @@ export async function createRide(host: Host) {
   const flownFrom = new T.Vector3(), flownLook = new T.Vector3();
   let jump: { to: Town; clock: number; moved: boolean; ready: boolean } | undefined;
   let loading: Promise<boolean> | undefined;
+  let scouted = false;
+  let trips = 0;
 
   function prepareFulford() {
-    return loading ??= host.fulford().then((village) => {
-      if (village) grounds.fulford = fulfordGround(village, host.tide);
+    return loading ??= host.fulford().then(async (village) => {
+      if (village) grounds.fulford = await fulfordGround(village, host.tide);
       else loading = undefined;
       return !!village;
     });
@@ -125,10 +127,12 @@ export async function createRide(host: Host) {
     const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading);
     put(street || arrivals[town], town);
   }
-  const click = (event: Event) => {
+  const click = (event: MouseEvent) => {
     const action = (event.target as HTMLElement).dataset.ride;
     if (action === 'view') setView(!cockpit);
     if (action === 'bell') bell();
+    // Give the keys back to the bike after a click. Keyboard users keep focus.
+    if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
   };
   tools.addEventListener('click', click);
   const hold = tools.querySelector<HTMLElement>('[data-ride=wheelie]')!;
@@ -166,6 +170,10 @@ export async function createRide(host: Host) {
 
   // The jump keeps its own clock, so the bike rolls while the screen darkens.
   function travel(dt: number) {
+    // Fetch the far village on the way out of town, not on every ride.
+    const leavingTown = town === 'ganges' && bike.z > 620;
+    if (leavingTown && !scouted) void prepareFulford();
+    scouted = leavingTown;
     if (!jump) {
       const to = leaving(town, bike, bike.speed);
       if (!to) return;
@@ -232,7 +240,7 @@ export async function createRide(host: Host) {
       eye.lerpVectors(flownFrom, eye, t);
       eye.y += lift;
       lookAt.lerpVectors(flownLook, lookAt, glide);
-      eye.y = Math.max(eye.y, terrain.obstacles.height(eye.x, eye.z, host.tide()) * (1 - t) + t * eye.y);
+      if (t < 1) eye.y = Math.max(eye.y, terrain.obstacles.height(eye.x, eye.z, host.tide()) * (1 - t) + t * eye.y);
       up.lerpVectors(T.Object3D.DEFAULT_UP, up, t).normalize();
     }
     camera.up.copy(up);
@@ -243,17 +251,21 @@ export async function createRide(host: Host) {
   return {
     root: cycle.root,
     state,
-    // Exposed for robot.mjs, which rides every mapped street in development.
-    grounds, streets, terrain, prepareFulford,
+    // Development only. robot.mjs rides every mapped street, and place() helps
+    // to inspect one spot from the console.
+    grounds, streets, prepareFulford,
     place(pose: Pose, where: Town, over: boolean) { put(pose, where); cockpit = over; flight = 1; },
     get bike() { return bike; },
+    // Resolves to false when a later start replaced this one during a download.
     async start(near: { x: number; z: number; angle: number }, reduced: boolean) {
+      const trip = ++trips;
       const south = nearFulford(near);
       const landed = south && (await prepareFulford());
+      if (trip !== trips) return false;
       if (landed) put(arrivals.fulford, 'fulford');
       else {
         const street = south ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle);
-        put(street && street.distance < 45 && ground === grounds.ganges ? street : home, 'ganges');
+        put(street && street.distance < 45 ? street : home, 'ganges');
       }
       flownFrom.copy(camera.position);
       // A longer flight would cross the unmodelled middle of the island.
@@ -268,8 +280,7 @@ export async function createRide(host: Host) {
       tip.textContent = 'Use the touch pad, WASD or arrow keys to ride. Hold Shift to go faster and Space for a wheelie. Press C to change the view, B for the bell and R to get back on the road. Drag to look around.';
       pad.ariaLabel = 'Riding pad. Push up to pedal, down to brake and sideways to steer; drag the scene to look around.';
       this.update(0, { forward: 0, right: 0 }, undefined, 0, undefined, reduced);
-      // Have the far village ready before the rider reaches the edge of town.
-      if (!landed) window.setTimeout(() => { if (active) void prepareFulford(); }, 6000);
+      return true;
     },
     stop() {
       active = wheelie = false;
