@@ -1,0 +1,125 @@
+import * as T from 'three';
+import { east, south } from '../island/navigation.ts';
+import type { Ground, Surface } from './bike.ts';
+
+// The village is one exported model with no collision records. Read the ground,
+// decks and walls straight from its triangles into a 40 cm grid.
+const cell = 0.4;
+const region = { left: -330, right: 215, top: -170, bottom: 205 };
+const cols = Math.round((region.right - region.left) / cell);
+const rows = Math.round((region.bottom - region.top) / cell);
+const step = 0.42, head = 1.75;
+type Vehicle = [string, number, number, number, number, string];
+type Plant = [string, number, number, number, number];
+
+// The approach grade from fulford/coast.py, which also covers the climb out of
+// the village that the island contours leave to the model.
+function grade(x: number, z: number) {
+  const ramp = Math.max(0, Math.min((64 - z) * 0.21, 7.6, (55 + z) * 0.22));
+  const bank = Math.max(0, Math.min((x - 52) / 24, 1, (144 - x) / 10));
+  return 3 + Math.max(0, x - 144, -z - 55) * 0.27 + ramp * bank;
+}
+
+export function fulfordGround(
+  village: T.Object3D,
+  tide: () => number,
+): Ground {
+  const floor = new Float32Array(cols * rows).fill(-Infinity);
+  const kinds = new Uint8Array(cols * rows);
+  const coat = new Float32Array(cols * rows).fill(-Infinity);
+  const solid = new Uint8Array(cols * rows);
+  const index = (x: number, z: number) => {
+    const i = Math.floor((x - region.left) / cell), j = Math.floor((z - region.top) / cell);
+    return i < 0 || j < 0 || i >= cols || j >= rows ? -1 : j * cols + i;
+  };
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  const e1 = new T.Vector3(), e2 = new T.Vector3(), normal = new T.Vector3();
+  const local = new T.Matrix4(), inverse = new T.Matrix4();
+  const meshes: { mesh: T.Mesh; matrix: T.Matrix4 }[] = [];
+  village.updateWorldMatrix(true, true);
+  inverse.copy(village.matrixWorld).invert();
+  village.traverse((mesh) => {
+    // Trees and parked cars are instanced. Their records are read below.
+    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges/i.test(mesh.name)) return;
+    meshes.push({ mesh, matrix: local.multiplyMatrices(inverse, mesh.matrixWorld).clone() });
+  });
+  function samples(visit: (x: number, y: number, z: number, up: number, kind: number) => void) {
+    for (const { mesh, matrix } of meshes) {
+      const kind = /asphalt|wood|steel|landing/i.test(mesh.name) ? 3 : /gravel/i.test(mesh.name) ? 2 : 1;
+      const position = mesh.geometry.getAttribute('position'), order = mesh.geometry.index;
+      for (let i = 0; i < (order?.count ?? position.count); i += 3) {
+        [a, b, c].forEach((p, k) => p.fromBufferAttribute(position, order ? order.getX(i + k) : i + k).applyMatrix4(matrix));
+        if (Math.min(a.y, b.y, c.y) > 24 || Math.max(a.y, b.y, c.y) < 1) continue;
+        if (Math.max(a.x, b.x, c.x) < region.left || Math.min(a.x, b.x, c.x) > region.right ||
+            Math.max(a.z, b.z, c.z) < region.top || Math.min(a.z, b.z, c.z) > region.bottom) continue;
+        normal.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+        const up = Math.abs(normal.y) / (normal.length() || 1);
+        const n = Math.ceil(e1.length() / 0.3) || 1, m = Math.ceil(e2.length() / 0.3) || 1;
+        for (let u = 0; u <= n; u++)
+          for (let v = 0; v <= m * (1 - u / n); v++) {
+            const s = u / n, t = v / m;
+            visit(a.x + s * e1.x + t * e2.x, a.y + s * e1.y + t * e2.y, a.z + s * e1.z + t * e2.z, up, kind);
+          }
+      }
+    }
+  }
+  samples((x, y, z, up, kind) => {
+    const i = index(x, z);
+    if (i < 0 || up < 0.7) return;
+    const ground = grade(x, z);
+    if (y < ground - 1.1 || y > ground + step) return;
+    floor[i] = Math.max(floor[i], y);
+    if (kind > 1 && y > coat[i]) { coat[i] = y; kinds[i] = kind; }
+  });
+  // Thin road coats lie a few centimetres above the meadow. On a slope the
+  // uphill meadow in the same cell can still be higher.
+  for (let i = 0; i < floor.length; i++)
+    if (floor[i] > -Infinity && coat[i] < floor[i] - 0.16) kinds[i] = 1;
+  samples((x, y, z) => {
+    const i = index(x, z);
+    if (i >= 0 && y > floor[i] + step && y < floor[i] + head) solid[i] = 1;
+  });
+  function disc(x: number, z: number, r: number) {
+    for (let u = -r; u <= r; u += cell / 2)
+      for (let v = -r; v <= r; v += cell / 2) {
+        const i = u * u + v * v <= r * r ? index(x + u, z + v) : -1;
+        if (i >= 0) solid[i] = 1;
+      }
+  }
+  const { planting, vehicles } = village.getObjectByName('Village_streetscape')?.userData ?? {};
+  for (const [kind, x, , z] of JSON.parse(planting ?? '[]') as Plant[])
+    if (/fir|maple|douglas|arbutus/.test(kind)) disc(x / 10, z / 10, 0.3);
+  for (const [, x, , z, yaw] of JSON.parse(vehicles ?? '[]') as Vehicle[])
+    for (const along of [-1.5, 0, 1.5]) disc(x + along * Math.cos(yaw), z - along * Math.sin(yaw), 0.9);
+
+  const surfaces: (Surface | undefined)[] = [undefined, 'grass', 'gravel', 'paved'];
+  const at = (x: number, z: number) => index(x - east, z - south);
+  function open(x: number, z: number) {
+    for (const [u, v] of [[0, 0], [0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]]) {
+      const i = at(x + u, z + v);
+      if (i < 0 || solid[i] || floor[i] < tide() + 0.4) return false;
+    }
+    return true;
+  }
+  return {
+    surface: (x, z) => surfaces[kinds[at(x, z)] ?? 0],
+    height(x, z) {
+      const y = floor[at(x, z)];
+      return y > -Infinity ? y : grade(x - east, z - south);
+    },
+    move(x, z, toX, toZ) {
+      let blocked = false;
+      const steps = Math.max(1, Math.ceil(Math.hypot(toX - x, toZ - z) / 0.25));
+      const dx = (toX - x) / steps, dz = (toZ - z) / steps;
+      for (let i = 0; i < steps; i++) {
+        const here = floor[at(x, z)];
+        const fits = (u: number, v: number) => open(u, v) && Math.abs(floor[at(u, v)] - here) < step;
+        if (fits(x + dx, z + dz)) { x += dx; z += dz; continue; }
+        blocked = true;
+        if (Math.abs(dx) > Math.abs(dz) ? fits(x + dx, z) : !fits(x, z + dz) && fits(x + dx, z)) x += dx;
+        else if (fits(x, z + dz)) z += dz;
+      }
+      return { x, z, blocked };
+    },
+  };
+}

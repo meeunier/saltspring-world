@@ -335,6 +335,7 @@ footer {
   border-top-right-radius: var(--radius-xs);
 }
 #island,
+#ride,
 #open-directory {
   position: fixed;
   z-index: 2;
@@ -351,6 +352,7 @@ footer {
   box-shadow: var(--shadow-md);
 }
 #island svg,
+#ride svg,
 #open-directory svg {
   width: 18px;
   height: 18px;
@@ -1414,23 +1416,29 @@ body:has(#spot-card:not([hidden]), #help-button[data-open]) #experience #movemen
   display: none;
 }
 
-/* Keep the two map actions together, leaving the corner controls clear. */
-#island {
+/* Keep the map actions together, leaving the corner controls clear. */
+#island,
+#ride {
   inset: auto auto calc(max(var(--pad), 26px) + env(safe-area-inset-bottom)) 50%;
-  transform: translateX(calc(-100% - 4px));
+  transform: translateX(calc(-100% - 54px));
   height: 48px;
   gap: 9px;
   padding: 0 18px;
   box-shadow: var(--shadow-lg);
 }
-body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden]), #spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) #island {
+#ride {
+  width: 100px;
+  justify-content: center;
+  transform: translateX(-50%);
+}
+body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden]), #spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) :is(#island, #ride) {
   display: none;
 }
 body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]):has(main[hidden]) #open-directory {
-  transform: translateX(4px);
+  transform: translateX(54px);
 }
 @media (max-width: 1049px) {
-  #island { bottom: calc(52px + env(safe-area-inset-bottom)); }
+  #island, #ride { bottom: calc(52px + env(safe-area-inset-bottom)); }
 }
 
 #experience.wide aside + #movement-hint { display: none !important; }

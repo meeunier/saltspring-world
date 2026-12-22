@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import * as T from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { body } from './downtown/bodies.ts';
+import dimensions from './downtown/vehicles.json' with { type: 'json' };
+import { elevation } from './elevation.ts';
+import { east, south } from './island/navigation.ts';
+import { Obstacles } from './obstacles.ts';
+import { SPRINT_SPEED, TOP_SPEED, parked, pedal } from './ride/bike.ts';
+import { deckHeight } from './ride/decks.ts';
+import { fulfordGround } from './ride/fulford.ts';
+import { gangesGround, nearestStreet } from './ride/ganges.ts';
+import { arrivals, leaving } from './ride/journey.ts';
+import { crossings, drives, network } from './roads/network.ts';
+import { estateRoads } from './hastings/drive.ts';
+import { decodeGrid } from './terrain/grid.ts';
+import { deck, wharfPoint } from './waterfront/wharf-layout.ts';
+
+const flat = { height: () => 0, surface: () => 'paved', move: (x, z, toX, toZ) => ({ x: toX, z: toZ, blocked: false }) };
+const ride = (bike, input, ground, seconds) => {
+  for (let t = 0; t < seconds; t += 1 / 60) pedal(bike, input, ground, 1 / 60);
+  return bike;
+};
+
+test('the bike follows the controls and holds its two top speeds', () => {
+  const bike = ride(parked(0, 0, 0, flat), { forward: 1, right: 0 }, flat, 12);
+  assert.ok(bike.z > 40 && Math.abs(bike.x) < 1e-6);
+  assert.ok(Math.abs(bike.speed - TOP_SPEED) < 0.2);
+  ride(bike, { forward: 1, right: 0, sprint: true }, flat, 12);
+  assert.ok(bike.speed > TOP_SPEED + 2 && bike.speed <= SPRINT_SPEED);
+  const { x } = bike;
+  ride(bike, { forward: 0.4, right: 1 }, flat, 1);
+  // Facing +Z, the rider's right is -X.
+  assert.ok(bike.x < x && bike.lean !== 0);
+  ride(bike, { forward: -1, right: 0 }, flat, 5);
+  assert.ok(bike.speed < 0 && bike.speed >= -1.5);
+});
+
+test('a wall stops the bike, and turning on the spot frees it', () => {
+  const wall = { ...flat, move: (x, z, toX, toZ) => ({ x: toX, z: Math.min(toZ, 5), blocked: toZ > 5 }) };
+  const bike = ride(parked(0, 0, 0, wall), { forward: 1, right: 0 }, wall, 6);
+  assert.ok(bike.z <= 5 && bike.speed < 0.5 && bike.blocked);
+  ride(bike, { forward: 1, right: 1 }, wall, 6);
+  assert.ok(Math.hypot(bike.x, bike.z - 5) > 3);
+});
+
+test('each village road leads to the other village without bouncing back', () => {
+  assert.equal(leaving('ganges', { x: -174, z: 880, heading: 0 }, 5), 'fulford');
+  assert.equal(leaving('fulford', { x: east - 236, z: south - 115, heading: -Math.PI / 2 }, 5), 'ganges');
+  assert.equal(leaving('ganges', { x: -174, z: 880, heading: Math.PI }, 5), undefined);
+  assert.equal(leaving('ganges', { x: -174, z: 880, heading: 0 }, 0), undefined);
+  for (const [town, pose] of Object.entries(arrivals))
+    for (let turn = 0; turn < 6; turn++) assert.equal(leaving(town, { ...pose, heading: turn }, 8), undefined);
+  // Embe Bakery stands beside the road into town.
+  assert.ok(Math.hypot(arrivals.ganges.x + 131, arrivals.ganges.z - 716) < 60);
+});
+
+const town = JSON.parse(readFileSync(new URL('./ganges-osm.json', import.meta.url), 'utf8'));
+const { axis, heights } = decodeGrid(readFileSync(new URL('./terrain.bin', import.meta.url)).buffer);
+
+test('the whole public street network is rideable above high tide, including the wharf', () => {
+  const streets = network([...estateRoads(town.roads), ...drives], crossings);
+  const land = elevation(axis, heights, 'mesh');
+  // The painted village canvas also covers the hand-drawn junctions.
+  const paint = { data: Uint8ClampedArray.of(120, 120, 120, 255), size: 1 };
+  const ground = gangesGround(streets, town.roads, paint, land, () => 0.55, new Obstacles());
+  let ridden = 0;
+  for (const { kind, path } of town.roads) {
+    if (!/secondary|tertiary|residential|unclassified/.test(kind)) continue;
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1], [u, v] = path[i], n = Math.ceil(Math.hypot(u - x, v - z));
+      for (let k = 0; k < n; k++) {
+        const at = (t) => [x + ((u - x) * t) / n, z + ((v - z) * t) / n];
+        const next = ground.move(...at(k), ...at(k + 1));
+        assert.equal(next.blocked, false, `${kind} at ${at(k).map(Math.round)}`);
+        assert.ok(ground.surface(next.x, next.z), `${kind} surface at ${at(k).map(Math.round)}`);
+        ridden++;
+      }
+    }
+  }
+  assert.ok(ridden > 5000);
+  assert.equal(deckHeight(...wharfPoint(20, 8)), deck);
+  assert.equal(deckHeight(...wharfPoint(60, 8)), -Infinity);
+  assert.equal(ground.height(...wharfPoint(20, 8)), deck);
+  const lane = nearestStreet(streets, -110, 745, arrivals.ganges.heading);
+  assert.ok(lane.distance < 12 && Math.cos(lane.heading - arrivals.ganges.heading) > 0.7);
+});
+
+test('Fulford can be ridden from the top of the hill to the village shops', async () => {
+  await MeshoptDecoder.ready;
+  const raw = readFileSync(new URL('./public/fulford.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
+  scene.position.set(east, 0, south);
+  const ground = fulfordGround(scene, () => 0.55);
+  // Centreline from fulford/coast.py.
+  const line = [[-165, -114], [-48, -105], [-3, -118], [22, -130], [49, -141], [81, -132], [113, -70], [125, -41], [126, 4], [112, 42], [94, 64], [71, 91], [52, 106]];
+  let x = line[0][0] + east, z = line[0][1] + south;
+  const top = ground.height(x, z);
+  for (const [u, v] of line.slice(1)) {
+    const n = Math.ceil(Math.hypot(u + east - x, v + south - z));
+    const dx = (u + east - x) / n, dz = (v + south - z) / n;
+    for (let k = 0; k < n; k++) ({ x, z } = ground.move(x, z, x + dx, z + dz));
+    assert.ok(Math.hypot(u + east - x, v + south - z) < 1, `reaches ${u},${v}`);
+    assert.equal(ground.surface(x, z), 'paved');
+  }
+  assert.ok(top - ground.height(x, z) > 10);
+});
+
+test('generated cars fill their parking footprint and stand on their tyres', () => {
+  for (const [name, [length, height, width]] of Object.entries(dimensions)) {
+    const shape = body(name);
+    shape.computeBoundingBox();
+    const size = shape.boundingBox.getSize(new T.Vector3());
+    assert.ok(Math.abs(shape.boundingBox.min.y) < 0.01, name);
+    for (const [actual, wanted] of [[size.x, length], [size.y, height], [size.z, width]])
+      assert.ok(Math.abs(actual - wanted) < 0.12, `${name} ${actual} for ${wanted}`);
+    assert.ok(shape.getAttribute('position').count / 3 < 5000);
+    assert.ok(shape.getAttribute('position').array.every(Number.isFinite));
+    assert.ok(shape.getAttribute('normal').array.every(Number.isFinite));
+  }
+});

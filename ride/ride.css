@@ -1,0 +1,51 @@
+#ride-tools {
+  position: fixed;
+  z-index: 2;
+  right: calc(var(--pad) + 60px);
+  bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+}
+#ride-tools[hidden] {
+  display: none;
+}
+#ride-tools button {
+  height: 44px;
+  padding: 0 16px;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#ride-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: #0d1a22;
+  color: #f3efe4;
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s linear;
+}
+#ride-shade.on {
+  opacity: 1;
+}
+@media (max-width: 1049px) {
+  #ride-tools {
+    right: var(--pad);
+    bottom: calc(168px + env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  /* Pinch still zooms. Leave the thumb the riding buttons. */
+  body:has(#ride-tools:not([hidden])) .map-buttons {
+    display: none;
+  }
+}

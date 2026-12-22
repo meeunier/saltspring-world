@@ -65,15 +65,66 @@ export function car(
   m.add(vehicle, x, y, z, 1, 1, 1, colour, reverse ? angle + Math.PI : angle);
 }
 
+function carFinish(map: T.Texture | null = null) {
+  const finish = new T.MeshPhongMaterial({
+    map,
+    vertexColors: !map,
+    specular: 0x414951,
+    shininess: 46,
+    side: T.DoubleSide,
+  });
+  finishes.set(finish, { type: 'car' });
+  finish.onBeforeCompile = (shader) => {
+    // Magenta marks repaintable panels only. Keep the original trim,
+    // windows, tyres and lights independent of the parking space colour.
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <color_vertex>',
+      map
+        ? 'vColor = vec4(instanceColor,1.);'
+        : 'vColor = vec4(color.r>.99 && color.b>.99 && color.g<.01 ? instanceColor : pow(color.rgb,vec3(2.2)),1.);',
+    );
+    if (map)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      float paint=smoothstep(.018,.058,diffuseColor.g)*(1.-smoothstep(.26,.44,diffuseColor.g));
+      diffuseColor.rgb=mix(diffuseColor.rgb, vColor.rgb*clamp(diffuseColor.g*6.5,.24,1.25),paint);
+    `,
+      );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+      outgoingLight+=vec3(.16,.21,.25)*rim*max(0.,normal.y+.4);
+      #include <opaque_fragment>
+    `,
+    );
+  };
+  return finish;
+}
+
 // The villages load independently, but use the same decoded geometry and materials.
 let sharedFleet: Promise<Map<string, T.Mesh>> | undefined;
-async function loadFleet(vehicleFile: string) {
+async function loadFleet(vehicleFile?: string) {
+  const fleet = new Map<string, T.Mesh>();
+  if (!vehicleFile) {
+    // The licensed models are supplied outside Git. Sculpt the public ones here.
+    const { body } = await import('./bodies');
+    const finish = carFinish();
+    // The closed bodies cast from their far side, so the paint never shades itself.
+    finish.shadowSide = T.BackSide;
+    for (const name of Object.keys(dimensions) as Vehicle[]) {
+      const mesh = new T.Mesh(body(name), finish);
+      mesh.name = name;
+      fleet.set(name, mesh);
+    }
+    return fleet;
+  }
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
   const { scene } = await new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .loadAsync(vehicleFile);
   scene.updateMatrixWorld();
-  const fleet = new Map<string, T.Mesh>();
   scene.traverse((mesh) => {
     if (!(mesh instanceof T.Mesh)) return;
     const geo = mesh.geometry;
@@ -85,41 +136,7 @@ async function loadFleet(vehicleFile: string) {
     geo.applyMatrix4(mesh.matrixWorld);
     geo.computeVertexNormals();
     const map = mesh.material.map ?? null;
-    const finish = new T.MeshPhongMaterial({
-      map,
-      vertexColors: !map,
-      specular: 0x414951,
-      shininess: 46,
-      side: T.DoubleSide,
-    });
-    finishes.set(finish, { type: 'car' });
-    finish.onBeforeCompile = (shader) => {
-      // Magenta marks repaintable panels only. Keep the original trim,
-      // windows, tyres and lights independent of the parking space colour.
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <color_vertex>',
-        map
-          ? 'vColor = vec4(instanceColor,1.);'
-          : 'vColor = vec4(color.r>.99 && color.b>.99 && color.g<.01 ? instanceColor : pow(color.rgb,vec3(2.2)),1.);',
-      );
-      if (map)
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `
-        float paint=smoothstep(.018,.058,diffuseColor.g)*(1.-smoothstep(.26,.44,diffuseColor.g));
-        diffuseColor.rgb=mix(diffuseColor.rgb, vColor.rgb*clamp(diffuseColor.g*6.5,.24,1.25),paint);
-      `,
-        );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-        float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-        outgoingLight+=vec3(.16,.21,.25)*rim*max(0.,normal.y+.4);
-        #include <opaque_fragment>
-      `,
-      );
-    };
-    mesh.material = finish;
+    mesh.material = carFinish(map);
     fleet.set(mesh.name, mesh);
   });
   return fleet;
@@ -188,9 +205,9 @@ export function parking(
     for (const update of updates) update();
     invalidate();
   }
-  return (position: T.Vector3) => {
+  const refresh = (position: T.Vector3) => {
     eye.copy(position);
-    if (vehicleFile && !requested && lots.length && eye.y < Math.max(130, detailRadius)) {
+    if (!requested && lots.length && eye.y < Math.max(130, detailRadius)) {
       requested = true;
       sharedFleet ??= loadFleet(vehicleFile).catch((error) => {
         sharedFleet = undefined;
@@ -200,4 +217,5 @@ export function parking(
     }
     for (const update of updates) update();
   };
+  return Object.assign(refresh, { local: !vehicleFile });
 }

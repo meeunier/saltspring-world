@@ -4,6 +4,8 @@ Fork the project, make a branch in your fork and open a pull request against mai
 
 Every pull request also needs to pass the [built asset budgets and WebGL smoke test](performance/README.md). Run `npm run perf:lint` and `npm run perf:smoke` after building. The smoke test requires the Playwright Chromium shell.
 
+If you move a building, street or tree, ride the result. With `npm run dev` running, `node ride/robot.mjs` cycles every mapped street, lot and path and lists the places where a bike gets stuck. Public streets should show none.
+
 For a storefront, start with [downtown](downtown/). For terrain, see [terrain](terrain/). For movement and camera behaviour, see [gestures.ts](gestures.ts) and [camera.ts](camera.ts). Use the same viewpoint when comparing changes and preserve hand-built details. If you find an empty parking spot in Ganges on market day, please include a screenshot.
 
 Submit original code under MIT. Read [the asset terms](ASSETS.md) before working with models. Agree on rights and credit with Antoine before adding assets.
