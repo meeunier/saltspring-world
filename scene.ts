@@ -32,11 +32,11 @@ export type Frame = {
   level: number;
   phase: number;
   radius: number;
-  closeDock: boolean;
+  closeDock?: boolean;
   shore?: { x: number; y: number; z: number };
-  followStop: boolean;
+  followStop?: boolean;
   // Whoever is walking or riding. Shadows follow them and cars wait for them.
-  person?: { x: number; z: number };
+  person?: { x: number; y: number; z: number };
   shadowCenter?: { x: number; z: number };
 };
 
@@ -152,7 +152,7 @@ export async function createScene(
   function draw(camera: T.PerspectiveCamera, frame: Frame) {
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     if (ganges.visible) {
-      if (fuelStation.detail.prepare(camera, frame.look, closeDock)) renderer.shadowMap.needsUpdate = true;
+      if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
       updateBoats(boats);
       updateFleet(boats);
@@ -190,7 +190,10 @@ export async function createScene(
     }
     wildlife.animate(seconds, camera.position, phase);
     drive(camera, frame);
-    const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.person ?? frame.shadowCenter, frame.look);
+    const { person } = frame;
+    const sun = person
+      ? paint(seconds, level, phase, radius, false, { x: person.x, y: Math.round(person.y), z: person.z }, true, person, frame.look)
+      : paint(seconds, level, phase, radius, !!closeDock, shore, followStop, frame.shadowCenter, frame.look);
     if (ganges.visible) {
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);

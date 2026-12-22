@@ -2564,9 +2564,6 @@ async function start() {
         level,
         phase,
         radius: walk.cameraDistance,
-        closeDock: false,
-        shore: { x: walk.x, y: Math.round(walk.y), z: walk.z },
-        followStop: true,
         person: walk,
       });
       studio?.rendered();
