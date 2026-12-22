@@ -148,10 +148,13 @@ export async function createScene(
         updateGlass(camera.position, phase, renderer);
         void renderer.compileAsync(ganges, camera, scene);
       }
-      if (updateScenery && !deferScenery) {
-        updateScenery = false;
-        cars(camera.position);
-        updateSurfaces(camera.position);
+      if (updateScenery) {
+        // The public cars are built on the device, so they need not wait.
+        if (cars.local || !deferScenery) cars(camera.position);
+        if (!deferScenery) {
+          updateScenery = false;
+          updateSurfaces(camera.position);
+        }
       }
       terrain.coast.update(camera.position, refresh, !deferScenery);
       tideCamera = camera.position;

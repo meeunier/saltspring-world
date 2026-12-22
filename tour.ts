@@ -420,6 +420,10 @@ async function start() {
   const walkPad = bindWalkPad(walkPadEl, get('#walk-puck'));
   let walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
   const heldKeys = new Set<string>();
+  // Walking and riding share the controls, camera hand-off and render branch.
+  let ride: import('./ride').Ride | undefined;
+  let pendingRide: Promise<import('./ride').Ride> | undefined;
+  let mover: WalkController | import('./ride').Ride = walkController;
   let walking = false;
   let walkReturn: { kind: 'view'; view: View } | { kind: 'shore'; stop: ShoreStop } = {
     kind: 'view',
@@ -1069,20 +1073,61 @@ async function start() {
     walkNav.hidden = true;
     walkPadEl.hidden = true;
     if (pedestrian) pedestrian.root.visible = false;
+    if (mover === ride) ride!.stop();
     renderer.shadowMap.needsUpdate = true;
     lastFrame = '';
   }
-  function enterWalk() {
+  async function enterRide() {
+    if (!pedestrian || !('surface' in terrain)) return enterWalk('ride');
+    link('ride');
+    try {
+      const { createRide } = await import('./ride');
+      ride = await (pendingRide ??= createRide({
+        scene, camera, terrain, layer: experience, places: allStops,
+        phase: () => phase,
+        tide: () => -2.65 + Number(slider.value) * 0.032,
+        fulford: () => {
+          // Ask again after an earlier download failed.
+          if (!village && !fetchingVillage) {
+            pendingVillage = undefined;
+            document.getElementById('retry-detail')?.remove();
+          }
+          return requestVillage().then(() => village?.village);
+        },
+      }));
+      if (import.meta.env.DEV) Object.assign(window, { ride });
+      if (location.hash !== '#ride') return;
+      if (!walking || mover !== ride) {
+        const { x, z, heading } = walkController.state;
+        const from = walking && mover === walkController ? { x, z, angle: heading - Math.PI } : pose;
+        if (!(await ride.start(from, reduced.matches))) return;
+        if (location.hash !== '#ride') return ride.stop();
+      }
+      enterWalk('ride');
+    } catch (error) {
+      pendingRide = undefined;
+      console.error('Ride unavailable', error);
+      showBuildError('The bike couldn’t load. Try again.');
+    }
+  }
+  function enterWalk(mode = 'walk') {
     clearPreview();
     if (!pedestrian) {
       clearSpotPin(false);
-      link('walk');
+      link(mode);
+      walkPending.textContent = mode === 'ride' ? 'Preparing your bike…' : 'Preparing Walk…';
       if (!document.getElementById('retry-detail')) walkPending.hidden = false;
       return;
     }
     sharedViewActive = false;
     sharedZoom = 1;
     clearSpotPin(false);
+    const next = mode === 'ride' ? ride! : walkController;
+    if (walking && mover !== next) {
+      pedestrian.root.visible = false;
+      if (mover === ride) ride!.stop();
+    }
+    mover = next;
     if (!walking) {
       walkReturn = shore ? { kind: 'shore', stop: shore } : { kind: 'view', view: current };
     }
@@ -1106,12 +1151,11 @@ async function start() {
     walking = true;
     walkNav.hidden = false;
     walkPadEl.hidden = false;
-    pedestrian.root.visible = true;
-    pedestrian.update(walkController.state, reduced.matches);
-    lastWalkLandmark = walkController.state.landmark;
+    if (mover === walkController) pedestrian.update(walkController.state, reduced.matches);
+    lastWalkLandmark = mover.state.landmark;
     walkArea.textContent = lastWalkLandmark;
     lastWalkPoseKey = '';
-    link('walk');
+    link(mode);
     syncMapControls();
     renderer.shadowMap.needsUpdate = true;
     lastFrame = '';
@@ -1293,6 +1337,7 @@ async function start() {
     { label: 'Village', symbol: 'Shops', keywords: downtown[0].name, open: () => showShore(downtown[0]) },
     { label: 'Marina', symbol: 'Marine', keywords: 'Salt Spring Marina', open: () => go('marina') },
     { label: 'Walk downtown Ganges', symbol: 'pin', open: enterWalk },
+    { label: 'Ride a bike', detail: 'Ganges, the marina and Fulford', symbol: 'pin', keywords: 'cycle bicycle', open: () => void enterRide() },
     {
       label: 'Fulford Harbour',
       detail: 'Village and ferry landing · illustrative',
@@ -1667,6 +1712,7 @@ async function start() {
     const stop = location.hash.slice(1).toLowerCase();
     if (stop === 'island') return showIsland();
     if (stop === 'walk') return enterWalk();
+    if (stop === 'ride') return void enterRide();
     if (stop === 'village' || stop === 'ganges') return showShore(downtown[0]);
     if (stop === 'place/ganges-marina' || stop === 'ganges-marina') return look(fuelViews[0]);
     if (stop === 'harbours-end-marine-equipment' || stop === 'place/harbours-end-marine-equipment')
@@ -1835,7 +1881,7 @@ async function start() {
   ];
   setupMovementHint(get('#movement-hint'), get<HTMLButtonElement>('#movement-hint button'), canvas);
   const controls = document.querySelectorAll<HTMLElement>(
-    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
+    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #ride, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
   );
   const sizes = new Map<HTMLButtonElement, { width: number; height: number }>();
   const lastChoices = new Map<HTMLButtonElement, Position>();
@@ -1926,6 +1972,7 @@ async function start() {
     }
   }
   get('#leave-walk').onclick = leaveWalk;
+  get('#ride').onclick = () => void enterRide();
   get('#back').onclick = () => go(current);
   orbitButton.onclick = () => {
     orbitMode = !orbitMode;
@@ -2037,8 +2084,8 @@ async function start() {
     if (reduced.matches) applyZoom(factor, pivot);
     else zoomSteps.add(factor, performance.now(), pivot);
   }
-  get('#in').onclick = () => (walking ? walkController.zoom(0.84) : stepZoom(0.8));
-  get('#out').onclick = () => (walking ? walkController.zoom(1.19) : stepZoom(1.25));
+  get('#in').onclick = () => (walking ? mover.zoom(0.84) : stepZoom(0.8));
+  get('#out').onclick = () => (walking ? mover.zoom(1.19) : stepZoom(1.25));
   const compass = get('#north');
   const needle = get('#north svg');
   let lastBearing = NaN;
@@ -2050,11 +2097,11 @@ async function start() {
   const apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
   get('#quick-zoom').textContent = `Double-tap and drag ${apple ? 'up' : 'down'} to zoom in, ${apple ? 'down' : 'up'} to zoom out.`;
   function zoomAt(point: Point, factor: number) {
-    if (walking) walkController.zoom(factor);
+    if (walking) mover.zoom(factor);
     else applyZoom(factor, point);
   }
   function lookAround(dx: number, dy: number) {
-    if (walking) walkController.look(dx, dy);
+    if (walking) mover.look(dx, dy);
     else control(dx, dy);
   }
   function pan(dx: number, dy: number) {
@@ -2103,7 +2150,7 @@ async function start() {
     (gesture: Drag) => {
       zoomSteps.cancel();
       if (walking) {
-        walkController.look(gesture.dx, gesture.dy);
+        mover.look(gesture.dx, gesture.dy);
         return;
       }
       const mode = dragMode(isFreeOverview(), orbitMode, gesture.orbit);
@@ -2113,8 +2160,8 @@ async function start() {
     (before: Pinch, after: Pinch) => {
       zoomSteps.cancel();
       if (walking) {
-        walkController.look(-pinchRotation(before, after) / 0.0055, 0);
-        walkController.zoom(before.span / after.span);
+        mover.look(-pinchRotation(before, after) / 0.0055, 0);
+        mover.zoom(before.span / after.span);
         return;
       }
       control(0, 0, before.span / after.span, before, after, 'orbit', pinchRotation(before, after));
@@ -2249,12 +2296,12 @@ async function start() {
     if (!walking || typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') {
       e.preventDefault();
-      walkController.zoom(0.84);
+      mover.zoom(0.84);
       return;
     }
     if (e.key === '-') {
       e.preventDefault();
-      walkController.zoom(1.19);
+      mover.zoom(1.19);
       return;
     }
     if (walkKeyCodes.has(e.code)) {
@@ -2293,7 +2340,7 @@ async function start() {
         await new Promise(requestAnimationFrame);
       wildlife = next.wildlife;
       ({ scene, terrain, tide, pedestrian, movingBoats, updateCamera, draw } = next);
-      walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
+      mover = walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
       // Preserve stop identity for pins, selections and the Walk return route.
       shopStops(terrain.ground).forEach((stop, i) => Object.assign(downtown[i], stop));
       for (const marker of waterfrontMarkers) marker.y = marker.place.y + 2.2;
@@ -2321,6 +2368,7 @@ async function start() {
       personal.remount();
       void upgrade();
       if (location.hash.toLowerCase() === '#walk') enterWalk();
+      else if (location.hash.toLowerCase() === '#ride') void enterRide();
       else if (activeBuild && isStorefrontBuildHash(location.hash)) fromLink(true);
       else if (isShareHash(location.hash) && activeSpot?.frame === 'boat' && !spotBoatTrack) fromLink(true);
     } catch (error) {
@@ -2357,7 +2405,7 @@ async function start() {
     }
   }
   function render(now: number) {
-    if (!walkPending.hidden && (pedestrian || location.hash.toLowerCase() !== '#walk'))
+    if (!walkPending.hidden && (pedestrian || !/^#(walk|ride)$/i.test(location.hash)))
       walkPending.hidden = true;
     flushGesture();
     if (walking) zoomSteps.cancel();
@@ -2438,7 +2486,7 @@ async function start() {
         (heldKeys.has('KeyD') || heldKeys.has('ArrowRight') ? 1 : 0) -
         (heldKeys.has('KeyA') || heldKeys.has('ArrowLeft') ? 1 : 0);
       const keyTurn = (heldKeys.has('KeyE') ? 1 : 0) - (heldKeys.has('KeyQ') ? 1 : 0);
-      const walk = walkController.update(
+      const walk = mover.update(
         dt,
         {
           forward: T.MathUtils.clamp(keyForward + walkPad.forward, -1, 1),
@@ -2474,8 +2522,8 @@ async function start() {
       }
       const moving = !reduced.matches && walkFrame !== lastFrame;
       lastFrame = walkFrame;
-      pedestrian.root.visible = walk.cameraDistance > 0.85;
-      pedestrian.update(walk, reduced.matches);
+      (mover === ride ? ride! : pedestrian).root.visible = walk.cameraDistance > 0.85;
+      if (mover === walkController) pedestrian.update(walkController.state, reduced.matches);
       if (walk.landmark !== lastWalkLandmark) {
         lastWalkLandmark = walk.landmark;
         walkArea.textContent = walk.landmark;
@@ -2498,11 +2546,13 @@ async function start() {
       renderedTarget.copy(walk.lookAt);
       camera.lookAt(walk.lookAt);
       camera.near = 0.24;
-      camera.zoom = 1;
+      camera.zoom = 'zoom' in walk ? walk.zoom : 1;
       if (camera.view?.enabled) camera.clearViewOffset();
       else camera.updateProjectionMatrix();
       previousEye.copy(camera.position);
       updateCamera(camera);
+      village?.update(camera.position, level);
+      island.update(walk.cameraDistance, phase, level);
       native?.detail();
       studio?.detail();
       draw(camera, {
