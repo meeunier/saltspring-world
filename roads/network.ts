@@ -82,7 +82,7 @@ export function segments(roads: Road[]) {
       const towards = ([x, z]: Point): Point => {
         const dx = x - p[0],
           dz = z - p[1],
-          t = Math.min(0.3, (type === service ? 1.2 : 5) / Math.hypot(dx, dz));
+          t = Math.min(type === service ? 0.3 : 0.48, (type === service ? 1.2 : 13) / Math.hypot(dx, dz));
         return [p[0] + dx * t, p[1] + dz * t];
       };
       const a = towards(points[i - 1]),
@@ -91,8 +91,9 @@ export function segments(roads: Road[]) {
         line.push(p);
         continue;
       }
-      for (let k = 0; k <= 4; k++) {
-        const t = k / 4,
+      const steps = type === service ? 4 : 8;
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps,
           s = 1 - t;
         line.push([
           s * s * a[0] + 2 * s * t * p[0] + t * t * b[0],

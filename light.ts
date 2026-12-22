@@ -28,22 +28,41 @@ export function lighting(
       vertexShader: `varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `uniform float coverage,strength; uniform vec3 horizon,zenith,sun,glow; varying vec3 ray;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(96.4,187.5)))*43758.5453);}
+    float hash(vec2 p){p=fract(p*vec2(.1031,.1127));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
     float field(vec2 p){
       vec2 i=floor(p),f=fract(p);
       f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
     }
+    float heap(vec2 p){
+      p+=(vec2(field(p*1.7),field(p*1.7+9.2))-.5)*.42;
+      mat2 turn=mat2(.8,.6,-.6,.8);
+      float sum=0.,size=.52;
+      for(int i=0;i<6;i++){sum+=size*field(p);p=turn*p*2.17+4.3;size*=.48;}
+      return sum;
+    }
     void main(){
       vec3 dir=normalize(ray);
       float d=max(0.,dot(dir,sun));
-      vec3 rgb=mix(horizon,zenith,smoothstep(-.05,.65,dir.y)) + glow*strength*(.45*pow(d,32.)+1.4*pow(d,500.)+2.*smoothstep(.99984,.99992,d));
-      vec2 p=dir.xz/max(.035,dir.y)*1.15;
-      p+=field(p*2.1)*.29;
-      float cloud=field(p)*.50+field(p*2.3)*.25+field(p*5.7)*.14+field(p*13.)*.07+field(p*37.)*.04;
-      float bank=smoothstep(.46,.73,cloud+coverage)*smoothstep(.02,.16,dir.y);
-      vec3 vapour=mix(horizon*.87,mix(horizon,glow,.6)*1.32,smoothstep(.48,.67,cloud));
-      rgb=mix(rgb,vapour,bank*.91);
+      // Haze is brightest along the horizon and around the sun.
+      float up=max(0.,dir.y);
+      vec3 rgb=mix(horizon,zenith,1.-exp(-up*3.1));
+      rgb=mix(rgb,horizon*1.06,.55*exp(-up*11.));
+      rgb+=glow*strength*(.10*pow(d,5.)+.34*pow(d,32.)+1.4*pow(d,500.)+2.*smoothstep(.99984,.99992,d));
+      // A broken deck of fair-weather cumulus. Compare the depth of cloud here
+      // with the depth towards the sun to light one side of each heap.
+      vec2 p=dir.xz/(max(0.,dir.y)+.075)*1.05+vec2(3.1,1.7);
+      float here=heap(p);
+      float towards=heap(p+normalize(sun.xz+vec2(.0001))*.17);
+      float bank=smoothstep(.50,.66,here+coverage)*smoothstep(.012,.13,dir.y);
+      float thick=smoothstep(.52,.86,here+coverage);
+      float lit=clamp(.62+(here-towards)*3.6-.42*thick,0.,1.);
+      vec3 base=mix(horizon*.70,zenith,.16);
+      vec3 vapour=mix(base,mix(horizon,glow,.36)*1.2,lit);
+      vapour+=glow*strength*.35*pow(d,9.)*(1.-thick);
+      // Distant heaps sink into the haze.
+      vapour=mix(horizon,vapour,smoothstep(.0,.2,dir.y)*.85+.15);
+      rgb=mix(rgb,vapour,bank*.94);
       gl_FragColor=vec4(rgb,1.);
       #include <colorspace_fragment>
     }`,

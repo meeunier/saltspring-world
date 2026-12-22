@@ -267,12 +267,12 @@ function convert(
         if (spec.type === 'foliage') {
           if (spec.tree) mat.positionNode = bend(matrix, positionGeometry) as T.Node<'vec3'>;
           const shade = mix(
-            vec3(0.4, 0.5, 0.63),
-            vec3(1.37, 1.16, 0.88),
+            vec3(0.44, 0.5, 0.5),
+            vec3(1.4, 1.2, 0.84),
             smoothstep(-0.42, 0.45, varying(positionGeometry.y)),
           );
           const spray = sample.rgb.mul(
-            vec3(0.38, 0.47, 0.71).add(vec3(1.83, 1.51, 0.87).mul(sample.r.sub(0.18).max(0))),
+            vec3(0.43, 0.48, 0.47).add(vec3(1.86, 1.56, 0.84).mul(sample.r.sub(0.18).max(0))),
           );
           mat.colorNode = vec4(spray.mul(shade), sample.a);
           const dir = normalize(uniform(sun.position).sub(uniform(sun.target.position)));

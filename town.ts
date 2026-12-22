@@ -3,6 +3,7 @@ import { finishes } from './gpu/bindings.ts';
 import { yieldToInput } from './refine';
 import { crossings, drives, network, type Road } from './roads/network';
 import { roadShader, roadTexture } from './roads/surface';
+import { closeGround, closeGroundShader, reliefShader, sheenShader } from './street/ground';
 import { harbourHouse } from './downtown/harbour-house';
 import { hotelFootprint } from './downtown/hotel-layout';
 import type { Obstacles } from './obstacles';
@@ -561,8 +562,9 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
     shader.uniforms.pasture = surface.userData.pasture;
     shader.uniforms.roadIndex = { value: roadsMap };
     shader.uniforms.turf = { value: lawnDetail };
+    Object.assign(shader.uniforms, closeGround);
     shader.fragmentShader =
-      roadShader(streets) +
+      closeGroundShader + roadShader(streets) +
       'uniform sampler2D turf, soil, contacts, pasture;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', '').replace(
         '#include <color_fragment>',
@@ -594,7 +596,28 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
           diffuseColor.rgb = mix(diffuseColor.rgb,sod,cover*grass*(1.-path)*.84);
         }
       }
-      diffuseColor.rgb=streetColour(ground,diffuseColor.rgb,tufts,fine);
+      // Replace the painted ground with photographed turf, leaf litter and
+      // asphalt around the visitor. The aerial colours fade in beyond it.
+      float near=closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
+      if(near>0.){
+        float woods=1.-smoothstep(.05,.13,dot(vColor.rgb,vec3(.3,.6,.1)));
+        vec3 sod=turfColour(ground,tufts,fine);
+        vec3 floorColour=mix(sod,woodsColour(ground,tufts,fine),max(woods,smoothstep(.24,.5,tufts.g+.4*fine.g)*.7));
+        // Tree and wall shadows share the canvas as translucent paint.
+        float laid=smoothstep(.8,.97,street.a);
+        float living=near*grass*(1.-laid);
+        floorColour*=1.-.5*street.a*(1.-laid);
+        diffuseColor.rgb=mix(diffuseColor.rgb,floorColour,living);
+        groundRelief=living*dot(floorColour,vec3(.05));
+        // The lots are painted in greys and the footpaths in warmer tones.
+        float lot=near*laid*(1.-smoothstep(.02,.075,street.r-street.b));
+        float stone=asphaltGrain(ground,.5+tufts.b*1.7);
+        vec3 worn=vec3(.176,.173,.165)*(1.+.5*tufts.r+.3*tufts.g+.16*fine.g)*(.6+.4*pow(stone,1.35));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(street.rgb*(.55+.45*stone),worn,.72),lot*step(dot(street.rgb,vec3(.333)),.5));
+        groundRelief=mix(groundRelief,stone*.0042,lot);
+        tarSheen=lot;
+      }
+      diffuseColor.rgb=streetColour(ground,diffuseColor.rgb,tufts,fine,near);
       vec2 patchUv=(ground+vec2(150.,340.))/256.;
       if(all(greaterThan(patchUv,vec2(0.))) && all(lessThan(patchUv,vec2(1.)))){
         float shadow=texture2D(contacts,patchUv).r;
@@ -622,7 +645,8 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
         }
       }
     `,
-      );
+      ).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader)
+        .replace('#include <opaque_fragment>', sheenShader + '#include <opaque_fragment>');
   };
   brush(surface, 'land');
   const shade = document.createElement('canvas');
