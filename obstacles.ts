@@ -33,6 +33,25 @@ function closestPointOnSegment2D(px: number, pz: number, ax: number, az: number,
 export class Obstacles {
   private readonly down = new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0));
   private bins = new Map<number, Bin>();
+  // Moving cars, replaced every frame. Half lengths and half widths.
+  readonly movers: { x: number; z: number; dx: number; dz: number; length: number; width: number; bottom: number; top: number }[] = [];
+
+  // Slide a person or bike out of any car it touches.
+  private dodge(x: number, z: number, footY: number, radius: number) {
+    let collided = false;
+    for (const m of this.movers) {
+      const u = x - m.x, v = z - m.z, reach = m.length + m.width + radius;
+      if (u * u + v * v > reach * reach || footY < m.bottom || footY > m.top) continue;
+      const along = u * m.dx + v * m.dz, across = u * m.dz - v * m.dx;
+      const a = m.length + radius - Math.abs(along), b = m.width + radius - Math.abs(across);
+      if (a <= 0 || b <= 0) continue;
+      collided = true;
+      const push = a < b ? Math.sign(along || 1) * a : Math.sign(across || 1) * b;
+      x += a < b ? m.dx * push : m.dz * push;
+      z += a < b ? m.dz * push : -m.dx * push;
+    }
+    return { x, z, collided };
+  }
 
   private cover(x: number, z: number, w: number, d: number, add: (bin: Bin) => void) {
     const pad = margin + approach;
@@ -333,10 +352,8 @@ export class Obstacles {
 
   // Slide a ground-level pedestrian circle smoothly around walls, parked cars
   // and tree trunks while walking under overhead awnings and canopies.
-  resolvePedestrian(x: number, z: number, footY: number, radius = 0.42, height = 1.75) {
-    let px = x,
-      pz = z,
-      collided = false;
+  resolvePedestrian(x: number, z: number, footY: number, radius = 0.42, height = 1.75, cars = true) {
+    let { x: px, z: pz, collided } = cars ? this.dodge(x, z, footY, radius) : { x, z, collided: false };
     for (let pass = 0; pass < 4; pass++) {
       const bin = this.bins.get(key(Math.floor(px / cell), Math.floor(pz / cell)));
       if (!bin) break;

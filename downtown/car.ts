@@ -65,7 +65,7 @@ export function car(
   m.add(vehicle, x, y, z, 1, 1, 1, colour, reverse ? angle + Math.PI : angle);
 }
 
-function carFinish(map: T.Texture | null = null) {
+export function carFinish(map: T.Texture | null = null) {
   const finish = new T.MeshPhongMaterial({
     map,
     vertexColors: !map,

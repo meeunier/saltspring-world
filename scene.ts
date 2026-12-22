@@ -35,9 +35,11 @@ export type Frame = {
   level: number;
   phase: number;
   radius: number;
-  closeDock: boolean;
+  closeDock?: boolean;
   shore?: { x: number; y: number; z: number };
-  followStop: boolean;
+  followStop?: boolean;
+  // Whoever is walking or riding. Shadows follow them and cars wait for them.
+  person?: { x: number; y: number; z: number };
   shadowCenter?: { x: number; z: number };
 };
 
@@ -122,6 +124,26 @@ export async function createScene(
     return tide(level, seconds, phase, surface);
   }
 
+  // Cars join the streets once the village has settled.
+  let cruise: ReturnType<typeof import('./traffic').createTraffic> | undefined;
+  let calling = false;
+  function drive(camera: T.PerspectiveCamera, frame: Frame) {
+    if (reduced.matches || frame.radius > 900) {
+      if (cruise?.stop()) renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+    if (!cruise) {
+      if (calling || firstFrame) return;
+      calling = true;
+      void Promise.all([import('./traffic'), import('./town').then((town) => town.streets())]).then(([{ createTraffic }, { roads }]) => {
+        cruise = createTraffic(scene, terrain, roads);
+        if (import.meta.env.DEV) Object.assign(window, { traffic: cruise });
+      }).catch(() => { setTimeout(() => { calling = false; }, 30_000); });
+      return;
+    }
+    if (cruise.update(camera, frame.seconds, frame.phase, frame.person)) renderer.shadowMap.needsUpdate = true;
+  }
+
   let updateScenery = false;
   function updateCamera(camera: T.PerspectiveCamera) {
     const nearby = !nearFulford(camera.position);
@@ -140,7 +162,7 @@ export async function createScene(
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     if (!spectralWater && radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
-      if (fuelStation.detail.prepare(camera, frame.look, closeDock)) renderer.shadowMap.needsUpdate = true;
+      if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
       updateBoats(boats);
       updateFleet(boats);
@@ -177,7 +199,11 @@ export async function createScene(
       }
     }
     wildlife.animate(seconds, camera.position, phase);
-    const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.shadowCenter, frame.look);
+    drive(camera, frame);
+    const { person } = frame;
+    const sun = person
+      ? paint(seconds, level, phase, radius, false, { x: person.x, y: Math.round(person.y), z: person.z }, true, person, frame.look)
+      : paint(seconds, level, phase, radius, !!closeDock, shore, followStop, frame.shadowCenter, frame.look);
     if (ganges.visible) {
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);

@@ -9,7 +9,7 @@ import { walkLandmark } from '../walk/bounds.ts';
 import type { WalkInput } from '../walk/controller.ts';
 import { ease, machines, parked, pedal, wrap, type Ground, type Vehicle } from './bike.ts';
 import { createCycle } from './cycle.ts';
-import { fulfordGround } from './fulford.ts';
+import { villageGround } from './fulford.ts';
 import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
 import type { Machine } from './cycle.ts';
@@ -121,7 +121,7 @@ export async function createRide(host: Host) {
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
-      if (village) grounds.fulford = await fulfordGround(village, host.tide);
+      if (village) grounds.fulford = await villageGround(village, terrain.obstacles, host.tide);
       else loading = undefined;
       return !!village;
     });
