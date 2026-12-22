@@ -12,7 +12,7 @@ import { fulfordGround } from './fulford.ts';
 import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
 import type { Machine } from './cycle.ts';
-import { garage, vehicles } from './garage.ts';
+import { drawing, garage, icons, vehicles } from './garage.ts';
 import { arrivals, leaving, type Pose, type Town } from './journey.ts';
 import { createKit } from './parts.ts';
 import { createRider } from './rider.ts';
@@ -53,6 +53,8 @@ export async function createRide(host: Host) {
   const built: Partial<Record<Vehicle, Promise<Machine>>> = {};
   const build = (kind: Vehicle) => built[kind] ??= makers[kind]().catch((error) => { delete built[kind]; throw error; });
   let vehicle: Vehicle = 'bicycle', machine = await build(vehicle), wish = 0;
+  // The latest pick, which may still be downloading.
+  let chosen: Vehicle = vehicle;
 
   const road = finishes.get(terrain.surface);
   if (road?.type !== 'road') throw Error('Missing street network');
@@ -70,16 +72,16 @@ export async function createRide(host: Host) {
   const tools = document.createElement('div');
   tools.id = 'ride-tools';
   tools.hidden = true;
-  tools.innerHTML = `<button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Change vehicle (V)"></button>
-    <button type="button" data-ride="view" title="Change view (C)">View</button>
-    <button type="button" data-ride="wheelie" title="Hold (Space)"></button>
-    <button type="button" data-ride="bell" title="Sound it (B)"></button>`;
+  tools.innerHTML = `<div id="ride-dock"><button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Change vehicle (V)"></button>
+    <button type="button" data-ride="view" title="Change view (C)" aria-label="Change view">${drawing(icons.view)}</button>
+    <button type="button" data-ride="bell"></button></div>
+    <button type="button" data-ride="wheelie" title="Hold (Space)"></button>`;
   const picker = document.createElement('div');
   picker.id = 'ride-garage';
   picker.popover = 'auto';
   picker.setAttribute('role', 'group');
   picker.ariaLabel = 'Choose a vehicle';
-  picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${garage[kind].icon}" /></svg><span>${garage[kind].name}<small>${garage[kind].detail}</small></span></button>`).join('');
+  picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}, up to ${garage[kind].detail}">${drawing(garage[kind].icon)}<span>${garage[kind].short}<small>${garage[kind].detail}</small></span></button>`).join('');
   const shade = document.createElement('div');
   shade.id = 'ride-shade';
   shade.setAttribute('role', 'status');
@@ -95,7 +97,7 @@ export async function createRide(host: Host) {
   let jump: { to: Town; clock: number; moved: boolean; ready: boolean } | undefined;
   let loading: Promise<boolean> | undefined;
   let scouted = false;
-  let trips = 0;
+  let trips = 0, ridden = 0;
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
@@ -148,12 +150,13 @@ export async function createRide(host: Host) {
   }
   const button = (action: string) => tools.querySelector<HTMLElement>(`[data-ride=${action}]`)!;
   function describe() {
-    const { name, lift, sound, hint: short, tip: long } = garage[vehicle];
-    button('vehicle').textContent = vehicle === 'bonneville' ? 'Bonneville' : name;
+    const { name, icon, lift, sound, hint: short, tip: long } = garage[vehicle];
+    button('vehicle').innerHTML = drawing(icon);
     button('vehicle').ariaLabel = `Vehicle: ${name}`;
-    button('wheelie').textContent = lift;
+    // The same drawing, up on its back wheel.
+    button('wheelie').innerHTML = `${drawing(icon, 'translate(1 2) rotate(-28 5 18) scale(.94)')}<span>${lift}</span>`;
     button('bell').hidden = !sound;
-    button('bell').textContent = sound ?? '';
+    if (sound) { button('bell').innerHTML = drawing(icons[sound]); button('bell').title = `${sound} (B)`; button('bell').ariaLabel = sound; }
     for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
     if (!active) return;
     hint.textContent = short;
@@ -175,6 +178,8 @@ export async function createRide(host: Host) {
   // Only the latest pick counts when a slow download finishes late.
   async function pick(kind: Vehicle, show = true) {
     const mine = ++wish;
+    chosen = kind;
+    if (kind === vehicle) return;
     try {
       const next = await build(kind);
       if (mine !== wish) return;
@@ -188,8 +193,14 @@ export async function createRide(host: Host) {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
     if (!kind) return;
     picker.hidePopover();
-    if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
     void pick(kind);
+  });
+  // Hands are off the controls while the tray is open.
+  let choosing = false, tapped = false;
+  picker.addEventListener('toggle', (event) => {
+    choosing = event.newState === 'open';
+    if (choosing) { wheelie = false; picker.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true }); }
+    else if (tapped) button('vehicle').blur();
   });
   // Level street with room to set off, not a doorstep or a parked car.
   function clear({ x, z, heading }: Pose) {
@@ -208,7 +219,9 @@ export async function createRide(host: Host) {
     put(street || arrivals[town], town);
   }
   const click = (event: MouseEvent) => {
-    const action = (event.target as HTMLElement).dataset.ride;
+    const action = (event.target as HTMLElement).closest<HTMLElement>('[data-ride]')?.dataset.ride;
+    // The tray needs its button focused until it has opened.
+    if (action === 'vehicle') { tapped = event.detail > 0; return; }
     if (action === 'view') setView(!cockpit);
     if (action === 'bell') bell();
     // Give the keys back to the bike after a click. Keyboard users keep focus.
@@ -227,7 +240,7 @@ export async function createRide(host: Host) {
     else if (e.repeat) return;
     else if (e.code === 'KeyC') setView(!cockpit);
     else if (e.code === 'KeyB') { if (garage[vehicle].sound) bell(); }
-    else if (e.code === 'KeyV') void pick(vehicles[(vehicles.indexOf(vehicle) + 1) % vehicles.length]);
+    else if (e.code === 'KeyV') void pick(vehicles[(vehicles.indexOf(chosen) + 1) % vehicles.length]);
     else if (e.code === 'KeyR') rescue();
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') wheelie = false; });
@@ -365,16 +378,21 @@ export async function createRide(host: Host) {
       lookedAt = -Infinity;
       active = true;
       tools.hidden = false;
+      document.body.classList.add('riding');
       describe();
-      pad.ariaLabel = 'Riding pad. Push up to pedal, down to brake and sideways to steer; drag the scene to look around.';
+      pad.ariaLabel = 'Riding pad. Push up to go, down to brake and sideways to steer; drag the scene to look around.';
       this.update(0, { forward: 0, right: 0 }, undefined, 0, undefined, reduced);
       return true;
     },
     stop() {
       active = wheelie = false;
+      // Forget a vehicle that is still downloading.
+      wish++;
+      chosen = vehicle;
       jump = undefined;
       shade.classList.remove('on');
       tools.hidden = true;
+      document.body.classList.remove('riding');
       if (picker.matches(':popover-open')) picker.hidePopover();
       root.visible = false;
       camera.up.set(0, 1, 0);
@@ -398,16 +416,18 @@ export async function createRide(host: Host) {
       travel(dt);
       sprint = !!input.sprint;
       const held = jump && !jump.moved && jump.clock > FADE;
-      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : { ...input, wheelie };
+      if (Math.abs(bike.speed) > 3 && (ridden += dt) > 3) document.body.classList.add('ride-learned');
+      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : choosing ? { forward: 0, right: 0 } : { ...input, wheelie };
       if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
-      if (input.turn) this.look(input.turn * 340 * dt, 0);
+      if (input.turn && !choosing) this.look(input.turn * 340 * dt, 0);
       machine.update(bike, cockpit && flight >= 1, sprint, host.phase());
       rider.blow(bike.speed, reduced ? 0 : clock, bike.lean, dt);
       kit.dusk(host.phase());
       aim(dt, reduced);
       Object.assign(state, {
         x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
-        gaitPhase: bike.crank + bike.wheel, strideBlend: bike.wheelie + bike.lean + bike.steer,
+        // A new vehicle redraws the shadow even when it is standing still.
+        gaitPhase: bike.crank + bike.wheel + vehicles.indexOf(vehicle) * 100, strideBlend: bike.wheelie + bike.lean + bike.steer,
         cameraYaw: chaseYaw + yaw, cameraPitch: pitch + flight,
         landmark: whereabouts(),
       });

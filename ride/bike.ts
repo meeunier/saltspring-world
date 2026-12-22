@@ -78,7 +78,8 @@ function step(b: Bike, input: Pedals, ground: Ground, dt: number, m: Handling) {
     const goal = Math.min(top * forward, m.sprint + (m.corner - m.sprint) * Math.abs(right));
     // The motor carries the rider up the hills without flattening them.
     if (b.speed < goal) b.speed = Math.min(goal, b.speed + (b.speed < 0 ? 7 : m.pull * (1.2 - b.speed / top)) * dt);
-    else b.speed = ease(b.speed, goal, 1.3, dt);
+    // A tap on the handlebars at speed slows no harder than the brakes would.
+    else b.speed = Math.max(ease(b.speed, goal, 1.3, dt), b.speed - m.brake * dt);
   } else if (forward < 0) {
     if (b.speed > 0) b.speed = Math.max(0, b.speed + forward * m.brake * dt);
     else b.speed = Math.max(REVERSE_SPEED * forward, b.speed - 2 * dt);

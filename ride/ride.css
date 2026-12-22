@@ -1,73 +1,195 @@
+/* Riding clears the map's own buttons away. What is left sits on tinted glass
+   so that the island stays in view. */
+body.riding {
+  --tint: rgb(13 30 42 / 52%);
+}
+body.riding :is(.brand, #tides, .sky > button) {
+  visibility: hidden;
+}
+body.riding :is(.sky > button, .map-buttons, #open-directory, #world-tools, #panorama) {
+  display: none;
+}
+body.riding :is(.sky ui-segmented-control, #help-button, #leave-walk, #walk-pad),
+#ride-dock,
+#ride-tools > button {
+  color: white;
+  background: var(--tint);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 2px 14px rgb(8 28 40 / 18%);
+}
+body.riding .sky ui-segmented-control-item[data-checked] {
+  color: var(--color-ink);
+  background: rgb(255 255 255 / 92%);
+}
+body.riding #walk-nav {
+  top: var(--pad);
+  right: auto;
+  bottom: auto;
+  left: var(--pad);
+  gap: 12px;
+  max-width: calc(100% - 2 * var(--pad) - 172px);
+  height: var(--control-diameter);
+  margin: 0;
+  transform: none;
+}
+body.riding #leave-walk {
+  flex: none;
+  width: var(--control-diameter);
+  height: var(--control-diameter);
+  padding: 0;
+}
+body.riding #leave-walk span {
+  display: none;
+}
+body.riding .walk-pill {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body.riding #walk-area {
+  /* Long names take a second line on a phone. */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: white;
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: normal;
+  text-shadow: 0 1px 8px rgb(8 38 54 / 80%);
+}
+/* The keys show until the first real ride. */
+body.riding .walk-hint {
+  position: fixed;
+  bottom: calc(var(--pad) + 14px);
+  left: 50%;
+  padding: 0;
+  border: 0;
+  color: white;
+  font-size: 14px;
+  text-shadow: 0 1px 8px rgb(8 38 54 / 90%);
+  transform: translateX(-50%);
+  transition: opacity 0.8s linear;
+}
+body.ride-learned .walk-hint {
+  opacity: 0;
+}
+body.riding #walk-pad {
+  bottom: calc(48px + env(safe-area-inset-bottom));
+  border: 1.5px solid rgb(255 255 255 / 34%);
+}
+body.riding #walk-pad svg {
+  fill: white;
+  opacity: 0.7;
+}
+body.riding #walk-puck {
+  background: rgb(255 255 255 / 90%);
+}
 #ride-tools {
   position: fixed;
   z-index: 2;
-  right: calc(var(--pad) + 60px);
+  right: calc(var(--pad) + 64px);
   bottom: calc(var(--pad) + env(safe-area-inset-bottom));
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
 }
-#ride-tools[hidden] {
+#ride-tools[hidden],
+#ride-tools [hidden] {
   display: none;
 }
-#ride-tools button[hidden] {
-  display: none;
+#ride-dock {
+  display: flex;
+  padding: 4px;
+  border-radius: 28px;
 }
 #ride-tools button {
-  height: 44px;
-  padding: 0 16px;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-md);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }
+#ride-dock button {
+  width: 44px;
+  height: 44px;
+}
+#ride-dock svg {
+  width: 25px;
+  height: 25px;
+}
+#ride-tools > button {
+  height: 52px;
+  padding: 0 18px 0 14px;
+  font-size: 14px;
+}
+@media (hover: hover) {
+  #ride-tools button:hover,
+  body.riding :is(#leave-walk, #help-button):hover {
+    background-color: rgb(255 255 255 / 20%);
+  }
+}
+#ride-tools > button:active {
+  color: var(--color-ink);
+  background: rgb(255 255 255 / 90%);
+}
 #ride-garage {
   position: fixed;
-  inset: auto calc(var(--pad) + 60px) calc(var(--pad) + 54px + env(safe-area-inset-bottom)) auto;
+  inset: auto auto calc(var(--pad) + env(safe-area-inset-bottom)) 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   margin: 0;
-  padding: 6px;
+  padding: 8px;
   border: 0;
-  border-radius: 20px;
-  color: inherit;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-md);
+  border-radius: 28px;
+  color: white;
+  background: rgb(13 30 42 / 72%);
+  transform: translateX(-50%);
+}
+#ride-garage:popover-open {
+  display: flex;
+  gap: 4px;
 }
 #ride-garage button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 6px 16px 6px 12px;
-  border-radius: 14px;
-  background: none;
-  text-align: left;
+  flex-direction: column;
+  gap: 2px;
+  width: 116px;
+  min-width: 0;
+  padding: 10px 4px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  line-height: 1.35;
 }
 #ride-garage button:hover {
-  background: rgb(16 42 60 / 7%);
+  background: none;
+}
+@media (hover: hover) {
+  #ride-garage button:hover {
+    background: rgb(255 255 255 / 14%);
+  }
 }
 #ride-garage button[aria-pressed='true'] {
-  background: rgb(16 42 60 / 12%);
+  color: var(--color-ink);
+  background: rgb(255 255 255 / 92%);
 }
 #ride-garage svg {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: 42px;
+  height: 42px;
+  stroke-width: 1.3;
 }
 #ride-garage small {
   display: block;
   font-size: 12px;
-  font-weight: 400;
-  opacity: 0.72;
+  font-weight: 500;
+  opacity: 0.8;
+}
+/* The tray takes the place of the controls while it is open. */
+#walk-pad,
+#ride-tools {
+  transition: opacity 0.15s linear;
+}
+body:has(#ride-garage:popover-open) :is(#walk-pad, #ride-tools, .walk-hint) {
+  opacity: 0;
 }
 #ride-shade {
   position: fixed;
@@ -86,43 +208,67 @@
 #ride-shade.on {
   opacity: 1;
 }
-/* Make room for the riding buttons beside the hint. */
-@media (min-width: 1181px) and (max-width: 1520px) {
-  body:has(#ride-tools:not([hidden])) #walk-nav {
-    left: calc(50% - 120px);
+body.riding aside {
+  bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+  margin: 0;
+}
+/* On a tablet or small window the hint moves clear of the dock. */
+@media (max-width: 1180px) {
+  body.riding .walk-hint {
+    bottom: 40px;
+    left: var(--pad);
+    transform: none;
   }
 }
-@media (max-width: 1180px) {
-  #ride-tools {
-    right: var(--pad);
-    bottom: calc(168px + env(safe-area-inset-bottom));
-    flex-direction: column;
-    align-items: flex-end;
-  }
-  #ride-garage {
-    right: calc(var(--pad) + 124px);
-    bottom: calc(168px + env(safe-area-inset-bottom));
-  }
-  /* Pinch still zooms. Leave the thumb the riding buttons. */
-  body:has(#ride-tools:not([hidden])) .map-buttons {
+/* Thumbs: a slim dock with the hold button under it. */
+@media (pointer: coarse), (max-width: 740px) {
+  body.riding aside {
     display: none;
   }
-}
-/* A narrow phone has no room beside the buttons, so open above them. */
-@media (max-width: 549px) {
+  /* Keep the credits in view. */
   #ride-garage {
+    bottom: calc(36px + env(safe-area-inset-bottom));
+  }
+  #ride-tools {
     right: var(--pad);
-    bottom: calc(376px + env(safe-area-inset-bottom));
+    bottom: calc(48px + env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  #ride-dock {
+    flex-direction: column;
+  }
+  #ride-tools > button {
+    flex-direction: column;
+    gap: 0;
+    width: 76px;
+    height: 76px;
+    padding: 0;
+    font-size: 12px;
+  }
+  #ride-tools > button svg {
+    width: 28px;
+    height: 28px;
   }
 }
-@media (min-width: 550px) and (max-height: 540px) {
+/* Not enough height to stack them. */
+@media (max-height: 540px) {
+  body.riding #walk-pad {
+    bottom: calc(34px + env(safe-area-inset-bottom));
+  }
   #ride-tools {
-    right: calc(var(--pad) + 60px);
-    bottom: calc(56px + env(safe-area-inset-bottom));
+    bottom: calc(max(12px, var(--pad)) + env(safe-area-inset-bottom));
+    flex-direction: row;
+    align-items: center;
+  }
+  #ride-dock {
     flex-direction: row;
   }
-  #ride-garage {
-    right: calc(var(--pad) + 60px);
-    bottom: calc(108px + env(safe-area-inset-bottom));
+}
+@media (max-width: 380px) {
+  #ride-garage button {
+    width: 104px;
+    font-size: 13px;
   }
 }
