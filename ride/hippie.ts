@@ -27,7 +27,7 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
 
 // A twisted cloth dyed in wedges, with pale creases where the string held.
 function tieDye() {
-  const n = 384;
+  const n = 256;
   return paint(n, n, (ctx) => {
     const image = ctx.createImageData(n, n), tint = new T.Color(), random = seeded(77);
     const dyes = ['#5e1f57', '#a82840', '#cf6a22', '#d3a02f', '#3f7f4c', '#1d6780', '#28397a'].map((c) => new T.Color(c));
@@ -116,19 +116,17 @@ function lock(random: () => number, side: number, bearing: number, length: numbe
   return points;
 }
 
-function hairstyle() {
+export function hairstyle(count = 210, sides = 5, steps = 14) {
   const random = seeded(1967);
   const position: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], loose: number[] = [], index: number[] = [];
   const dark = new T.Color('#4a2a13'), light = new T.Color('#c08a4c'), tint = new T.Color();
-  const sides = 6, steps = 18;
   const point = new T.Vector3(), tangent = new T.Vector3(), across = new T.Vector3(), out = new T.Vector3();
-  const count = 210;
   for (let i = 0; i < count; i++) {
     const side = i % 2 ? 1 : -1;
     // Leave the face open between the parting and the cheekbones.
     const bearing = 0.92 + ((i >> 1) / (count / 2)) * (Math.PI - 0.92) + (random() - 0.5) * 0.05;
     const curve = new T.CatmullRomCurve3(lock(random, side, bearing, 0.33 + random() * 0.13));
-    const width = 0.012 + random() * 0.008, sun = random(), start = position.length / 3;
+    const width = (0.012 + random() * 0.008) * Math.sqrt(210 / count), sun = random(), start = position.length / 3;
     for (let j = 0; j <= steps; j++) {
       const t = j / steps;
       curve.getPoint(t, point);
@@ -149,7 +147,7 @@ function hairstyle() {
         loose.push(T.MathUtils.smoothstep(t, 0.42, 1), random() * 0.05 + i);
         if (j < steps && k < sides) {
           const p = start + j * (sides + 1) + k, q = p + sides + 1;
-          index.push(p, p + 1, q, p + 1, q + 1, q);
+          index.push(p, q, p + 1, p + 1, q, q + 1);
         }
       }
     }
@@ -165,8 +163,10 @@ function hairstyle() {
 }
 
 export function dressRider({ joints }: Pedestrian, { physical, assemble }: Kit) {
+  // Phones draw fewer, thicker locks.
+  const few = matchMedia('(pointer: coarse)').matches;
   const dye = tieDye();
-  const shirt = physical('#ffffff', 0, 0.9, { map: dye, sheen: 0.35, sheenRoughness: 0.7 });
+  const shirt = physical('#ffffff', 0, 0.9, { map: dye, sheen: 0.35, sheenRoughness: 0.7, side: T.DoubleSide });
   const skin = physical('#cf9c78', 0, 0.62, { sheen: 0.25, sheenRoughness: 0.5 });
   const lips = physical('#a9604f', 0, 0.55);
   const ink = physical('#20262a', 0, 0.3);
@@ -263,7 +263,7 @@ export function dressRider({ joints }: Pedestrian, { physical, assemble }: Kit) 
   const other = lenses.clone();
   other.position.set(...eyes[1]);
   head.add(lenses, other);
-  const hair = new T.Mesh(hairstyle(), mane);
+  const hair = new T.Mesh(few ? hairstyle(130, 4, 10) : hairstyle(), mane);
   hair.name = 'long hair';
   hair.castShadow = hair.receiveShadow = true;
   // The breeze moves the ends outside the bounds of the resting shape.
