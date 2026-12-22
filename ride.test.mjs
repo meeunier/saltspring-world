@@ -32,6 +32,15 @@ test('the bike follows the controls and holds its two top speeds', () => {
   assert.ok(Math.abs(bike.speed - TOP_SPEED) < 0.2);
   ride(bike, { forward: 1, right: 0, sprint: true }, flat, 12);
   assert.ok(bike.speed > TOP_SPEED + 2 && bike.speed <= SPRINT_SPEED);
+  assert.equal(Math.round(TOP_SPEED * 3.6), 40);
+  // The motor holds that speed up a 10% grade.
+  const hill = { ...flat, height: (x, z) => z / 10 };
+  assert.ok(Math.abs(ride(parked(0, 0, 0, hill), { forward: 1, right: 0 }, hill, 10).speed - TOP_SPEED) < 0.2);
+  // A held turn at full speed still fits a street corner.
+  const corner = ride(ride(parked(0, 0, 0, flat), { forward: 1, right: 0 }, flat, 12), { forward: 1, right: 1 }, flat, 3), from = { ...corner };
+  let wide = 0;
+  for (let t = 0; t < 12; t += 1 / 60) { pedal(corner, { forward: 1, right: 1 }, flat, 1 / 60); wide = Math.max(wide, Math.hypot(corner.x - from.x, corner.z - from.z)); }
+  assert.ok(wide < 30, `Turns in a ${wide.toFixed(1)} m circle`);
   const { x } = bike;
   ride(bike, { forward: 0.4, right: 1 }, flat, 1);
   // Facing +Z, the rider's right is -X.

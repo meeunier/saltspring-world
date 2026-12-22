@@ -24,8 +24,11 @@ export type Bike = {
 
 export const WHEELBASE = 1.08;
 export const WHEEL_RADIUS = 0.345;
-export const TOP_SPEED = 7.6;
-export const SPRINT_SPEED = 11.5;
+// 40 km/h, or 50 with Shift held.
+export const TOP_SPEED = 40 / 3.6;
+export const SPRINT_SPEED = 50 / 3.6;
+// The motor eases off to this in a full turn, so corners stay tight.
+const CORNER_SPEED = 7.5;
 const REVERSE_SPEED = 1.5;
 const GRIP = 4.2;
 const pace: Record<Surface, number> = { paved: 1, gravel: 0.8, grass: 0.52 };
@@ -58,9 +61,9 @@ function step(b: Bike, input: Pedals, ground: Ground, dt: number) {
   const forward = clamp(input.forward, -1, 1), right = clamp(input.right, -1, 1);
   const top = (input.sprint ? SPRINT_SPEED : TOP_SPEED) * pace[ground.surface(b.x, b.z) ?? 'grass'];
   if (forward > 0) {
-    const goal = top * forward;
+    const goal = Math.min(top * forward, SPRINT_SPEED + (CORNER_SPEED - SPRINT_SPEED) * Math.abs(right));
     // The motor carries the rider up the hills without flattening them.
-    if (b.speed < goal) b.speed = Math.min(goal, b.speed + (b.speed < 0 ? 7 : 3.4 * (1.12 - b.speed / top)) * dt);
+    if (b.speed < goal) b.speed = Math.min(goal, b.speed + (b.speed < 0 ? 7 : 4.4 * (1.2 - b.speed / top)) * dt);
     else b.speed = ease(b.speed, goal, 1.3, dt);
   } else if (forward < 0) {
     if (b.speed > 0) b.speed = Math.max(0, b.speed + forward * 7.5 * dt);
