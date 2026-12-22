@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { brush } from '../pigment.ts';
+import { pourConcrete } from '../street/ground.ts';
 import { type Network, projection, service } from './network.ts';
 
 // Trace the outside of the combined streets, so an intersecting road
@@ -169,6 +170,11 @@ export function sidewalks(scene: T.Scene, roads: Network, ground: (x: number, z:
       );
   };
   brush(concrete, 'detail');
+  const compile = concrete.onBeforeCompile.bind(concrete);
+  concrete.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    pourConcrete(shader);
+  };
   concrete.customProgramCacheKey = () => 'village-sidewalk';
   const mesh = new T.Mesh(geometry, concrete);
   mesh.userData.sidewalk = true;

@@ -1,3 +1,4 @@
+import { closeGround, closeGroundShader, pourConcrete, reliefShader, sheenShader } from '../street/ground.ts';
 import * as T from 'three';
 import type { Model } from '../model';
 import { brush } from '../pigment.ts';
@@ -431,18 +432,42 @@ export function lowerGanges(
   ] as const) {
     geometry.computeVertexNormals();
     brush(material, 'detail');
+    if (geometry === walk) {
+      const compile = material.onBeforeCompile.bind(material);
+      material.customProgramCacheKey = () => 'ganges-concrete';
+      material.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        pourConcrete(shader);
+      };
+    }
     if (geometry === pavement) {
       const compile = material.onBeforeCompile.bind(material);
       material.customProgramCacheKey = () => 'ganges-asphalt';
       material.onBeforeCompile = (shader, renderer) => {
         compile(shader, renderer);
-        shader.fragmentShader = shader.fragmentShader.replace(
+        Object.assign(shader.uniforms, closeGround);
+        shader.fragmentShader = shader.fragmentShader.replace('void main() {', closeGroundShader + 'float near=0.;\nvoid main() {').replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          near=closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
+          if(near>0.){
+            vec2 site=surfacePos.xz;
+            vec3 tone=texture2D(marks,site*.052).rgb-.5,speck=texture2D(marks,site*.31).rgb-.5;
+            float stone=asphaltGrain(site,.5+tone.b*1.7);
+            // Lane paint is brighter than the asphalt and wears off its stones.
+            float painted=smoothstep(.2,.42,max(diffuseColor.r,diffuseColor.g))*smoothstep(.34,.8,stone+.5*speck.g+.5*tone.b);
+            vec3 worn=vec3(.130,.131,.129)*(1.+.42*tone.r+.24*tone.g+.14*speck.g)*(.6+.4*pow(stone,1.35));
+            diffuseColor.rgb=mix(diffuseColor.rgb,mix(worn,diffuseColor.rgb*(.8+.2*stone),painted),near);
+            groundRelief=near*stone*.0042;
+            tarSheen=near*(1.-painted);
+          }`,
+        ).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader).replace(
           '#include <opaque_fragment>',
-          `
+          `${sheenShader}
           vec3 grit=texture2D(marks,surfacePos.xz*.41).rgb-.5;
-          float wear=smoothstep(.10,.38,grit.r+grain.g*.8);
+          float wear=(1.-near)*smoothstep(.10,.38,grit.r+grain.g*.8);
           outgoingLight=mix(outgoingLight,vec3(.145,.14,.134),wear*.61);
-          outgoingLight*=1.+.38*grit.g+.43*grit.b+.32*grain.r;
+          outgoingLight*=1.+(1.-near)*(.38*grit.g+.43*grit.b+.32*grain.r);
           #include <opaque_fragment>
         `,
         );

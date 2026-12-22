@@ -36,6 +36,14 @@ https://polyhaven.com/a/rust_coarse_01
 https://creativecommons.org/publicdomain/zero/1.0/
 Diffuse, OpenGL normal and roughness maps packed as WebP for Salt Spring Marina steel pilings.`);
 
+notices.push(`Asphalt 02 by Rob Tuytel, Poly Haven, CC0 1.0
+https://polyhaven.com/a/asphalt_02
+https://creativecommons.org/publicdomain/zero/1.0/
+Diffuse map converted to an even greyscale and encoded as WebP for road surfaces.`);
+notices.push(`Forest Leaves 02 by Rob Tuytel, Poly Haven, CC0 1.0
+https://polyhaven.com/a/forest_leaves_02
+https://creativecommons.org/publicdomain/zero/1.0/
+Diffuse map encoded as WebP for the woodland floor.`);
 notices.push(`Fulford-Ganges Road centerline (island/fulford-ganges-osm.json)
 Map data © OpenStreetMap contributors, Open Database License (ODbL 1.0)
 https://www.openstreetmap.org/copyright

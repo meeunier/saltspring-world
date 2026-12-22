@@ -18,6 +18,9 @@ import { meadow } from './hastings/sheep';
 import { lighting } from './light';
 import { createPedestrian } from './walk/pedestrian';
 import { harbourWater } from './water/harbour';
+import { film, supportsFilm } from './lighting/film';
+import { loadCloseGround } from './street/ground';
+import { verge } from './street/verge';
 
 export type Frame = {
   look?: import('./studio/look').Look;
@@ -64,10 +67,14 @@ export async function createScene(
   }
   const textures = prepareTextures();
   let usingWebGPU = false;
+  // The WebGPU preview keeps its own colour pipeline.
+  const print = !spectralWater && supportsFilm(renderer) ? film(renderer) : undefined;
+  const compile = (root: T.Object3D, view: T.Camera) =>
+    print ? print.prepare(() => renderer.compileAsync(root, view, scene)) : renderer.compileAsync(root, view, scene);
   const [{ floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
     marina(docks, refresh, async (model) => {
       // Once WebGPU is drawing the harbour, a WebGL compile only delays display.
-      if (!usingWebGPU) await renderer.compileAsync(model, tourCamera, scene);
+      if (!usingWebGPU) await compile(model, tourCamera);
     }),
     landscape(scene, onTerrain),
   ]);
@@ -80,6 +87,8 @@ export async function createScene(
   const updateGlass = shopGlass(scene, refresh);
   const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
   const cars = parking(scene, refresh);
+  // Its blades light themselves in a WebGL shader.
+  const updateVerge = spectralWater ? undefined : verge(scene, terrain);
   const updateSheep = meadow(scene, terrain, renderer, invalidate);
   const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
   const pedestrian = createPedestrian();
@@ -129,6 +138,7 @@ export async function createScene(
 
   function draw(camera: T.PerspectiveCamera, frame: Frame) {
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
+    if (!spectralWater && radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
@@ -146,7 +156,7 @@ export async function createScene(
         warmStreetAt = Infinity;
         updateBoardwalk(camera.position, true);
         updateGlass(camera.position, phase, renderer);
-        void renderer.compileAsync(ganges, camera, scene);
+        void compile(ganges, camera);
       }
       if (updateScenery) {
         // The public cars are built on the device, so they need not wait.
@@ -172,6 +182,8 @@ export async function createScene(
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
+      // Keep drawing until the grass has grown in.
+      if (updateVerge?.(camera.position, reduced.matches ? 0 : seconds)) invalidate();
       updateGlass(camera.position, phase);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.
@@ -180,7 +192,8 @@ export async function createScene(
     if (!usingWebGPU) {
       if (frame.preview) return frame.preview();
       water.update(seconds, frame.refreshReflection);
-      renderer.render(scene, camera);
+      if (print) print.render(scene, camera, { radius, phase, seconds });
+      else renderer.render(scene, camera);
     }
     if (firstFrame) {
       firstFrame = false;

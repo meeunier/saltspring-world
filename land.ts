@@ -1,4 +1,5 @@
 import { gradeThresholds } from './downtown/thresholds';
+import { polePlaces, utilityPoles } from './street/poles';
 import { jacksonLawn, jacksonPark } from './downtown/jackson-park';
 import { yieldToInput } from './refine';
 import { projection } from './roads/network';
@@ -242,7 +243,16 @@ export async function buildLandscape(
   await yieldToInput();
   obstacles.collect(scene);
   await yieldToInput();
+  if (!aerial) {
+    // Everything else is standing by now, so the poles can keep clear of it.
+    const line = new Model(), poles = new T.Group();
+    utilityPoles(poles, line, polePlaces(dataSet.roads, roads, meshHeight, obstacles));
+    line.bake(poles);
+    obstacles.collect(poles);
+    scene.add(poles);
+    await yieldToInput();
+  }
   const coast = coastalDetail(scene, ground, topOfBank);
   surface.userData.contacts.value = coast.contacts;
-  return { surface, coast, heights, n, axis, ground, obstacles, meshHeight };
+  return { surface, streets: roads, coast, heights, n, axis, ground, obstacles, meshHeight };
 }
