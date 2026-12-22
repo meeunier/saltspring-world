@@ -477,9 +477,7 @@ test('index.html wires dismissible spot pin, spot share card, and separate Share
     'spot-url-input',
     'share-view',
     'share-view-popover',
-    'view-native-share',
-    'view-copy-link',
-    'view-fallback',
+    'view-share-status',
     'view-url-input',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html must include #${id}`);
@@ -557,12 +555,14 @@ test('shrinking a distant tree replaces opaque pixels under transparent gaps', (
   assert.equal(alpha, 63.75);
 });
 
-test('map help follows zoom and explains how to share a spot or a view', () => {
+test('map help opens from More and explains how to share a spot or a view', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  const controls = html.match(/<aside aria-label="Map controls">([\s\S]*?)<\/aside>/)?.[1] ?? '';
-  assert.match(controls, /id="out"[\s\S]*?<\/div>\s*<ui-popover id="map-help">/);
-  assert.match(controls, /<ui-popover-trigger>\s*<button[^>]*aria-label="Map help"/);
-  assert.match(controls, /<ui-popover-title[^>]*><h2>Map help<\/h2>/);
+  const panel = html.match(/<section id="more"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.match(panel, /<button id="help-button" popovertarget="help-panel">/);
+  const controls = html.match(/<section id="help-panel"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.match(controls, /<h2 id="help-title">Map help<\/h2>/);
+  // Buttons for people who cannot pinch, drag or scroll.
+  for (const id of ['in', 'out', 'north', 'orbit']) assert.ok(controls.includes(`id="${id}"`), id);
   assert.match(controls, /Right-click or press and hold/);
   assert.match(controls, /without a pin/);
 });

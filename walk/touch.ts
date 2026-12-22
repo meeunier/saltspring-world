@@ -26,14 +26,15 @@ export function joystickVector(dx: number, dy: number, maxRadius = 38, deadzone 
 }
 
 export function bindWalkPad(pad: HTMLElement, puck: HTMLElement) {
+  // The ring moves to wherever the thumb lands.
+  const ring = puck.parentElement!;
   let pointerId: number | null = null;
   let originX = 0;
   let originY = 0;
   const vector = { forward: 0, right: 0 };
 
   function maxRadius() {
-    const rect = pad.getBoundingClientRect();
-    return Math.max(26, Math.min(rect.width, rect.height) * 0.34);
+    return ring.offsetWidth * 0.34;
   }
 
   function apply(dx: number, dy: number) {
@@ -49,6 +50,7 @@ export function bindWalkPad(pad: HTMLElement, puck: HTMLElement) {
     vector.right = 0;
     puck.style.transform = 'translate3d(0, 0, 0)';
     pad.classList.remove('active');
+    ring.style.left = ring.style.top = '';
   }
 
   pad.addEventListener('pointerdown', (e) => {
@@ -57,11 +59,13 @@ export function bindWalkPad(pad: HTMLElement, puck: HTMLElement) {
     e.stopPropagation();
     pointerId = e.pointerId;
     const rect = pad.getBoundingClientRect();
-    originX = rect.left + rect.width / 2;
-    originY = rect.top + rect.height / 2;
+    originX = e.clientX;
+    originY = e.clientY;
+    ring.style.left = `${originX - rect.left}px`;
+    ring.style.top = `${originY - rect.top}px`;
     pad.setPointerCapture?.(e.pointerId);
     pad.classList.add('active');
-    apply(e.clientX - originX, e.clientY - originY);
+    apply(0, 0);
   });
 
   pad.addEventListener('pointermove', (e) => {

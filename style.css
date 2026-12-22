@@ -16,11 +16,27 @@ body {
   background: var(--color-primary);
   font: 500 var(--text-xs)/1.45 var(--font-sans);
   color: var(--color-ink);
-  --pad: clamp(1rem, 2.5vw, 2.5rem);
+  --pad: clamp(1rem, 2.5vw, 2rem);
+  /* The margins, clear of a notch or rounded corner on each side. */
+  --top: calc(var(--pad) + env(safe-area-inset-top));
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
   --control-size: 44px;
-  --control-pad: 4px;
-  --control-diameter: calc(var(--control-size) + 2 * var(--control-pad));
-  --glass: rgb(252 251 248 / 93%);
+  --glass: rgb(252 251 248 / 94%);
+  /* The dock is one bar, 6px of padding around 44px buttons. Panels and cards
+     line up with it and sit 8px above. */
+  --dock-width: min(480px, 100vw - 2 * max(var(--left), var(--right)));
+  --dock-right: calc(50vw - var(--dock-width) / 2);
+  --dock-bottom: calc(24px + env(safe-area-inset-bottom));
+  --above-dock: calc(var(--dock-bottom) + 64px);
+}
+@media (max-width: 1049px) {
+  /* Clear the credits. */
+  body { --dock-bottom: calc(34px + env(safe-area-inset-bottom)); }
+}
+/* Walking, riding and previews leave only the More button, in its corner. */
+body:is(.roaming, :has(#build-card:not([hidden]))) {
+  --dock-right: var(--right);
 }
 canvas,
 body::before,
@@ -57,15 +73,14 @@ body::before {
 }
 header,
 main,
-aside,
 footer {
   position: fixed;
   z-index: 2;
 }
 header {
-  top: var(--pad);
-  left: var(--pad);
-  right: var(--pad);
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -76,8 +91,8 @@ header {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 42%;
-  min-height: var(--control-diameter);
+  max-width: calc(100% - 60px);
+  min-height: var(--control-size);
   justify-content: center;
   pointer-events: none;
 }
@@ -102,20 +117,6 @@ h1 {
 }
 #help-panel .about-link svg { width: 17px; height: 17px; }
 #help-panel .about-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.sky,
-ui-segmented-control,
-.map-buttons {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.sky {
-  gap: 8px;
-  pointer-events: auto;
-}
-ui-button {
-  display: contents;
-}
 button,
 ui-segmented-control-item {
   display: flex;
@@ -133,11 +134,18 @@ ui-segmented-control-item {
   min-width: var(--control-size);
   padding: 0;
   user-select: none;
-  transition: background-color var(--duration-fast) var(--ease-out);
+  transition: background-color 150ms ease-out, color 150ms ease-out, scale 160ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
 }
-button:hover,
-ui-segmented-control-item:hover {
-  background-color: var(--color-surface-tint);
+button:active {
+  scale: 0.97;
+}
+/* A tap can leave a button in its hover state, so only a mouse lights one. */
+@media (hover: hover) {
+  button:hover,
+  ui-segmented-control-item:not([data-checked]):hover {
+    background-color: var(--color-surface-tint);
+  }
 }
 :focus-visible {
   outline: 3px solid var(--color-accent-bright);
@@ -146,10 +154,6 @@ ui-segmented-control-item:hover {
 canvas:focus-visible {
   outline-offset: -4px;
 }
-ui-segmented-control,
-.map-buttons,
-#help-button,
-.sky button,
 main,
 [popover],
 .pin {
@@ -157,42 +161,6 @@ main,
   backdrop-filter: blur(14px);
   box-shadow: var(--shadow-lg);
   border-radius: var(--radius-pill);
-  padding: var(--control-pad);
-}
-.sky ui-segmented-control-item,
-.map-buttons button {
-  width: var(--control-size);
-  height: var(--control-size);
-}
-.sky button {
-  position: relative;
-  width: var(--control-diameter);
-  height: var(--control-diameter);
-}
-.sky button::before {
-  content: '';
-  position: absolute;
-  inset: var(--control-pad);
-  border-radius: inherit;
-  z-index: -1;
-}
-@media (hover: hover) {
-  .sky button:hover::before {
-    background: var(--color-surface-tint);
-  }
-}
-body:has(#tides:popover-open) .sky button {
-  color: white;
-}
-body:has(#tides:popover-open) .sky button::before {
-  background: var(--color-primary);
-}
-ui-segmented-control-item span {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
 }
 svg {
   width: 22px;
@@ -203,75 +171,214 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-ui-segmented-control-item[data-checked] {
-  color: white;
-  background: var(--color-primary);
+
+/* One segmented control: the pill slides under the labels. */
+ui-segmented-control {
+  position: relative;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  isolation: isolate;
+  border-radius: var(--radius-pill);
+  background: rgb(15 38 56 / 7%);
 }
-#shore-nav,
-#fuel-nav,
-#walk-nav {
-  bottom: var(--pad);
-  left: 50%;
-  transform: translateX(-50%);
-}
-aside {
-  right: var(--pad);
-  bottom: var(--pad);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
-.map-buttons {
-  flex-direction: column;
-  pointer-events: auto;
-}
-body:has(#walk-nav:not([hidden])) .map-tip,
-body:has(#walk-nav[hidden]) .walk-tip {
-  display: none;
-}
-#map-help {
-  pointer-events: auto;
-}
-#help-button {
-  width: var(--control-diameter);
-  height: var(--control-diameter);
-}
-#help-button:is(:hover, [data-open]) {
-  background: var(--color-primary);
-  color: white;
-}
-aside:has(#help-button[data-open]) {
-  z-index: 4;
-}
-#help-panel {
+ui-segmented-control::before {
+  content: '';
   position: absolute;
-  right: calc(100% + 12px);
-  bottom: 0;
-  width: 338px;
-  max-height: calc(100dvh - 2 * var(--pad) - 52px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: calc(100% / 3);
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: translate 220ms var(--ease-out);
+}
+ui-segmented-control:has(:nth-child(2)[data-checked])::before { translate: 100%; }
+ui-segmented-control:has(:nth-child(3)[data-checked])::before { translate: 200%; }
+ui-segmented-control-item[data-checked] { color: white; }
+
+#dock {
+  position: fixed;
+  z-index: 2;
+  right: var(--dock-right);
+  bottom: var(--dock-bottom);
+  width: var(--dock-width);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
   background: var(--glass);
   backdrop-filter: blur(14px);
   box-shadow: var(--shadow-lg);
-  transform-origin: bottom right;
-  transition: opacity var(--duration-fast) ease-out, transform var(--duration-base) var(--ease-out);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+#dock button { flex: none; width: 44px; height: 44px; }
+#dock #open-directory {
+  flex: 1;
+  min-width: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding-left: 12px;
+  color: var(--color-ink-muted);
+  font-weight: 500;
+}
+#open-directory svg { flex: none; width: 20px; height: 20px; }
+#open-directory i { font-style: normal; }
+#dock #create-ai {
+  width: auto;
+  padding: 0 16px;
+  background: var(--color-primary);
+  color: white;
+}
+@media (hover: hover) { #dock #create-ai:hover { background: var(--color-primary-hover); } }
+/* A place view swaps the contents of the bar, never its size. */
+#dock > div { flex: 1; min-width: 0; }
+#dock:has(> div:not([hidden])) > :is(#open-directory, #create-ai, #ride),
+body:is(.roaming, :has(#build-card:not([hidden]))) #dock > :not(#more-button),
+body:has(#spot-card:not([hidden])) #create-ai { display: none; }
+body:is(.roaming, :has(#build-card:not([hidden]))) #dock { width: 56px; }
+/* The dots turn into a cross while the panel is open. */
+#more-button path {
+  transform-origin: center;
+  transition: opacity 160ms ease-out, transform 200ms var(--ease-out);
+}
+#more-button path:first-child { stroke-width: 3; }
+#more-button path + path,
+body:has(#more:popover-open) #more-button path:first-child { opacity: 0; transform: scale(0.5) rotate(-45deg); }
+body:has(#more:popover-open) #more-button path + path { opacity: 1; transform: none; }
+
+/* Panels grow out of the More button. */
+:is(#more, #help-panel, #share-view-popover) {
+  position: fixed;
+  inset: auto var(--dock-right) var(--above-dock) auto;
+  margin: 0;
+  max-height: calc(100dvh - var(--above-dock) - var(--pad));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform-origin: calc(100% - 28px) calc(100% + 36px);
+  transition: opacity 140ms ease-out, scale 140ms ease-out, display 140ms allow-discrete, overlay 140ms allow-discrete;
+  opacity: 0;
+  scale: 0.97;
+}
+:is(#more, #help-panel, #share-view-popover):popover-open {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+}
+@starting-style {
+  :is(#more, #help-panel, #share-view-popover):popover-open { opacity: 0; scale: 0.95; }
+}
+/* Someone using the keyboard gets each panel and choice at once. */
+body:has(:is(#more-button, #more, #more *, #help-panel, #help-panel *):focus-visible) :is(#more, #help-panel, #more-button path),
+ui-segmented-control:has(:focus-visible)::before { transition: none; }
+#more {
+  width: min(340px, var(--dock-width));
+  padding: 12px;
+  font-size: 14px;
+  letter-spacing: -0.005em;
+}
+#more:popover-open { display: grid; gap: 8px; }
+#more ui-segmented-control svg { width: 18px; height: 18px; }
+#more ui-segmented-control-item { gap: 6px; }
+.tide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+#tide {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+#tide::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgb(15 38 56 / 18%); }
+#tide::-moz-range-track { height: 4px; border-radius: 2px; background: rgb(15 38 56 / 18%); }
+#tide::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 5px rgb(15 38 56 / 35%), 0 0 0 0.5px rgb(15 38 56 / 12%);
+}
+#tide::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 5px rgb(15 38 56 / 35%), 0 0 0 0.5px rgb(15 38 56 / 12%);
+}
+#more .actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+#more .actions button {
+  flex-direction: column;
+  gap: 6px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* Find and Build are in the dock until a place or a preview takes it over. */
+body:not(.roaming):has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#build-card[hidden]) .away { display: none; }
+.roaming #island { display: none; }
+.full { position: absolute; clip-path: inset(50%); }
+/* "Share" gives way to "Copied". The status sits over the button, not inside
+   it, so it is announced and stays out of the button's name. */
+.share { display: grid; }
+.share > * { grid-area: 1 / 1; min-width: 0; }
+.share output {
+  z-index: 1;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 10px;
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  pointer-events: none;
+}
+.share :is(span, output) { transition: opacity 160ms ease-out, filter 160ms ease-out; }
+.share output:empty,
+.share output:not(:empty) + button span { opacity: 0; filter: blur(2px); }
+#share-view-popover { width: min(340px, var(--dock-width)); padding: 16px; font-weight: 600; }
+#view-url-input {
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: 500 16px/1 var(--font-sans);
+}
+#reset {
+  position: fixed;
+  z-index: 2;
+  top: var(--top);
+  right: var(--right);
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
+  transition: opacity 180ms ease-out, scale 180ms var(--ease-out);
+}
+@starting-style { #reset { opacity: 0; scale: 0.9; } }
+/* The dock has its own way back from a place. */
+body:has(#dock > div:not([hidden])) #reset { display: none; }
+body:has(#walk-nav:not([hidden])) .map-tip,
+body:has(#walk-nav[hidden]) .walk-tip { display: none; }
+#help-panel {
+  width: min(360px, var(--dock-width));
+  padding: 18px 20px;
 }
 /* Touch opening focuses the panel itself. Keep rings on keyboard controls. */
-#help-panel:focus {
-  outline: none;
-}
-#help-panel[data-ending-style] {
-  transition-duration: var(--duration-fast);
-}
-#help-panel:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: translateY(6px) scale(0.96);
-}
+#help-panel:focus { outline: none; }
 #help-panel .share-head h2 {
   font: 600 19px/1.25 var(--font-sans);
   letter-spacing: -.03em;
@@ -294,68 +401,13 @@ aside:has(#help-button[data-open]) {
   margin: 3px 0 0;
   color: var(--color-ink-muted);
 }
-@media (max-height: 420px) {
-  #help-panel {
-    position: fixed;
-    right: calc(var(--pad) + 156px);
-    bottom: var(--pad);
-    max-height: calc(100dvh - 2 * var(--pad));
-    padding-block: 12px;
-  }
-  #help-panel dt {
-    margin-top: 9px;
-  }
-}
-@media (max-width: 540px) {
-  #help-panel {
-    position: fixed;
-    inset: auto 12px max(12px, env(safe-area-inset-bottom));
-    width: auto;
-    max-height: calc(100dvh - var(--pad) - 32px - env(safe-area-inset-bottom));
-    background: #fdfefe;
-  }
-  #help-panel:is([data-starting-style], [data-ending-style]) {
-    transform: translateY(24px);
-  }
-}
-#orbit[aria-pressed='true'] {
-  color: white;
-  background: var(--color-primary);
-}
 footer {
   left: 0;
   bottom: 0;
-  display: flex;
-  align-items: center;
-  padding: 0 4px 0 max(4px, env(safe-area-inset-left));
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 0 0 env(safe-area-inset-bottom) max(calc(var(--pad) - 6px), env(safe-area-inset-left));
   font-size: 11px;
-  color: #ffffffe6;
-  background: #0f263899;
-  border-top-right-radius: var(--radius-xs);
-}
-#island,
-#ride,
-#open-directory {
-  position: fixed;
-  z-index: 2;
-  top: calc(var(--pad) + 65px);
-  right: var(--pad);
-  height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  border-radius: var(--radius-pill);
-  padding: 0 15px;
-  box-shadow: var(--shadow-md);
-}
-#island svg,
-#ride svg,
-#open-directory svg {
-  width: 18px;
-  height: 18px;
+  color: white;
+  text-shadow: 0 0 3px rgb(8 28 40 / 80%), 0 1px 6px rgb(8 28 40 / 60%);
 }
 #shore-select {
   position: absolute;
@@ -377,10 +429,8 @@ footer button {
   text-decoration: none;
   outline-offset: -2px;
 }
-footer button:hover {
-  background: none;
-  color: white;
-  text-decoration: underline;
+@media (hover: hover) {
+  footer button:hover { background: none; text-decoration: underline; }
 }
 #pins {
   position: fixed;
@@ -461,12 +511,8 @@ footer button:hover {
     linear-gradient(white, white) top center / 2px 26px no-repeat;
   filter: drop-shadow(0 1px 2px #0f2638aa);
 }
-.pin:hover {
-  background: none;
-}
-.pin:hover::before {
-  background: var(--color-surface-tint);
-}
+.pin:hover { background: none; }
+@media (hover: hover) { .pin:hover::before { background: var(--color-surface-tint); } }
 #focus-pin {
   position: fixed;
   left: 50%;
@@ -668,23 +714,6 @@ main {
 a {
   color: var(--color-accent);
 }
-#tides {
-  inset: calc(var(--pad) + var(--control-diameter) + 12px) var(--pad) auto auto;
-  margin: 0;
-  width: 245px;
-  padding: 16px 20px;
-}
-#tide {
-  margin: 4px 0;
-  border-radius: var(--radius-sm);
-}
-#tide:focus-visible {
-  outline-offset: -2px;
-}
-#tides div {
-  display: flex;
-  justify-content: space-between;
-}
 input {
   display: block;
   width: 100%;
@@ -692,13 +721,13 @@ input {
   accent-color: var(--color-accent);
 }
 main {
-  bottom: calc(90px + var(--pad));
-  left: var(--pad);
+  bottom: var(--above-dock);
+  left: var(--left);
   display: flex;
   gap: 14px;
   align-items: center;
   padding: 18px 44px 18px 17px;
-  width: 374px;
+  width: min(374px, 100% - 2 * var(--pad));
 }
 h2 {
   font: 400 var(--text-h4)/1.18 var(--font-display);
@@ -741,7 +770,7 @@ noscript {
   z-index: 4;
 }
 #village-pending {
-  bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--above-dock) + 8px);
   pointer-events: none;
 }
 #loading.arrived {
@@ -846,113 +875,22 @@ noscript a,
 [hidden] {
   display: none !important;
 }
-@media (max-width: 740px) {
-  aside {
-    bottom: calc(var(--pad) + 72px);
-  }
-  main {
-    bottom: calc(var(--pad) + 124px);
-    padding-right: 34px;
-    gap: 9px;
-    width: calc(100% - var(--pad) * 2 - 60px);
-  }
-  main p {
-    font-size: 13px;
-  }
-  .sky {
-    gap: 6px;
-  }
-  .pin {
-    padding: 0 10px;
-    font-size: 13px;
-  }
-}
-@media (max-width: 400px) {
-  h1 {
-    font-size: clamp(1.125rem, 5vw, 1.25rem);
-  }
-}
 @media (max-width: 360px) {
-  body {
-    --pad: 9px;
-  }
+  body { --pad: 9px; }
 }
-/* Keep the narrow rail beside a spot card and below Places on short phones. */
-@media (max-width: 740px) and (540px < height <= 600px) {
-  .map-buttons:has(#north:not([hidden])):has(#reset:not([hidden])) button {
-    height: 36px;
-    min-height: 36px;
-  }
+@media (max-height: 330px) {
+  body { --pad: 6px; }
 }
-@media (max-height: 540px) {
-  main {
-    bottom: 80px;
-    max-width: 54%;
-  }
-  #open-directory {
-    right: var(--pad);
-    top: calc(var(--pad) + 60px);
-  }
-  .map-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, var(--control-size));
-    border-radius: var(--radius-md);
-  }
-  .map-buttons:has(#north:not([hidden]), #reset:not([hidden])):has(#orbit:not([hidden])) {
-    grid-template-columns: repeat(3, var(--control-size));
-  }
-  .map-buttons:has(#north[hidden], #reset[hidden]):has(#north:not([hidden]), #reset:not([hidden])):has(#orbit:not([hidden])) #in {
-    grid-column: 2;
-  }
-  .map-buttons:has(#reset[hidden]):has(#orbit[hidden]) #share-view {
-    grid-column: 1 / -1;
-    justify-self: center;
-  }
+@media (max-width: 379px) {
+  #open-directory span { display: none; }
 }
-
-@media (max-width: 1049px) {
-  #shore-nav,
-  #fuel-nav,
-  #walk-nav,
-  aside,
-  main {
-    margin-bottom: env(safe-area-inset-bottom);
-  }
-  #shore-nav,
-  #fuel-nav,
-  #walk-nav,
-  aside {
-    bottom: 50px;
-  }
-  main {
-    bottom: 120px;
-  }
+@media (max-width: 480px) {
+  #open-directory i { display: none; }
 }
 @media (max-width: 740px) {
-  #shore-nav,
-  #fuel-nav,
-  #walk-nav {
-    bottom: 52px;
-  }
-  aside {
-    bottom: 112px;
-  }
-  main {
-    bottom: 164px;
-  }
-  footer {
-    font-size: 10px;
-  }
+  .pin { padding: 0 10px; }
+  main p { font-size: 13px; }
 }
-@media (max-height: 540px) {
-  aside {
-    bottom: 52px;
-  }
-  main {
-    bottom: 105px;
-  }
-}
-
 #panorama {
   position: absolute;
   inset: calc(100% + 6px) auto auto 0;
@@ -962,277 +900,137 @@ noscript a,
   z-index: 1;
   pointer-events: none;
 }
-@media (max-width: 520px) {
-  #open-directory {
-    padding: 0;
-    width: 44px;
-  }
-  #open-directory span {
-    display: none;
-  }
-}
-@media (min-width: 1050px) {
-  main {
-    bottom: 108px;
-  }
-}
 
-#shore-nav,
-#fuel-nav,
+:is(#shore-nav, #fuel-nav, #shore-nav > div, #shore-nav label) {
+  display: flex;
+  align-items: center;
+}
+#shore-nav > div, #fuel-nav ui-segmented-control { flex: 1; min-width: 0; }
+#fuel-nav ui-segmented-control { margin-inline: 2px 6px; font-size: 14px; }
+#shore-nav label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  gap: 4px;
+  font-weight: 600;
+}
+#shore-nav span { overflow: hidden; text-overflow: ellipsis; }
+#shore-nav label svg { flex: none; width: 16px; }
+#shore-nav label:focus-within { border-radius: var(--radius-pill); box-shadow: var(--focus-ring); }
+/* The stop picker already names the current place. */
+body:has(#shore-nav:not([hidden])) #panorama { display: none; }
+
+/* Walking and riding: where you are, a way back, and the stick. */
+.roaming :is(.brand, #reset) { display: none; }
 #walk-nav {
   position: fixed;
   z-index: 2;
+  top: var(--top);
+  left: var(--left);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
+  max-width: calc(100% - var(--left) - var(--right));
+  color: white;
+  text-shadow: 0 1px 8px rgb(8 38 54 / 80%);
+}
+#leave-walk {
+  flex: none;
+  width: 44px;
+  background: rgb(13 30 42 / 46%);
+  backdrop-filter: blur(14px);
+}
+@media (hover: hover) { #leave-walk:hover { background: rgb(13 30 42 / 76%); } }
+#walk-area {
+  overflow: hidden;
+  font: 600 17px/1.3 var(--font-sans);
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-#fuel-nav ui-segmented-control-item {
-  padding-inline: clamp(8px, 2.4vw, 24px);
-  width: auto;
-}
-#leave-shore,
-#leave-fuel,
-#leave-walk {
-  background: var(--glass);
-  box-shadow: var(--shadow-md);
-}
-#leave-walk {
-  backdrop-filter: blur(14px);
-  padding: 0 14px 0 11px;
-  gap: 6px;
-}
-.walk-pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 16px;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-md);
-}
-.walk-pill strong {
-  font-weight: 600;
-  color: var(--color-ink);
-}
+/* The keys show until just after the first steps. */
+body:not(.roaming) .walk-hint { display: none; }
 .walk-hint {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-ink-muted);
-  padding-left: 10px;
-  border-left: 1px solid var(--color-border);
+  position: fixed;
+  z-index: 1;
+  color: white;
+  text-shadow: 0 1px 8px rgb(8 38 54 / 90%);
+  pointer-events: none;
+  bottom: calc(var(--dock-bottom) + 18px);
+  left: 50%;
+  translate: -50%;
+  font-size: 15px;
+  white-space: nowrap;
+  transition: opacity 400ms ease-out 2s;
 }
+.learned .walk-hint { opacity: 0; }
+/* The controls leave once the visitor is under way and return at once. */
+.roaming :is(#walk-nav, #dock) { transition: opacity 150ms ease-out, visibility 0s; }
+.moving :is(#walk-nav, #dock) {
+  opacity: 0;
+  transition: opacity 400ms ease-out 700ms, visibility 0s 1.1s;
+}
+@media (hover: none) { .moving :is(#walk-nav, #dock) { visibility: hidden; } }
+.moving :is(#walk-nav, #dock):is(:hover, :focus-within),
+body:has(#more:popover-open) #dock { opacity: 1; visibility: visible; transition: opacity 150ms ease-out; }
+
+/* Thumbs start the stick anywhere in the lower left of the screen. */
 #walk-pad {
   position: fixed;
-  left: var(--pad);
-  bottom: calc(var(--pad) + 66px + env(safe-area-inset-bottom));
-  z-index: 2;
-  width: 112px;
-  height: 112px;
+  z-index: 1;
+  inset: 45% 50% 0 0;
   display: none;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-md);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }
-#walk-pad.active {
-  box-shadow: var(--shadow-lg), 0 0 0 2px var(--color-accent-bright);
+#walk-pad > div {
+  position: absolute;
+  left: calc(var(--left) + 56px);
+  top: calc(100% - var(--dock-bottom) - 56px);
+  width: 112px;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 255 255 / 55%);
+  background: rgb(13 30 42 / 16%);
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
 }
+#walk-pad.active > div { opacity: 1; }
 #walk-pad svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  fill: var(--color-ink-muted);
+  fill: white;
   stroke: none;
-  opacity: 0.42;
-  pointer-events: none;
+  opacity: 0.7;
 }
 #walk-puck {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--color-primary);
-  border: 2px solid rgb(255 255 255 / 72%);
-  box-shadow: 0 4px 14px rgba(15, 38, 56, 0.28);
-  pointer-events: none;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 2px 10px rgb(15 38 56 / 28%);
   will-change: transform;
 }
-body.touch-walk #walk-pad {
-  display: grid;
-}
-@media (pointer: coarse), (max-width: 740px) {
-  #walk-pad {
-    display: grid;
-  }
-  .walk-hint {
-    display: none;
-  }
-}
-@media (max-width: 740px) {
-  #walk-pad {
-    bottom: calc(112px + env(safe-area-inset-bottom));
-  }
-}
-@media (max-height: 540px) {
-  #walk-pad {
-    width: 96px;
-    height: 96px;
-    bottom: calc(52px + env(safe-area-inset-bottom));
-  }
-  #walk-puck {
-    width: 38px;
-    height: 38px;
-  }
-}
+@media (pointer: coarse), (max-width: 740px) { #walk-pad { display: block; } }
+/* Out from under the thumbs, and clear of the stick. */
+@media (pointer: coarse), (max-width: 740px) { .walk-hint { top: calc(var(--top) + 64px); bottom: auto; } }
+@media (pointer: coarse) { body:not(.riding) .walk-hint { display: none; } }
+body.touch-walk #walk-pad { display: block; }
+
 #explore-pub {
   background: var(--color-primary);
   padding: 0 16px;
   margin-top: 9px;
   color: white;
-}
-/* Keep the walker visible above the footer on short landscape screens. */
-@media (min-width: 550px) and (max-height: 540px) {
-  #walk-nav {
-    left: auto;
-    right: var(--pad);
-    bottom: 4px;
-    transform: none;
-  }
-  .walk-hint {
-    display: none;
-  }
-}
-/* On short screens, put Places beside the sky controls when the bottom
-   centre is occupied by a pin or navigation. */
-@media (max-height: 440px) {
-  #open-directory {
-    top: calc(var(--pad) + 4px);
-    right: calc(var(--pad) + 216px);
-  }
-  .brand {
-    max-width: calc(100% - 340px);
-  }
-}
-@media (max-height: 440px) and (max-width: 520px) {
-  .brand {
-    max-width: calc(100% - 268px);
-  }
-}
-@media (max-width: 560px) and (440px < height <= 540px) {
-  aside {
-    bottom: 110px;
-  }
-}
-@media (max-height: 330px) {
-  body {
-    --pad: 6px;
-  }
-}
-@media (max-width: 480px) and (max-height: 440px) {
-  #fuel-nav,
-  #shore-nav {
-    left: var(--pad);
-    transform: none;
-  }
-  #walk-nav {
-    bottom: 4px;
-    right: var(--pad);
-    left: auto;
-    transform: none;
-  }
-}
-@media (max-width: 400px) and (max-height: 440px) {
-  #fuel-nav,
-  #shore-nav {
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-  body:has(#fuel-nav:not([hidden]), #shore-nav:not([hidden])) footer {
-    bottom: calc(60px + env(safe-area-inset-bottom));
-    padding-bottom: 0;
-  }
-  aside {
-    bottom: 60px;
-  }
-}
-@media (max-width: 380px) {
-  #shore-nav,
-  #fuel-nav,
-  #walk-nav {
-    font-size: 13px;
-    gap: 3px;
-  }
-  #fuel-nav ui-segmented-control-item {
-    padding-inline: 7px;
-  }
-}
-
-#shore-nav > div,
-#shore-nav label {
-  display: flex;
-  align-items: center;
-  border-radius: var(--radius-pill);
-  font-weight: 600;
-}
-#shore-nav > div {
-  padding: 4px;
-  background: var(--glass);
-  box-shadow: var(--shadow-md);
-}
-#shore-nav label {
-  position: relative;
-  justify-content: center;
-  gap: 8px;
-  min-width: clamp(132px, 41vw, 185px);
-  min-height: 44px;
-  background: var(--color-primary);
-  color: white;
-}
-#shore-nav span {
-  max-width: clamp(103px, 40vw, 190px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#shore-nav label:focus-within {
-  box-shadow: var(--focus-ring);
-}
-#shore-nav label svg {
-  width: 16px;
-}
-/* The stop picker already names the current place. */
-body:has(#shore-nav:not([hidden])) #panorama { display: none; }
-body:has(#shore-nav[hidden]):has(#panorama:not([hidden])) #world-tools {
-  top: calc(var(--pad) + env(safe-area-inset-top) + 118px);
-}
-
-/* Keep search available above the map while a stop selector, spot card or build card occupies the bottom row. */
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory {
-  inset: auto;
-  bottom: calc(max(var(--pad), 26px) + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  width: auto;
-  padding: 0 20px;
-  height: 48px;
-  gap: 9px;
-  box-shadow: var(--shadow-lg);
-}
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory span {
-  display: inline;
-}
-@media (max-width: 1049px) {
-  body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]) #open-directory {
-    bottom: calc(52px + env(safe-area-inset-bottom));
-  }
 }
 .pin.destination {
   --tint: var(--color-primary);
@@ -1245,43 +1043,6 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
   background: var(--color-primary);
   border: 1.5px solid white;
   inset: 3px 0;
-}
-
-#movement-hint {
-  display: none;
-}
-@media (min-width: 741px) and (any-pointer: fine) and (any-hover: hover) {
-  aside:has(#orbit[aria-pressed='false']:not([hidden])) + #movement-hint {
-    display: flex;
-    position: fixed;
-    z-index: 2;
-    bottom: calc(var(--search-bottom, max(var(--pad), 26px)) + 58px + env(safe-area-inset-bottom));
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-    max-width: calc(100% - 2 * (var(--pad) + 108px));
-    align-items: center;
-    gap: 4px;
-    padding-left: 18px;
-    color: white;
-    background: rgb(15 38 56 / 93%);
-    border-radius: 22px;
-    box-shadow: var(--shadow-md);
-  }
-  #movement-hint span {
-    padding-block: 8px;
-  }
-  #movement-hint button {
-    font-size: 1.25rem;
-  }
-  #movement-hint button:hover {
-    background: rgb(255 255 255 / 15%);
-  }
-}
-@media (max-width: 1049px) {
-  #movement-hint {
-    --search-bottom: 52px;
-  }
 }
 
 /* Exact 3D spot pin & share UI */
@@ -1307,17 +1068,6 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
   from { transform: translateY(-8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-body:has(#share-view-popover:popover-open) #share-view {
-  color: white;
-  background: var(--color-primary);
-}
-#share-view-popover {
-  inset: auto calc(var(--pad) + var(--control-diameter) + 12px) calc(var(--pad) + 64px) auto;
-  margin: 0;
-  width: min(312px, calc(100vw - var(--pad) * 2));
-  padding: 16px 18px;
-  border-radius: var(--radius-lg);
-}
 .share-head {
   display: flex;
   align-items: center;
@@ -1329,12 +1079,6 @@ body:has(#share-view-popover:popover-open) #share-view {
   min-height: 36px;
   font-size: 1.35rem;
   margin: -6px -8px -6px 0;
-}
-.share-note {
-  margin: 8px 0 0;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 1.45;
 }
 .share-actions {
   display: flex;
@@ -1371,11 +1115,6 @@ body:has(#share-view-popover:popover-open) #share-view {
   color: var(--color-success);
   margin-left: 2px;
 }
-#share-view-popover .share-status {
-  display: block;
-  margin: 8px 0 0;
-  min-height: 1.2em;
-}
 .share-fallback {
   margin-top: 10px;
 }
@@ -1395,53 +1134,6 @@ body:has(#share-view-popover:popover-open) #share-view {
   color: var(--color-ink);
   font: 500 12px/1 var(--font-mono);
 }
-@media (max-width: 740px) {
-  #share-view-popover {
-    inset: auto var(--pad) calc(112px + env(safe-area-inset-bottom)) auto;
-  }
-}
-@media (max-height: 540px) {
-  #share-view-popover {
-    inset: auto calc(var(--pad) + 110px) calc(52px + env(safe-area-inset-bottom)) auto;
-    max-width: calc(100vw - 2 * var(--pad) - 110px);
-    max-height: calc(100dvh - 52px - var(--pad) - env(safe-area-inset-bottom));
-    overflow-y: auto;
-  }
-  body:has(#north:not([hidden]), #reset:not([hidden])):has(#orbit:not([hidden])) #share-view-popover {
-    right: calc(var(--pad) + 156px);
-    max-width: calc(100vw - 2 * var(--pad) - 156px);
-  }
-}
-body:has(#spot-card:not([hidden]), #help-button[data-open]) #experience #movement-hint {
-  display: none;
-}
-
-/* Keep the map actions together, leaving the corner controls clear. */
-#island,
-#ride {
-  inset: auto auto calc(max(var(--pad), 26px) + env(safe-area-inset-bottom)) 50%;
-  transform: translateX(calc(-100% - 54px));
-  height: 48px;
-  gap: 9px;
-  padding: 0 18px;
-  box-shadow: var(--shadow-lg);
-}
-#ride {
-  width: 100px;
-  justify-content: center;
-  transform: translateX(-50%);
-}
-body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden]), #spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) :is(#island, #ride) {
-  display: none;
-}
-body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#spot-card[hidden]):has(#build-card[hidden]):has(main[hidden]) #open-directory {
-  transform: translateX(54px);
-}
-@media (max-width: 1049px) {
-  #island, #ride { bottom: calc(52px + env(safe-area-inset-bottom)); }
-}
-
-#experience.wide aside + #movement-hint { display: none !important; }
 #build-error {
   position: fixed;
   z-index: 3;
@@ -1472,30 +1164,6 @@ body:has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#walk-nav[hidden]):has(#
   font-size: 1.25rem;
   color: #5c1f16;
 }
-#world-tools {
-  position: fixed;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#world-tools {
-  left: var(--pad);
-  top: calc(var(--pad) + env(safe-area-inset-top) + 68px);
-}
-#world-tools button {
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-lg);
-  font-size: 13px;
-  font-weight: 600;
-}
-#world-tools button { gap: 5px; padding: 0 13px; }
-#world-tools svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-@media (max-width: 359px) {
-  #world-tools button { padding: 0 10px; }
-}
-body:has(#spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])) #world-tools { display: none; }
 #help-panel .chat-setting {
   display: flex;
   justify-content: space-between;
@@ -1536,4 +1204,20 @@ body:has(#spot-card:not([hidden]), #build-card:not([hidden]), main:not([hidden])
   border: 0;
   border-radius: var(--radius-xs);
   padding: 8px;
+}
+
+p, dd { text-wrap: pretty; }
+#spot-card { text-wrap: balance; }
+#map-steps { display: flex; gap: 8px; margin-bottom: 4px; }
+#map-steps button { flex: 1; font-size: 14px; background: var(--color-surface-tint); }
+#map-steps [aria-pressed='true'] { color: white; background: var(--color-primary); }
+/* On a phone the pin's card takes the place of the bar. */
+@media (max-width: 740px) {
+  body:has(#spot-card:not([hidden])) { --above-dock: var(--dock-bottom); }
+  body:has(#spot-card:not([hidden])) #dock { display: none; }
+}
+/* Short screens in landscape: a card takes the left, so the dock steps aside. */
+@media (max-height: 540px) and (orientation: landscape) {
+  main { max-width: 54%; bottom: var(--dock-bottom); }
+  body:has(:is(#spot-card, main):not([hidden])) #dock { display: none; }
 }
