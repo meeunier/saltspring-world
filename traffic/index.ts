@@ -49,6 +49,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
   const root = new T.Group();
   root.name = 'Light traffic';
   root.userData.ignorePick = true;
+  root.visible = false;
   scene.add(root);
   const camera = new T.PerspectiveCamera(), frustum = new T.Frustum(), view = new T.Matrix4(), ball = new T.Sphere(undefined, 4);
   const hidden = (x: number, z: number) => {
@@ -129,7 +130,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
   const focus: Focus = { x: 0, z: 0, near: 110, far: 330 };
   const turn = new T.Quaternion(), tilt = new T.Quaternion(), matrix = new T.Matrix4(), part = new T.Matrix4(), aim = new T.Vector3();
   const euler = new T.Euler(0, 0, 0, 'YXZ'), colour = new T.Color(), at = new T.Vector3(), one = new T.Vector3(1, 1, 1);
-  let last = NaN, settled = false;
+  let last = NaN, settled = false, casting = !few;
 
   // The village arrives on its own. Read its roads the first time they are near.
   function readHarbour() {
@@ -142,7 +143,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
 
   // Returns true when shadows are left behind.
   function empty() {
-    const cast = !few && crew.some((c) => c.car);
+    const cast = casting && crew.some((c) => c.car);
     for (const c of crew) c.car = undefined;
     towns[town].clear();
     terrain.obstacles.movers.length = 0;
@@ -200,6 +201,14 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
       const reach = Math.min(420, aim.y < -0.05 ? eye.position.y / -aim.y : 90);
       const x = person?.x ?? eye.position.x + aim.x * reach, z = person?.z ?? eye.position.z + aim.z * reach;
       if (Math.hypot(x - focus.x, z - focus.z) > 160) shadow = empty() || shadow;
+      // The shadow map only updates on request. From high up, cars do without
+      // shadows rather than redraw the whole village for them every frame.
+      const casts = !few && eye.position.y - ground(x, z) < 90;
+      if (casts !== casting) {
+        casting = casts;
+        shadow = true;
+        for (const { shell, wheels } of fleet) shell.castShadow = wheels.castShadow = casts;
+      }
       focus.x = x;
       focus.z = z;
       if (person) {
@@ -208,7 +217,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
       } else people.length = 0;
       const sim = towns[town], wanted = fulford ? 3 : crew.length;
       sim.update(dt, focus, people);
-      for (const c of crew) if (c.car && !sim.cars.includes(c.car)) c.car = undefined;
+      for (const c of crew) if (c.car && !sim.cars.includes(c.car)) { c.car = undefined; shadow ||= casting; }
       // Start with cars already on the road. Later ones drive in from out of sight.
       for (const c of crew) {
         if (c.car || sim.cars.length >= wanted) continue;
@@ -233,7 +242,8 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
             const solid = solids[c.id] ??= { x: 0, z: 0, dx: 0, dz: 1, length: 0, width: 0, bottom: 0, top: 0 };
             Object.assign(solid, { x: car.x, z: car.z, dx: Math.sin(car.heading), dz: Math.cos(car.heading), length: car.size[0] / 2, width: car.size[1] / 2 - 0.08, bottom: c.y - 0.6, top: c.y + 1.6 });
             terrain.obstacles.movers.push(solid);
-            if (!few && car.speed > 0.05 && Math.hypot(car.x - eye.position.x, car.z - eye.position.z) < 90) shadow = true;
+            // Around a walker the map reaches 68 m each way. Map views see further.
+            if (casting && car.speed > 0.001 && (!person || Math.hypot(car.x - x, car.z - z) < 130)) shadow = true;
           }
           for (let k = 0; k < 4; k++) {
             const forward = k < 2, side = k % 2 ? -1 : 1;

@@ -191,6 +191,22 @@ test('the first frame places every car and leaves no broken wheels', () => {
     cars.root.traverse((mesh) => { if (mesh.isInstancedMesh) assert.ok(mesh.instanceMatrix.array.every(Number.isFinite), mesh.name); });
   }
   assert.ok(cars.crew.filter((c) => c.car).length > 5);
+  // A car that moves or leaves must not leave its shadow behind.
+  assert.equal(cars.update(camera, 12.048, 1, undefined), true, 'Moving shadows follow in map views');
+  const { ganges } = cars.towns;
+  for (const c of ganges.cars) c.speed = 0;
+  ganges.cars.splice(0, 1);
+  assert.equal(cars.update(camera, 12.048, 1, undefined), true, 'A parked car takes its shadow with it');
+  camera.position.y = 250;
+  camera.lookAt(-30, 5, 440);
+  const casts = () => cars.root.children.some((mesh) => mesh.castShadow);
+  assert.equal(casts(), true);
+  assert.equal(cars.update(camera, 12.064, 1, undefined), true);
+  assert.equal(casts(), false, 'No car shadows from high up');
+  assert.equal(cars.update(camera, 12.08, 1, undefined), false);
+  camera.position.y = 60;
+  camera.lookAt(-30, 5, 440);
+  cars.update(camera, 12.096, 1, undefined);
   assert.equal(cars.stop(), true, 'Their shadows need clearing');
   assert.equal(cars.stop(), false);
 });
