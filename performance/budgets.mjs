@@ -1,7 +1,7 @@
 // Provisional ceilings for the public build. Keep the existing large
 // exports from setting a precedent for every new building or animal.
 const limits = {
-  bytes: 52_000_000, jsGzip: 1_025_000, entryGzip: 228_000,
+  bytes: 52_000_000, jsGzip: 1_065_000, entryGzip: 228_000,
   triangles: 1_680_000, primitives: 285, pixels: 88_000_000,
 };
 const defaults = { bytes: 1_000_000, triangles: 50_000, primitives: 42, maxSide: 2048, pixels: 4_194_304 };

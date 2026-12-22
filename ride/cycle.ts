@@ -1,40 +1,15 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createPedestrian } from '../walk/pedestrian.ts';
-import { dressRider } from './hippie.ts';
-import { WHEEL_RADIUS, WHEELBASE, type Bike } from './bike.ts';
+import { machines, type Bike } from './bike.ts';
+import { ball, block, pipe, ring, tube, v, type Kit, type P } from './parts.ts';
+import type { Rider } from './rider.ts';
 
-type P = [number, number, number];
-const v = (p: P) => new T.Vector3(...p);
+const { base: WHEELBASE, radius: WHEEL_RADIUS } = machines.bicycle;
 const axle = WHEELBASE / 2;
 const headTop: P = [0, 0.93, 0.33], headLow: P = [0, 0.74, 0.39];
 const cranks: P = [0, 0.29, -0.1];
 const crankLength = 0.165;
 const grip: P = [0.3, 1.1, 0.185];
 const hips: P = [0, 0.99, -0.27];
-
-// A soft sky, tree line and road for the paint and metal to reflect. The map
-// has no scene environment, and unlit metal would render black.
-function surroundings() {
-  const w = 128, h = 64, data = new Uint8Array(w * h * 4);
-  const sky = new T.Color('#7fa9cf'), haze = new T.Color('#eef3f4'), trees = new T.Color('#2c3b2d'), road = new T.Color('#6d6b66');
-  const tint = new T.Color();
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const up = (j + 0.5) / h * 2 - 1, turn = (i / w) * Math.PI * 2;
-      const ridge = 0.1 + 0.05 * Math.sin(turn * 3) + 0.035 * Math.sin(turn * 11 + 1);
-      if (up > ridge) tint.copy(haze).lerp(sky, Math.min(1, (up - ridge) * 1.7));
-      else tint.copy(trees).lerp(road, T.MathUtils.smoothstep(-up, 0, 0.16));
-      const glare = up > 0 ? Math.exp(-((up - 0.6) ** 2 * 30 + (Math.cos(turn) - 1) ** 2 * 12)) : 0;
-      data.set([tint.r, tint.g, tint.b].map((c) => Math.min(255, (Math.sqrt(c) * 0.86 + glare) * 255)).concat(255), (j * w + i) * 4);
-    }
-  const map = new T.DataTexture(data, w, h);
-  map.mapping = T.EquirectangularReflectionMapping;
-  map.colorSpace = T.SRGBColorSpace;
-  map.magFilter = map.minFilter = T.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-}
 
 function weave() {
   const canvas = document.createElement('canvas');
@@ -59,55 +34,13 @@ function weave() {
   return map;
 }
 
-function tube(from: P, to: P, radius: number, end = radius, sides = 16) {
-  const a = v(from), b = v(to);
-  const shape = new T.CylinderGeometry(end, radius, a.distanceTo(b), sides);
-  shape.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
-  return shape.translate(...a.lerp(b, 0.5).toArray());
-}
-function pipe(points: P[], radius: number, sides = 12, segments = 32) {
-  return new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v)), segments, radius, sides);
-}
-function ball(at: P, scale: P, detail = 16) {
-  return new T.SphereGeometry(1, detail, Math.ceil(detail * 0.7)).scale(...scale).translate(...at);
-}
-function block(at: P, size: P, turn: P = [0, 0, 0]) {
-  return new T.BoxGeometry(...size).applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...turn))).translate(...at);
-}
-// Wheels and rings turn in the YZ plane.
-const ring = (radius: number, thickness: number, sides = 12, arc = Math.PI * 2, segments = 72) =>
-  new T.TorusGeometry(radius, thickness, sides, segments, arc).rotateY(Math.PI / 2);
-
-export function createCycle() {
-  const envMap = surroundings();
-  const physical = (color: string, metalness: number, roughness: number, extra: T.MeshPhysicalMaterialParameters = {}) =>
-    new T.MeshPhysicalMaterial({ color, metalness, roughness, envMap, envMapIntensity: 0.9, ...extra });
+export function createCycle(kit: Kit, rider: Rider) {
+  const { physical, assemble, group, decal, chrome, alloy, black, rubber, lens, tail } = kit;
   const paint = physical('#17504d', 0.35, 0.38, { clearcoat: 1, clearcoatRoughness: 0.07 });
   const cream = physical('#d9cfb6', 0.05, 0.4, { clearcoat: 0.8, clearcoatRoughness: 0.12 });
-  const chrome = physical('#c9ced2', 1, 0.2);
-  const alloy = physical('#8d9296', 0.95, 0.36);
-  const black = physical('#17191b', 0.15, 0.5);
-  const rubber = physical('#1a1a19', 0, 0.92);
   const leather = physical('#6f4223', 0, 0.56, { sheen: 0.4 });
   const wicker = physical('#ffffff', 0, 0.8, { map: weave(), side: T.DoubleSide });
   const brass = physical('#c99c45', 1, 0.24);
-  const lens = new T.MeshBasicMaterial({ color: '#fff3d4' });
-  const tail = new T.MeshBasicMaterial({ color: '#d8261c' });
-  const materials = [paint, cream, chrome, alloy, black, rubber, leather, wicker, brass];
-
-  function assemble(parent: T.Object3D, parts: [T.Material, T.BufferGeometry[]][]) {
-    for (const [material, shapes] of parts) {
-      const mesh = new T.Mesh(mergeGeometries(shapes.map((s) => s.index ? s.toNonIndexed() : s)), material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      parent.add(mesh);
-    }
-  }
-  const group = (parent: T.Object3D, at: P = [0, 0, 0]) => {
-    const g = new T.Group();
-    g.position.set(...at);
-    parent.add(g);
-    return g;
-  };
 
   const root = new T.Group();
   root.name = 'bicycle';
@@ -271,116 +204,20 @@ export function createCycle() {
     return pedal;
   });
 
-  const rider = createPedestrian();
-  const figure = rider.root;
-  figure.children[0].visible = false;
-  frame.add(figure);
-  const { joints } = rider;
-  const outfit = dressRider(rider, { physical, assemble });
-  materials.push(...outfit.materials);
-
-  // Hands wrap the grips in both views. The sleeves are only for the
-  // view over the bars, where the rider's own arms would cross the camera.
-  const sleeves = group(front);
-  for (const s of [-1, 1]) {
-    const hand = group(front, [s * grip[0], grip[1], grip[2]]);
-    // Turn local X along the grip, pointing outward.
-    hand.rotation.y = s * 0.71;
-    const fingers = [-0.03, -0.01, 0.01, 0.03].map((x, i) =>
-      new T.TorusGeometry(0.0265, 0.0098 - i * 0.0003, 10, 20, 3.7).rotateY(Math.PI / 2).rotateX(-1.35).translate(s * x, 0, 0));
-    assemble(hand, [
-      [outfit.skin, [
-        ...fingers,
-        ball([0, 0.019, -0.03], [0.047, 0.02, 0.043], 20),
-        ball([s * -0.034, -0.004, -0.032], [0.016, 0.016, 0.034]),
-        tube([0, 0.012, -0.05], [0, 0.016, -0.105], 0.031, 0.029, 20),
-      ]],
-      ...outfit.beads.map((bead, i): [T.Material, T.BufferGeometry[]] => [bead, [
-        ring(0.0315, 0.0038, 8, Math.PI * 2, 28).rotateY(Math.PI / 2).translate(0, 0.0155, -0.088 - i * 0.0085),
-      ]]),
-    ]);
-    const cuff: P = [s * 0.232, grip[1] + 0.015, 0.105];
-    const elbow: P = [s * 0.27, 0.98, -0.24];
-    const along = (t: number): P => cuff.map((c, i) => c + (elbow[i] - c) * t) as P;
-    // Folds where the cloth gathers above the cuff.
-    assemble(sleeves, [
-      [outfit.shirt, [tube(along(0.08), along(1.45), 0.041, 0.064, 24), ...[0.12, 0.2, 0.3, 0.44].map((t, i) =>
-        ball(along(t), [0.046 + i * 0.0025, 0.044 + i * 0.002, 0.017], 20))]],
-      [outfit.skin, [tube(along(-0.06), along(0.14), 0.029, 0.033, 24)]],
-    ]);
-  }
-
-  const patch = document.createElement('canvas');
-  patch.width = patch.height = 64;
-  const soft = patch.getContext('2d')!;
-  function glowMap(color: string) {
-    const fade = soft.createRadialGradient(32, 32, 0, 32, 32, 32);
-    fade.addColorStop(0, `rgba(${color},.9)`);
-    fade.addColorStop(0.5, `rgba(${color},.32)`);
-    fade.addColorStop(1, `rgba(${color},0)`);
-    soft.clearRect(0, 0, 64, 64);
-    soft.fillStyle = fade;
-    soft.fillRect(0, 0, 64, 64);
-    const copy = document.createElement('canvas');
-    copy.width = copy.height = 64;
-    copy.getContext('2d')!.drawImage(patch, 0, 0);
-    return new T.CanvasTexture(copy);
-  }
-  const decal = (color: string, w: number, d: number, z: number, blending: T.Blending) => {
-    const mesh = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({
-      map: glowMap(color), transparent: true, depthWrite: false, blending, polygonOffset: true, polygonOffsetFactor: -3,
-    }));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(0, 0.03, z);
-    root.add(mesh);
-    return mesh;
-  };
-  const contact = decal('8,14,20', 0.42, 1.75, 0, T.NormalBlending);
+  const sleeves = rider.grips(front, grip, 0.71, [0.27, 0.98, -0.24]);
+  const contact = decal(root, '8,14,20', 0.42, 1.75, 0, T.NormalBlending);
   contact.material.opacity = 0.62;
-  const beam = decal('255,226,170', 3.2, 8, 5.2, T.AdditiveBlending);
+  const beam = decal(root, '255,226,170', 3.2, 8, 5.2, T.AdditiveBlending);
 
-  const target = new T.Vector3(), hip = new T.Vector3(...hips), shoulder = new T.Vector3();
-  const turned = new T.Quaternion();
-  const TORSO = 0.33;
-  // Bend two bones in the rider's fore-and-aft plane to reach a pedal or grip.
-  function reach(dy: number, dz: number, upper: number, lower: number, bend: 1 | -1) {
-    const length = Math.min(Math.hypot(dy, dz), (upper + lower) * 0.998);
-    const direction = Math.atan2(-dz, -dy);
-    const inner = Math.acos((upper * upper + length * length - lower * lower) / (2 * upper * length));
-    const fold = Math.PI - Math.acos((upper * upper + lower * lower - length * length) / (2 * upper * lower));
-    return { root: direction - bend * inner, joint: bend * fold };
-  }
-  function pose(bike: Bike, cockpit: boolean) {
-    joints.pelvis.position.copy(hip);
-    joints.pelvis.rotation.set(0, 0, 0);
-    joints.torso.rotation.set(TORSO, 0, 0);
-    joints.head.rotation.set(-TORSO * 0.9, bike.steer * 0.7, 0);
-    [joints.leftHip, joints.rightHip].forEach((thigh, i) => {
-      const s = i ? -1 : 1;
-      const shin = i ? joints.rightKnee : joints.leftKnee, foot = i ? joints.rightAnkle : joints.leftAnkle;
-      // The crank turns forward over the top.
-      const y = cranks[1] + s * crankLength * Math.cos(bike.crank) + 0.115;
-      const z = cranks[2] + s * crankLength * Math.sin(bike.crank) - 0.045;
-      const leg = reach(y - hips[1], z - hips[2], 0.42, 0.37, 1);
-      thigh.rotation.set(leg.root, 0, s * 0.035);
-      shin.rotation.x = leg.joint;
-      foot.rotation.x = 0.12 - leg.root - leg.joint;
-    });
-    turned.setFromAxisAngle(axis, bike.steer);
-    [joints.leftShoulder, joints.rightShoulder].forEach((upper, i) => {
-      const s = i ? -1 : 1;
-      target.set(s * (grip[0] - 0.01), grip[1] + 0.03, grip[2] - 0.075).sub(v(headLow)).applyQuaternion(turned).add(v(headLow));
-      // Work in the torso's own frame, above the hips.
-      shoulder.copy(target).sub(hip).sub(new T.Vector3(0, 0.08, 0)).applyAxisAngle(new T.Vector3(1, 0, 0), -TORSO);
-      const arm = reach(shoulder.y - 0.412, shoulder.z + 0.004, 0.265, 0.262, -1);
-      upper.rotation.set(arm.root, 0, Math.atan2(shoulder.x - s * 0.214, 0.5));
-      (i ? joints.rightElbow : joints.leftElbow).rotation.x = arm.joint;
-    });
-    figure.visible = !cockpit;
-    sleeves.visible = cockpit;
-  }
+  const turned = new T.Quaternion(), pivot = v(headLow);
+  const hold = (s: number, steer: number) => {
+    turned.setFromAxisAngle(axis, steer);
+    return v([s * (grip[0] - 0.01), grip[1] + 0.03, grip[2] - 0.075]).sub(pivot).applyQuaternion(turned).add(pivot).toArray();
+  };
+  // The crank turns forward over the top.
+  const foot = (s: number, turn: number): P => [s * 0.13, cranks[1] + s * crankLength * Math.cos(turn) + 0.115, cranks[2] + s * crankLength * Math.sin(turn) - 0.045];
 
-  function update(bike: Bike, cockpit: boolean, sprint: boolean, phase: number, seconds: number, dt: number) {
+  function update(bike: Bike, cockpit: boolean, sprint: boolean, phase: number) {
     root.position.set(bike.x, bike.y, bike.z);
     root.rotation.set(-bike.pitch, bike.heading, 0, 'YXZ');
     lean.rotation.z = bike.lean;
@@ -389,19 +226,25 @@ export function createCycle() {
     rearWheel.rotation.x = frontWheel.rotation.x = bike.wheel;
     crank.rotation.x = bike.crank;
     for (const p of pedals) p.rotation.x = -bike.crank;
-    pose({ ...bike, steer: -bike.steer }, cockpit);
+    rider.sit({ hips, back: 0.33, gaze: -bike.steer * 0.7, feet: [foot(1, bike.crank), foot(-1, bike.crank)], hands: [hold(1, -bike.steer), hold(-1, -bike.steer)] });
+    rider.figure.visible = !cockpit;
+    sleeves.visible = cockpit;
     display(bike.speed, sprint);
-    outfit.blow(bike.speed, seconds, bike.lean, dt);
     const dark = T.MathUtils.smoothstep(phase, 0.5, 1.8);
     beam.visible = dark > 0 && bike.wheelie < 0.2;
     beam.material.opacity = dark * 0.5;
-    for (const m of materials) m.envMapIntensity = 0.9 - 0.38 * phase;
   }
   // Riding coordinates of a point on the machine, for the camera.
   const place = (point: P, out: T.Vector3) => {
     root.updateMatrixWorld(true);
     return out.set(...point).applyMatrix4(rear.matrixWorld);
   };
-  return { root, update, place };
+  return { root, saddle: frame, update, place };
 }
-export type Cycle = ReturnType<typeof createCycle>;
+export type Machine = {
+  root: T.Group;
+  // What the rider sits on, so they lean and lift together.
+  saddle: T.Object3D;
+  update: (bike: Bike, cockpit: boolean, sprint: boolean, phase: number) => void;
+  place: (point: P, out: T.Vector3) => T.Vector3;
+};
