@@ -93,6 +93,10 @@ export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' |
         float joint = smoothstep(.93,1.,fract(tile.y)) * aa.y;
         float boards = surfacePos.y / .19;
         float siding = smoothstep(.84,1.,fract(boards)) * (1.-smoothstep(.05,.6,fwidth(boards)));
+        // Weather broad walls and roofs with fine blotches and faint runs.
+        vec3 fleck=texture2D(marks,uvMark/3.1).rgb-.5;
+        float runs=texture2D(marks,vec2(dot(surfacePos.xz,vec2(.71,.7)),surfacePos.y*.09)*.34).b-.5;
+        outgoingLight*=1.+.13*fleck.g+.07*fleck.b+.11*runs*(1.-abs(n.y));
         outgoingLight *= .98+.093*flecks-mix(.35*siding,.22*course+.13*joint,smoothstep(.15,.72,abs(n.y)));
       `
             : `

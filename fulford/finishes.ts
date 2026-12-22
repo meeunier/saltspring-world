@@ -1,5 +1,33 @@
 import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
+import { closeGround, closeGroundShader, reliefShader, sheenShader } from '../street/ground.ts';
+
+// The same photographs as the Ganges streets, in the model's metre grid.
+const broad = `
+      float near = closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
+      vec3 tone = vec3(texture2D(shore,pt.xz/29.).b,texture2D(shore,pt.zx/17.).g,texture2D(shore,pt.xz/23.+.4).r)-vec3(.32,.37,.25);
+      vec3 speck = texture2D(shore,pt.xz/6.1).gbr-vec3(.37,.32,.25);`;
+const asphalt = `${broad}
+      // Lane paint is part of the model and keeps its own colour.
+      float bare = 1.-smoothstep(.05,.16,max(vColor.r,vColor.g)-vColor.b);
+      bare *= 1.-smoothstep(.3,.5,vColor.r);
+      float stone = asphaltGrain(pt.xz,.5+tone.b*1.7);
+      vec3 worn = vec3(.140,.140,.137)*(1.+.7*tone.r+.5*tone.g+.2*speck.g)*(.6+.4*pow(stone,1.35));
+      vec3 marked = vColor.rgb*(.62+.5*smoothstep(.4,1.,stone));
+      diffuseColor.rgb = mix(diffuseColor.rgb,mix(marked,worn,bare),near);
+      groundRelief = near*stone*.0042;
+      tarSheen = near*bare;
+      grain = mix(grain,0.,near);`;
+const gravel = `${broad}
+      vec3 chips = untiled(litterMap,pt.xz/1.7,.5+speck.r);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vColor.rgb*(.35+1.7*dot(chips,vec3(.6,.6,.3))+.35*asphaltGrain(pt.xz*1.3,.5+tone.r)),near*.85);
+      groundRelief = near*chips.r*.012;
+      grain = mix(grain,0.,near);`;
+const meadow = `${broad}
+      vec3 living = mix(turfColour(pt.xz,tone,speck),woodsColour(pt.xz,tone,speck),smoothstep(-.05,.3,tone.r+.8*tone.b));
+      diffuseColor.rgb = mix(diffuseColor.rgb,living,near);
+      groundRelief = near*dot(living,vec3(.05));
+      grain = mix(grain,0.,near);`;
 
 // The textures come from the Hastings House and marina studies. The atlas
 // contains visibility at each facade, aligned with the Blender UV islands.
@@ -49,7 +77,9 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       metalness: kind === 'steel' ? 0.46 : 0,
     });
     obj.material = material;
-    obj.receiveShadow = obj.castShadow = true;
+    obj.receiveShadow = true;
+    // The gentle grades would only shade themselves, in ridges a texel wide.
+    obj.castShadow = !ground;
     if (kind === 'bulbs') {
       material.emissive.set(0xffbf65);
       material.emissiveIntensity = 2.2;
@@ -91,7 +121,8 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
         : kind === 'meadow'
           ? `
       grain = texture2D(shore,pt.xz/4.4).r;
-      diffuseColor.rgb *= (.42+grain)*(.67+.56*texture2D(shore,pt.xz/36.).r);`
+      diffuseColor.rgb *= (.42+grain)*(.67+.56*texture2D(shore,pt.xz/36.).r);
+      ${meadow}`
           : ground
             ? `
       // Mix two scales and rotate the fine aggregate to break up repeating grooves.
@@ -99,7 +130,8 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       grain = mix(texture2D(shore,pt.xz/3.6).g, texture2D(shore,fine/1.43).g, .62);
       float mottling = texture2D(shore,pt.xz/29.).b;
       float wear = texture2D(shore,pt.zx/9.).g;
-      diffuseColor.rgb *= (.48 + .54*grain + .29*mottling + .28*wear);`
+      diffuseColor.rgb *= (.48 + .54*grain + .29*mottling + .28*wear);
+      ${kind === 'asphalt' ? asphalt : gravel}`
             : kind === 'roof'
               ? `
       grain = texture2D(cladding,uvM/4.5).g;
@@ -113,7 +145,7 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       // The map places the harbour several kilometres from its local
       // origin. Sample baked contact shadows in the model’s own metre grid.
       const siteOrigin = { value: root.getWorldPosition(new T.Vector3()) };
-      Object.assign(shader.uniforms, { shore, cladding, apron: floor, exposureMap: faces, siteOrigin });
+      Object.assign(shader.uniforms, ground ? closeGround : {}, { shore, cladding, apron: floor, exposureMap: faces, siteOrigin });
       const shared = 'varying vec3 pt; varying vec2 atlas,uvM;\n';
       shader.vertexShader =
         shared + 'uniform vec3 siteOrigin;\n' +
@@ -141,6 +173,7 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       shader.fragmentShader =
         shared +
         'uniform sampler2D shore,cladding,apron,exposureMap;\n' +
+        (ground ? closeGroundShader : '') +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -168,6 +201,10 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
           reflectedLight.indirectSpecular *= visibility;
         `,
           );
+      if (ground)
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader)
+          .replace('#include <opaque_fragment>', sheenShader + '#include <opaque_fragment>');
       if (timber) {
         shader.fragmentShader = shader.fragmentShader
           .replace(

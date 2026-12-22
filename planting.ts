@@ -163,7 +163,7 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
       `
       #include <color_vertex>
       if(color.r < 0.) vColor.rgb=vec3(.091,.058,.034);
-      else vColor.rgb*=mix(vec3(.4,.5,.63),vec3(1.37,1.16,.88),smoothstep(-.42,.45,position.y));
+      else vColor.rgb*=mix(vec3(.44,.5,.5),vec3(1.4,1.2,.84),smoothstep(-.42,.45,position.y));
     `,
     );
     if (tree) {
@@ -190,7 +190,7 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
         float bias = -2.03*(1.-smoothstep(58.,155.,vViewPosition.z));
         vec4 spray = texture2D(map, vMapUv, bias);
         float tone = max(.0, spray.r - .18);
-        spray.rgb *= vec3(.38,.47,.71) + vec3(1.83,1.51,.87)*tone;
+        spray.rgb *= vec3(.43,.48,.47) + vec3(1.86,1.56,.84)*tone;
         diffuseColor *= spray;
       `,
       )

@@ -18,6 +18,6 @@ You may download the included models with the project to run and test Salt Sprin
 
 ## Other materials
 
-The sheep and cat models incorporate CC0 work by Grab3D and Tevy. Material channels include CC0 Poly Haven wood, roof, plaster, grass, gravel, rock and rust textures. See [the build notices](notices.mjs) and [Poly Haven](https://polyhaven.com/license) for credits and source links. The font and meshoptimizer licences are in [licenses](licenses/). The build writes these notices to `dist/licenses.txt`.
+The sheep and cat models incorporate CC0 work by Grab3D and Tevy. Material channels include CC0 Poly Haven wood, roof, plaster, grass, asphalt, leaf litter, gravel, rock and rust textures. See [the build notices](notices.mjs) and [Poly Haven](https://polyhaven.com/license) for credits and source links. The font and meshoptimizer licences are in [licenses](licenses/). The build writes these notices to `dist/licenses.txt`.
 
 Third-party materials retain their own terms. Antoine Meunier reserves rights in the remaining original map assets, including rendered views. Contact him before reusing these assets outside the project.

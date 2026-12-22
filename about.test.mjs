@@ -10,7 +10,7 @@ const letter = readFileSync('about.html', 'utf8');
 test('the map links to a standalone letter with routes back into the island', () => {
   const map = readFileSync('index.html', 'utf8');
   const header = map.match(/<header>([\s\S]*?)<\/header>/)[1];
-  const help = map.match(/<ui-popover-content [^>]*id="help-panel">([\s\S]*?)<\/ui-popover-content>/)[1];
+  const help = map.match(/<section id="help-panel"[^>]*>([\s\S]*?)<\/section>/)[1];
   assert.match(header, /<h1>Salt Spring World<\/h1>/);
   assert.doesNotMatch(header, /href="\/about"/);
   assert.match(help, /<a [^>]*href="\/about">About this project/);

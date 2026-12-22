@@ -128,7 +128,7 @@ function crown(broad: boolean) {
       '#include <color_vertex>',
       `
       #include <color_vertex>
-      vColor.rgb*=mix(vec3(.29,.42,.53),vec3(1.32,1.25,1.06),smoothstep(.04,.94,uv.y));
+      vColor.rgb*=mix(vec3(.33,.42,.4),vec3(1.36,1.27,.98),smoothstep(.04,.94,uv.y));
     `,
     );
     // A horizontal canopy only contributes from above. Ease it in as
@@ -161,7 +161,7 @@ function crown(broad: boolean) {
         `
       vec3 brush=texture2D(fleck,vMapUv*vec2(.84,1.38)).rgb;
       float dappling=dot(brush,vec3(.32,.54,.14));
-      outgoingLight*=mix(vec3(.41,.59,.76),vec3(1.48,1.39,1.15),dappling);
+      outgoingLight*=mix(vec3(.46,.58,.56),vec3(1.5,1.41,1.06),dappling);
       outgoingLight+=vec3(.16,.104,.023)*smoothstep(.63,.8,brush.y*.7+brush.z*.3)*length(outgoingLight);
       #include <opaque_fragment>
     `,

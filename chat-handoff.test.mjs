@@ -14,7 +14,9 @@ const links = prompt => prompt.match(/https:\/\/\S+/g).map(url => new URL(url));
 test('one visible entry per context, with a remembered preference in help and no editor or prompt sheet', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(html, /id="help-panel"[^]*?id="chat-app"/);
-  assert.equal(html.match(/data-open-chat/g).length, 2);
+  // The dock, the More panel once a place takes over the dock, and a pinned spot.
+  assert.equal(html.match(/data-open-chat/g).length, 3);
+  assert.match(html, /<nav id="dock"[^]*?id="create-ai" data-open-chat[^]*?<\/nav>/);
   assert.doesNotMatch(html, /world-(editor|adjust|menu|swans|picking|size|count|heading)|build-prompt-dialog|chat-apps|Try in my world|Save changes|Copy prompt/);
 });
 
