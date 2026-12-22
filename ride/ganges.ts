@@ -3,6 +3,7 @@ import { projection, type Network, type Point, type Road, type Segment } from '.
 import { resolveWalkStep, walkGroundHeight } from '../walk/bounds.ts';
 import type { Ground, Surface } from './bike.ts';
 import { deckHeight } from './decks.ts';
+import type { Pose } from './journey.ts';
 
 // Everything drawn as a street, lot or path can be ridden, plus a verge around it.
 const cell = 6;
@@ -86,16 +87,22 @@ export function gangesGround(
 }
 
 // The closest point on a vehicle lane, facing the way the visitor was looking.
-export function nearestStreet(streets: Network, x: number, z: number, toward: number) {
-  let best: { x: number; z: number; heading: number } | undefined, distance = Infinity;
+// Some mapped lanes run up to a door, so skip steps and spots against a wall.
+export function nearestStreet(streets: Network, x: number, z: number, toward: number, clear: (p: Pose) => boolean = () => true) {
+  let best: Pose | undefined, distance = Infinity;
   for (const s of streets.lines) {
     if (s[6] <= 0) continue;
-    const [px, pz] = closest(s, x, z);
-    const d = Math.hypot(px - x, pz - z);
-    if (d >= distance) continue;
-    const heading = Math.atan2(s[2] - s[0], s[3] - s[1]);
-    distance = d;
-    best = { x: px, z: pz, heading: Math.cos(heading - toward) < 0 ? heading + Math.PI : heading };
+    const lane = Math.atan2(s[2] - s[0], s[3] - s[1]);
+    const heading = Math.cos(lane - toward) < 0 ? lane + Math.PI : lane;
+    const steps = Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 3) || 1;
+    const points = [closest(s, x, z)];
+    for (let i = 0; i <= steps; i++) points.push([s[0] + ((s[2] - s[0]) * i) / steps, s[1] + ((s[3] - s[1]) * i) / steps]);
+    for (const [px, pz] of points) {
+      const d = Math.hypot(px - x, pz - z), pose = { x: px, z: pz, heading };
+      if (d >= distance || !clear(pose)) continue;
+      distance = d;
+      best = pose;
+    }
   }
   return best && { ...best, distance };
 }
