@@ -1107,7 +1107,7 @@ async function start() {
     } catch (error) {
       pendingRide = undefined;
       console.error('Ride unavailable', error);
-      showBuildError('The bike couldn’t load. Try again.');
+      showBuildError('Ride couldn’t load. Try again.');
     }
   }
   function enterWalk(mode = 'walk') {
@@ -1115,7 +1115,7 @@ async function start() {
     if (!pedestrian) {
       clearSpotPin(false);
       link(mode);
-      walkPending.textContent = mode === 'ride' ? 'Preparing your bike…' : 'Preparing Walk…';
+      walkPending.textContent = `Preparing ${mode}…`;
       if (!document.getElementById('retry-detail')) walkPending.hidden = false;
       return;
     }

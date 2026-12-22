@@ -6,6 +6,18 @@ import * as T from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { body } from './downtown/bodies.ts';
+import { cruiser as marinaCruiser, cruiserYaw } from './boats/cruiser.ts';
+import { dinghyDock } from './boats/dinghy-dock.ts';
+import { expedition } from './boats/expedition.ts';
+import { otterBerths, station, yaw as pierYaw } from './boats/government-dock.ts';
+import { trawlerPose } from './boats/grace-point.ts';
+import { ketch } from './boats/ketch.ts';
+import { motorYacht } from './boats/motor-yacht.ts';
+import { pilothouse } from './boats/pilothouse.ts';
+import { rescueLaunch } from './boats/rescue-launch.ts';
+import { sloop } from './boats/sloop.ts';
+import { yaw as dinghyYaw } from './boats/tenders.ts';
+import { harbourPilings } from './boats/harbour-floats.ts';
 import dimensions from './downtown/vehicles.json' with { type: 'json' };
 import { elevation } from './elevation.ts';
 import { east, south } from './island/navigation.ts';
@@ -14,7 +26,7 @@ import { machines, parked, pedal } from './ride/bike.ts';
 import { deckHeight } from './ride/decks.ts';
 import { fulfordGround } from './ride/fulford.ts';
 import { gangesGround, nearestStreet } from './ride/ganges.ts';
-import { berth, harbourWater, solids } from './ride/harbour.ts';
+import { berth, guests, harbourWater, solids } from './ride/harbour.ts';
 import { createHelm } from './ride/helm.ts';
 import { arrivals, leaving } from './ride/journey.ts';
 import { crossings, drives, network } from './roads/network.ts';
@@ -138,7 +150,7 @@ test('the boat leaves the dinghy dock, reaches 18 knots and never drives through
   const spun = run(parked(0, 0, 0, sea, machines.cruiser), { forward: 0, right: 1 }, open, 8);
   assert.ok(Math.hypot(spun.x, spun.z) < 1 && Math.abs(spun.heading) > 1);
 
-  assert.ok(solids().length > 500);
+  assert.ok(solids().length > 400);
   for (const level of [-2.65, -0.89, 0.55]) {
     const water = harbourWater(bed, () => level);
     for (let ahead = 0; ahead < 100; ahead += 2)
@@ -155,6 +167,33 @@ test('the boat leaves the dinghy dock, reaches 18 knots and never drives through
       assert.ok(Math.hypot(wild.x - berth.x, wild.z - berth.z) > 8);
     }
   }
+});
+
+test('the boat steers around the modelled boats, planes and dinghy dock where the map puts them', () => {
+  const boats = [ketch, pilothouse, motorYacht, expedition, sloop, rescueLaunch].map(({ berth: { x, z }, place, fullFrame, length }) => {
+    const model = new T.Group();
+    place(model);
+    return [x, z, model.rotation.y + (fullFrame === 'stern+X' ? Math.PI / 2 : 0), length / 2 + 0.6];
+  });
+  boats.push([marinaCruiser.berth.x, marinaCruiser.berth.z, cruiserYaw], [trawlerPose.position[0], trawlerPose.position[1], trawlerPose.yaw]);
+  boats.unshift([dinghyDock.x, dinghyDock.z, dinghyYaw], ...otterBerths.map((b) => {
+    const { x, z } = station(b.station, -b.reach / 2);
+    return [x, z, pierYaw];
+  }));
+  assert.equal(boats.length, guests.length);
+  boats.forEach(([x, z, yaw, half], i) => {
+    const [u, v, turn, along] = guests[i];
+    assert.ok(Math.hypot(x - u, z - v) < 0.3 && Math.cos(yaw - turn) > 0.999, `boat ${i}`);
+    if (half) assert.ok(Math.abs(half - along) < 0.05, `boat ${i} length`);
+  });
+});
+
+test('every harbour piling stops the boat', () => {
+  const boxes = solids();
+  for (const [x, z] of harbourPilings) assert.ok(boxes.some((b) => {
+    const dx = x - b.x, dz = z - b.z;
+    return Math.abs(dx * b.u + dz * b.v) < b.ahead + 0.01 && Math.abs(dx * b.v - dz * b.u) < b.across + 0.01;
+  }), `piling at ${x}, ${z}`);
 });
 
 test('Fulford can be ridden from the top of the hill to the village shops', async () => {

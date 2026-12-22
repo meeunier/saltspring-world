@@ -1,12 +1,11 @@
 import './ride.css';
 import * as T from 'three';
 import { finishes } from '../gpu/bindings.ts';
-import { swell } from '../sea.ts';
 import { harbourHeight } from '../water/harbour.ts';
 import { nearFulford } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
 import { streets as loadTown } from '../town.ts';
-import { WALK_SPAWN, walkLandmark } from '../walk/bounds.ts';
+import { walkLandmark } from '../walk/bounds.ts';
 import type { WalkInput } from '../walk/controller.ts';
 import { ease, machines, parked, pedal, wrap, type Ground, type Vehicle } from './bike.ts';
 import { createCycle } from './cycle.ts';
@@ -65,9 +64,10 @@ export async function createRide(host: Host) {
     },
   };
   let cruiser: Cruiser | undefined, water: Water | undefined;
-  // The hull floats on the same waves that the harbour draws.
+  // The hull floats on the same waves that the harbour draws. The plain water
+  // of older graphics chips moves only four centimetres, so she sits level.
   const uniforms = (findSea(host.scene)?.material as T.ShaderMaterial | undefined)?.uniforms;
-  const surface = uniforms?.windMap ? harbourHeight : swell;
+  const surface = uniforms?.windMap ? harbourHeight : () => 0;
   const afloat: Ground = { height: host.tide, surface: () => 'paved', move: (_x, _z, x, z) => ({ x, z, blocked: false }) };
   // Where the rider left the road for the boat.
   let ashore: { pose: Pose; town: Town } | undefined;
@@ -87,7 +87,8 @@ export async function createRide(host: Host) {
   };
   let town: Town = 'ganges';
   let ground = grounds.ganges;
-  const home: Pose = { x: WALK_SPAWN.x, z: WALK_SPAWN.z, heading: WALK_SPAWN.heading };
+  // Where Walk starts too.
+  const home: Pose = { x: 48, z: 453.6, heading: 1.42 };
   let bike = parked(home.x, home.z, home.heading, ground);
 
   const tools = document.createElement('div');
