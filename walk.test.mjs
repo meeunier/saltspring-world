@@ -16,7 +16,7 @@ import {
 } from './walk/bounds.ts';
 import { WalkController } from './walk/controller.ts';
 import { computeGaitPose, createPedestrian } from './walk/pedestrian.ts';
-import { joystickVector } from './walk/touch.ts';
+import { bindWalkPad, joystickVector } from './walk/touch.ts';
 
 const { axis, heights } = decodeGrid(readFileSync(new URL('./terrain.bin', import.meta.url)).buffer);
 const meshHeight = elevation(axis, heights, 'mesh');
@@ -233,4 +233,24 @@ test('holding a diagonal walks straight without rotating the camera', () => {
     controller.update(1 / 30, { forward: 1, right: 1 }, meshHeight, -0.89);
   }
   assert.equal(controller.state.cameraYaw, yaw);
+});
+
+test('the stick starts under the thumb and goes back when it lifts', () => {
+  const listeners = {};
+  const ring = { offsetWidth: 112, style: {} };
+  const puck = { parentElement: ring, style: {} };
+  const pad = {
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+    getBoundingClientRect: () => ({ left: 0, top: 300 }),
+    classList: { add() {}, remove() {} },
+  };
+  const stick = bindWalkPad(pad, puck);
+  const at = (clientX, clientY) => ({ button: 0, pointerId: 1, clientX, clientY, preventDefault() {}, stopPropagation() {} });
+  listeners.pointerdown(at(90, 520));
+  assert.deepEqual([ring.style.left, ring.style.top], ['90px', '220px']);
+  assert.deepEqual([stick.forward, stick.right], [0, 0]);
+  listeners.pointermove(at(90, 440));
+  assert.ok(Math.abs(stick.forward - 1) < 1e-6);
+  listeners.pointerup(at(90, 440));
+  assert.deepEqual([ring.style.left, ring.style.top, stick.forward], ['', '', 0]);
 });

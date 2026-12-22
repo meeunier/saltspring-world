@@ -92,21 +92,20 @@ export async function createRide(host: Host) {
   const home: Pose = { x: 48, z: 453.6, heading: 1.42 };
   let bike = parked(home.x, home.z, home.heading, ground);
 
-  const tools = document.createElement('div');
-  tools.id = 'ride-tools';
-  tools.hidden = true;
-  tools.innerHTML = '<button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Vehicles, view and light"></button><button type="button" data-ride="wheelie"></button>';
+  // The vehicles and the riding actions join the map's own panel.
+  const more = document.querySelector<HTMLElement>('#more')!;
   const picker = document.createElement('div');
   picker.id = 'ride-garage';
-  picker.popover = 'auto';
   picker.setAttribute('role', 'group');
-  picker.ariaLabel = 'Vehicle, view and light';
-  picker.innerHTML = `<div>${vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}">${drawing(garage[kind].icon)}<span>${garage[kind].short}</span></button>`).join('')}</div>
-    <div><button type="button" data-ride="view" title="Change view (C)">${drawing(icons.view)}<span></span></button><button type="button" data-ride="light" title="Change the time of day"></button><button type="button" data-ride="bell"></button></div>`;
+  picker.ariaLabel = 'Vehicle';
+  picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}">${drawing(garage[kind].icon)}<span>${garage[kind].short}</span></button>`).join('');
+  more.prepend(picker);
+  const actions = more.querySelector('.actions')!;
+  actions.insertAdjacentHTML('afterbegin', '<button type="button" data-ride="view" title="Change view (C)"></button><button type="button" data-ride="wheelie"></button><button type="button" data-ride="bell"></button>');
   const shade = document.createElement('div');
   shade.id = 'ride-shade';
   shade.setAttribute('role', 'status');
-  host.layer.append(tools, picker, shade);
+  host.layer.append(shade);
 
   let active = false, cockpit = true, wheelie = false;
   try { cockpit = localStorage.getItem(viewKey) !== 'chase'; } catch { /* Storage is optional. */ }
@@ -118,7 +117,7 @@ export async function createRide(host: Host) {
   let jump: { to: Town; clock: number; moved: boolean; ready: boolean } | undefined;
   let loading: Promise<boolean> | undefined;
   let scouted = false;
-  let trips = 0, ridden = 0;
+  let trips = 0;
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
@@ -130,6 +129,7 @@ export async function createRide(host: Host) {
 
   const eye = new T.Vector3(), lookAt = new T.Vector3(), pivot = new T.Vector3(), wanted = new T.Vector3();
   const up = new T.Vector3();
+  const scene = document.querySelector('canvas')!;
   const state = {
     x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
     gaitPhase: 0, strideBlend: 0, landmark: '', cameraYaw: 0, cameraPitch: 0, cameraDistance: 2, zoom: 1,
@@ -176,26 +176,19 @@ export async function createRide(host: Host) {
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
     describe();
   }
-  const button = (action: string) => (tools.querySelector<HTMLElement>(`[data-ride=${action}]`) ?? picker.querySelector<HTMLElement>(`[data-ride=${action}]`))!;
-  const skies = [...document.querySelectorAll<HTMLElement>('.sky ui-segmented-control-item')];
-  const sky = () => Math.max(0, skies.findIndex((item) => item.hasAttribute('data-checked')));
+  const button = (action: string) => actions.querySelector<HTMLElement>(`[data-ride=${action}]`)!;
   function describe() {
-    const { name, icon, lift, sound, hint: short, tip: long } = garage[vehicle];
-    button('vehicle').innerHTML = drawing(icon);
-    button('vehicle').ariaLabel = `Vehicle: ${name}`;
+    const { icon, lift, sound, hint: short, touch, tip: long } = garage[vehicle];
     // The same drawing, up on its back wheel.
-    button('wheelie').innerHTML = lift ? `${drawing(icon, 'translate(1 2) rotate(-28 5 18) scale(.94)')}<span>${lift}</span>` : `${drawing(icons.Horn)}<span>Horn</span>`;
-    button('wheelie').title = lift ? 'Hold (Space)' : 'Horn (Space)';
-    // The boat's horn is the big button.
-    button('bell').hidden = !sound || !lift;
-    if (sound) { button('bell').innerHTML = `${drawing(icons[sound])}<span>${sound}</span>`; button('bell').title = `${sound} (B)`; }
-    button('view').querySelector('span')!.textContent = cockpit ? 'From behind' : vehicle === 'cruiser' ? 'Take the helm' : 'Rider’s view';
-    const light = (['Day', 'Sunset', 'Night'] as const)[sky()];
-    button('light').innerHTML = `${drawing(icons[light])}<span>${light}</span>`;
-    button('light').ariaLabel = `Time of day: ${light}`;
+    if (lift) button('wheelie').innerHTML = `${drawing(icon, 'translate(1 2) rotate(-28 5 18) scale(.94)')}<span>${lift}</span>`;
+    button('wheelie').hidden = !lift;
+    button('bell').hidden = !sound;
+    if (sound) { button('bell').innerHTML = `${drawing(icons[sound])}<span>${sound}</span>`; button('bell').title = `${sound} (${lift ? 'B' : 'Space'})`; }
+    button('view').innerHTML = `${drawing(icons.view)}<span>View</span>`;
+    button('view').ariaLabel = `View ${cockpit ? 'from behind' : vehicle === 'cruiser' ? 'from the helm' : 'as the rider'}`;
     for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
     if (!active) return;
-    hint.textContent = short;
+    hint.textContent = matchMedia('(pointer: coarse)').matches ? touch : short;
     tip.textContent = long;
   }
   function mount(kind: Vehicle, next: Machine) {
@@ -252,18 +245,8 @@ export async function createRide(host: Host) {
   picker.addEventListener('click', (event) => {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
     if (!kind) return;
-    picker.hidePopover();
+    more.hidePopover();
     void pick(kind);
-  });
-  // Hands are off the controls while the tray is open.
-  let choosing = false, tapped = false;
-  // Focus goes back to the vehicle button before `toggle` fires.
-  picker.addEventListener('beforetoggle', (event) => { if (event.newState === 'closed') tools.inert = false; });
-  picker.addEventListener('toggle', (event) => {
-    choosing = event.newState === 'open';
-    tools.inert = choosing;
-    if (choosing) { describe(); wheelie = false; picker.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true }); }
-    else if (tapped) button('vehicle').blur();
   });
   // Level street with room to set off, not a doorstep or a parked car.
   function clear({ x, z, heading }: Pose) {
@@ -282,29 +265,27 @@ export async function createRide(host: Host) {
     const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, clear);
     put(street || arrivals[town], town);
   }
-  const click = (event: MouseEvent) => {
+  let lowering: ReturnType<typeof setTimeout> | undefined;
+  actions.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-ride]')?.dataset.ride;
-    // The tray needs its button focused until it has opened.
-    if (action === 'vehicle') { tapped = event.detail > 0; return; }
-    if (action === 'view') { setView(!cockpit); picker.hidePopover(); }
-    if (action === 'light') { skies[(sky() + 1) % skies.length]?.click(); requestAnimationFrame(describe); return; }
-    // A finger sounds the horn as it lands. A key press only clicks.
-    if (action === 'bell' || (action === 'wheelie' && !garage[vehicle].lift && !event.detail)) bell();
-    // Give the keys back to the bike after a click. Keyboard users keep focus.
-    if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
-  };
-  tools.addEventListener('click', click);
-  picker.addEventListener('click', click);
-  const hold = tools.querySelector<HTMLElement>('[data-ride=wheelie]')!;
-  hold.onpointerdown = (e) => { hold.setPointerCapture(e.pointerId); lift(); };
-  hold.onpointerup = hold.onpointercancel = hold.onlostpointercapture = () => { wheelie = false; };
-  // The same hold for someone who has tabbed to the button.
-  hold.onkeydown = (e) => { if (garage[vehicle].lift && /^(Space|Enter)$/.test(e.code)) wheelie = true; };
-  hold.onkeyup = (e) => { if (/^(Space|Enter)$/.test(e.code)) wheelie = false; };
-  hold.onblur = () => { wheelie = false; };
-  function lift() { if (garage[vehicle].lift) wheelie = true; else bell(); }
+    if (action === 'bell') bell();
+    if (action === 'view') setView(!cockpit);
+    // A tap in the panel lifts the wheel for a moment. Space holds it up.
+    if (action === 'wheelie') { wheelie = true; clearTimeout(lowering); lowering = setTimeout(() => { wheelie = false; }, 1800); }
+    if (action === 'view' || action === 'wheelie') more.hidePopover();
+  });
+  // Double-tap the scene to do what Space does, and hold to keep it up.
+  let tapped: PointerEvent | undefined, held = false;
+  scene.addEventListener('pointerdown', (event) => {
+    if (!active || event.button) return;
+    held = !!tapped && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 40;
+    tapped = held ? undefined : event;
+    if (held) lift();
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => { if (held) held = wheelie = false; });
+  function lift() { clearTimeout(lowering); if (garage[vehicle].lift) wheelie = true; else bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
-    !!document.querySelector('dialog[open], :popover-open, #help-button[data-open]') ||
+    !!document.querySelector('dialog[open], :popover-open') ||
     (e.target instanceof Element && !!e.target.closest('input, textarea, select, button, a, [role=radio]'));
   window.addEventListener('keydown', (e) => {
     if (busy(e)) return;
@@ -458,7 +439,6 @@ export async function createRide(host: Host) {
       clock = 0;
       lookedAt = -Infinity;
       active = true;
-      tools.hidden = false;
       document.body.classList.add('riding');
       describe();
       pad.ariaLabel = 'Riding pad. Push up to go, down to brake and sideways to steer; drag the scene to look around.';
@@ -473,9 +453,7 @@ export async function createRide(host: Host) {
       jump = undefined;
       crossing = 0;
       lighten();
-      tools.hidden = true;
       document.body.classList.remove('riding');
-      if (picker.matches(':popover-open')) picker.hidePopover();
       root.visible = false;
       camera.up.set(0, 1, 0);
       [hint.textContent, tip.textContent, pad.ariaLabel] = walking;
@@ -486,7 +464,7 @@ export async function createRide(host: Host) {
       pitch = T.MathUtils.clamp(pitch + dy * 0.0046, cockpit ? -0.8 : -0.18, cockpit ? 0.9 : 1.1);
     },
     zoom(scale: number) {
-      if (!(scale > 0)) return;
+      if (!(scale > 0) || held) return;
       if (cockpit) { if (scale > 1.03) setView(false); return; }
       distance *= scale;
       const usual = garage[vehicle].distance;
@@ -500,13 +478,12 @@ export async function createRide(host: Host) {
       travel(dt);
       sprint = !!input.sprint;
       const held = jump && !jump.moved && jump.clock > FADE;
-      if (Math.abs(bike.speed) > 3 && (ridden += dt) > 3) document.body.classList.add('ride-learned');
-      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : choosing || crossing ? { forward: 0, right: 0 } : { ...input, wheelie };
+      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : crossing ? { forward: 0, right: 0 } : { ...input, wheelie };
       if (vehicle === 'cruiser') {
         const time = uniforms?.seconds.value ?? clock;
         cruiser!.sail(bike, steering, water!, (x, z) => reduced ? 0 : surface(x, z, time), host.phase(), dt, reduced);
       } else if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
-      if (input.turn && !choosing) this.look(input.turn * 340 * dt, 0);
+      if (input.turn) this.look(input.turn * 340 * dt, 0);
       machine.update(bike, cockpit && flight >= 1, sprint, host.phase());
       rider.blow(bike.speed, reduced ? 0 : clock, bike.lean, dt);
       kit.dusk(host.phase());

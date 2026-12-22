@@ -7,7 +7,6 @@ import { rememberMap, constrained } from './network/connection';
 import { crossingLift, east, fulford, islandView, legacyView, lens, maxRadius, nearFulford, south, travelDuration, worldPose } from './island/navigation';
 import { FULFORD_STOPS } from './fulford/views';
 import { georgeAt } from './hastings/george-path';
-import { setupMovementHint } from './movement-hint';
 import { rescueLaunch, rescueLaunchPose } from './boats/rescue-launch';
 import { expedition, expeditionPose } from './boats/expedition';
 import { sloop } from './boats/sloop';
@@ -66,8 +65,6 @@ import {
 } from './storefront-chat/spec';
 import { mountStorefrontBuild, type MountedStorefrontBuild } from './storefront-chat/scene';
 import * as T from 'three';
-import '@ui-sdk/web/button';
-import '@ui-sdk/web/popover';
 import '@ui-sdk/web/segmented-control';
 
 const get = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!;
@@ -369,7 +366,7 @@ async function start() {
     lastPhase = NaN;
   const pins = get('#pins');
   const slider = get<HTMLInputElement>('#tide');
-  const lightingControl = get<HTMLElement & { value: string }>('.sky ui-segmented-control');
+  const lightingControl = get<HTMLElement & { value: string }>('#more ui-segmented-control');
   const spotPin = get('#spot-pin');
   const spotCard = get('#spot-card');
   const spotTitle = get('#spot-title');
@@ -395,14 +392,10 @@ async function start() {
   let correction = '';
   const buildSubmitStatus = get<HTMLOutputElement>('#build-submit-status');
   const shareViewPopover = get('#share-view-popover');
-  const viewNativeShare = get<HTMLButtonElement>('#view-native-share');
-  const viewCopyLink = get<HTMLButtonElement>('#view-copy-link');
   const viewStatus = get<HTMLOutputElement>('#view-share-status');
-  const viewFallback = get('#view-fallback');
   const viewUrlInput = get<HTMLInputElement>('#view-url-input');
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   spotNativeShare.hidden = !canNativeShare;
-  viewNativeShare.hidden = !canNativeShare;
   let activeSpot: SpotAnchor | undefined;
   let activeSpotStorefront: { storefront: StorefrontContext; localHit: LocalPoint } | undefined;
   let activeBuild: MountedStorefrontBuild | undefined;
@@ -416,6 +409,7 @@ async function start() {
   const walkNav = get('#walk-nav');
   const walkPending = get('#walk-pending');
   const walkArea = get('#walk-area');
+  const more = get('#more');
   const walkPadEl = get('#walk-pad');
   const walkPad = bindWalkPad(walkPadEl, get('#walk-puck'));
   let walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
@@ -460,8 +454,8 @@ async function start() {
   function syncMapControls() {
     reset.hidden = walking ||
       (current === 'harbour' && !shore && !selected && panorama.hidden && !adjustedOverview && !sharedViewActive && !activeSpot && !activeBuild);
-    orbitButton.hidden = !isFreeOverview();
-    get('#pan-steps').hidden = !isFreeOverview();
+    get('#pan-steps').hidden = get('#map-steps').hidden = !isFreeOverview();
+    document.body.classList.toggle('roaming', walking);
     orbitButton.setAttribute('aria-pressed', String(orbitMode));
   }
   function setStatus(el: HTMLOutputElement, text: string, which: string) {
@@ -677,6 +671,7 @@ async function start() {
   function showFallbackInput(box: HTMLElement, input: HTMLInputElement, url: string) {
     input.value = url;
     box.hidden = false;
+    if (box === shareViewPopover) box.showPopover();
     input.focus({ preventScroll: true });
     input.select();
   }
@@ -684,7 +679,7 @@ async function start() {
     const url = buildLiveShareUrl(includePin);
     const { outcome } = await copyShareUrl(url);
     const statusEl = includePin ? spotStatus : viewStatus;
-    const fallbackBox = includePin ? spotFallback : viewFallback;
+    const fallbackBox = includePin ? spotFallback : shareViewPopover;
     const fallbackInput = includePin ? spotUrlInput : viewUrlInput;
     const which = includePin ? 'spot' : 'view';
     if (outcome === 'copied') {
@@ -701,7 +696,7 @@ async function start() {
       ? `${spotHeading(activeSpot).title} | Salt Spring World`
       : 'Salt Spring World';
     const statusEl = includePin ? spotStatus : viewStatus;
-    const fallbackBox = includePin ? spotFallback : viewFallback;
+    const fallbackBox = includePin ? spotFallback : shareViewPopover;
     const fallbackInput = includePin ? spotUrlInput : viewUrlInput;
     const which = includePin ? 'spot' : 'view';
     const { outcome } = await nativeShareUrl(url, title);
@@ -774,15 +769,8 @@ async function start() {
     const b = buildSubmitDialog.getBoundingClientRect();
     if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) buildSubmitDialog.close();
   });
-  viewCopyLink.onclick = () => void handleCopy(false);
-  viewNativeShare.onclick = () => void handleNativeShare(false);
-  shareViewPopover.addEventListener('toggle', () => {
-    if (shareViewPopover.matches(':popover-open')) {
-      viewFallback.hidden = true;
-      viewUrlInput.value = '';
-      setStatus(viewStatus, '', 'view');
-    }
-  });
+  // A phone opens its own share sheet. A computer copies the link.
+  get('#share-view').onclick = () => void (canNativeShare && matchMedia('(pointer: coarse)').matches ? handleNativeShare : handleCopy)(false);
   for (const input of [spotUrlInput, viewUrlInput]) {
     input.addEventListener('focus', () => input.select());
     input.addEventListener('click', () => input.select());
@@ -1054,7 +1042,7 @@ async function start() {
   function browseDirectory() {
     showChoices('Places', directory, true);
   }
-  get('#open-directory').onclick = browseDirectory;
+  for (const button of document.querySelectorAll<HTMLElement>('.find')) button.onclick = browseDirectory;
   function browseFuel() {
     showChoices(
       fuelViews[0],
@@ -1072,6 +1060,7 @@ async function start() {
     walkPad.reset();
     walkNav.hidden = true;
     walkPadEl.hidden = true;
+    document.body.classList.remove('roaming', 'moving');
     if (pedestrian) pedestrian.root.visible = false;
     if (mover === ride) ride!.stop();
     renderer.shadowMap.needsUpdate = true;
@@ -1145,7 +1134,6 @@ async function start() {
     cardActions.hidden = true;
     get('#explore-pub').hidden = true;
     panorama.hidden = true;
-    orbitButton.hidden = true;
     heldKeys.clear();
     walkPad.reset();
     walking = true;
@@ -1879,9 +1867,8 @@ async function start() {
     ...waterfrontMarkers.filter(marker => !shopPin(marker)),
     ...markers,
   ];
-  setupMovementHint(get('#movement-hint'), get<HTMLButtonElement>('#movement-hint button'), canvas);
   const controls = document.querySelectorAll<HTMLElement>(
-    '#world-tools, .brand, .sky, #panorama, aside, footer, #movement-hint, #island, #ride, #open-directory, #shore-nav, #fuel-nav, #spot-card, #build-card, #build-error, [popover]',
+    '.brand, #panorama, #reset, #dock, footer, #spot-card, #build-card, #build-error',
   );
   const sizes = new Map<HTMLButtonElement, { width: number; height: number }>();
   const lastChoices = new Map<HTMLButtonElement, Position>();
@@ -1978,8 +1965,13 @@ async function start() {
     orbitMode = !orbitMode;
     syncMapControls();
   };
-  lightingControl.addEventListener('click', (event) => {
-    if (walking && event.detail > 0) canvas.focus({ preventScroll: true });
+  more.onclick = (event) => {
+    if ((event.target as HTMLElement).closest('#island, #help-button')) more.hidePopover();
+  };
+  // Hands come off the controls while the panel is open, then go back.
+  more.addEventListener('toggle', (event) => {
+    heldKeys.clear();
+    if (walking && event.newState === 'closed' && !document.querySelector(':popover-open')) canvas.focus({ preventScroll: true });
   });
   lightingControl.addEventListener('valuechange', (event) => {
     targetPhase = ['Day', 'Sunset', 'Night'].indexOf((event as CustomEvent).detail.value);
@@ -2087,7 +2079,7 @@ async function start() {
   get('#in').onclick = () => (walking ? mover.zoom(0.84) : stepZoom(0.8));
   get('#out').onclick = () => (walking ? mover.zoom(1.19) : stepZoom(1.25));
   const compass = get('#north');
-  const needle = get('#north svg');
+  const needle = get('#reset svg');
   let lastBearing = NaN;
   compass.onclick = () => {
     if (!isFreeOverview()) return;
@@ -2268,7 +2260,7 @@ async function start() {
       tenants.open ||
       document.querySelector('dialog[open]') ||
       buildSubmitDialog.open ||
-      document.querySelector(':popover-open, #help-button[data-open]')
+      document.querySelector(':popover-open')
     ) return;
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select');
     if (e.key === 'Escape') {
@@ -2426,9 +2418,7 @@ async function start() {
     for (const key of Object.keys(goal) as (keyof Pose)[])
       pose[key] = T.MathUtils.lerp(from[key], goal[key], t);
     if (adjustedOverview && isFreeOverview()) pose.tilt = overviewTilt(pose.tilt, pose.r);
-    const northHidden = !isFreeOverview() || Math.abs(Math.sin(pose.angle / 2)) < 0.001;
-    if (compass.hidden !== northHidden) compass.hidden = northHidden;
-    if (!northHidden && pose.angle !== lastBearing) {
+    if (pose.angle !== lastBearing) {
       lastBearing = pose.angle;
       needle.style.transform = `rotate(${pose.angle}rad)`;
     }
@@ -2486,11 +2476,16 @@ async function start() {
         (heldKeys.has('KeyD') || heldKeys.has('ArrowRight') ? 1 : 0) -
         (heldKeys.has('KeyA') || heldKeys.has('ArrowLeft') ? 1 : 0);
       const keyTurn = (heldKeys.has('KeyE') ? 1 : 0) - (heldKeys.has('KeyQ') ? 1 : 0);
+      const forward = T.MathUtils.clamp(keyForward + walkPad.forward, -1, 1);
+      const right = T.MathUtils.clamp(keyRight + walkPad.right, -1, 1);
+      // The controls fade while the visitor is moving.
+      document.body.classList.toggle('moving', !!(forward || right));
+      if (forward) document.body.classList.add('learned');
       const walk = mover.update(
         dt,
         {
-          forward: T.MathUtils.clamp(keyForward + walkPad.forward, -1, 1),
-          right: T.MathUtils.clamp(keyRight + walkPad.right, -1, 1),
+          forward,
+          right,
           turn: keyTurn,
           sprint: heldKeys.has('ShiftLeft') || heldKeys.has('ShiftRight'),
         },

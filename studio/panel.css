@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 5;
   bottom: calc(var(--pad) + 62px);
-  right: calc(var(--pad) + var(--control-diameter) + 14px);
+  right: calc(var(--pad) + 52px + 14px);
   width: min(324px, 100vw - 2 * var(--pad));
   max-height: calc(100dvh - var(--pad) - 132px);
   overflow: auto;
@@ -160,17 +160,6 @@
   }
   #studio .actions button {
     min-width: 72px;
-  }
-}
-@media (max-height: 540px) {
-  .map-buttons:has(#studio-toggle):has(#reset:not([hidden])) {
-    grid-template-columns: repeat(3, var(--control-size));
-  }
-  .map-buttons:has(#studio-toggle):has(#reset:not([hidden])):has(#orbit:not([hidden])) #in {
-    grid-column: auto;
-  }
-  .map-buttons:has(#studio-toggle):has(#reset[hidden]):has(#orbit[hidden]) #share-view {
-    grid-column: auto;
   }
 }
 #studio.wide .detail-only,

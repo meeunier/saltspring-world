@@ -23,21 +23,15 @@
 :is(#spot-card, #build-card) {
   position: fixed;
   z-index: 3;
-  inset: auto 0 calc(var(--pad) + env(safe-area-inset-bottom));
+  inset: auto 0 var(--above-dock);
   margin-inline: auto;
   padding: var(--inset);
   max-height: min(65dvh, 480px);
   overflow-y: auto;
 }
-body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #spot-card:not(.above) {
-  bottom: calc(88px + var(--pad) + env(safe-area-inset-bottom));
-}
 #experience #spot-card.above {
-  top: calc(var(--pad) + 84px + env(safe-area-inset-top));
+  top: calc(var(--pad) + 56px + env(safe-area-inset-top));
   bottom: auto;
-}
-body:has(#build-card:not([hidden]), #spot-card:not([hidden])) :is(#movement-hint, #open-directory) {
-  display: none;
 }
 .spot-meta, .build-dialog-head {
   display: flex;
@@ -200,32 +194,10 @@ dialog.build-dialog::backdrop {
   accent-color: var(--color-primary);
   cursor: pointer;
 }
-/* Make room for the sheet, leaving zoom and rotation next to the map. */
 @media (max-width: 740px) {
-  body:has(:is(#build-card, #spot-card):not([hidden])) :is(aside, footer) { display: none; }
-  body:has(#build-card:not([hidden])) #experience aside {
-    display: flex;
-    top: calc(var(--pad) + 66px + env(safe-area-inset-top));
-    bottom: auto;
-  }
-  body:has(#build-card:not([hidden])) aside :is(#share-view, #reset) { display: none; }
-  #experience :is(#build-card, #spot-card) { bottom: max(12px, env(safe-area-inset-bottom)); }
-  body:has(#shore-nav:not([hidden]), #fuel-nav:not([hidden]), #walk-nav:not([hidden])) #experience #spot-card:not(.above) {
-    bottom: calc(96px + env(safe-area-inset-bottom));
-  }
-  body #experience #spot-card.above { bottom: auto; }
   dialog.build-dialog {
     margin: auto auto max(12px, env(safe-area-inset-bottom));
     max-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  }
-  body:has(#help-button[data-open]) #build-card { visibility: hidden; }
-  body:has(#build-card:not([hidden])) #experience aside { flex-direction: row; align-items: flex-start; gap: 8px; }
-  body:has(#build-card:not([hidden])) #experience aside .map-buttons { display: flex; flex-direction: row; }
-}
-@media (540px < width <= 740px) {
-  body:has(#build-card:not([hidden])) #help-panel {
-    position: fixed;
-    inset: var(--pad) calc(2 * var(--pad) + 52px) auto auto;
   }
 }
 @media (max-width: 374px) {
@@ -241,15 +213,15 @@ dialog.build-dialog::backdrop {
 @media (max-height: 540px) and (orientation: landscape) {
   #experience :is(#build-card, #spot-card, #spot-card.above) {
     inset: auto auto 10px 12px;
-    width: min(360px, 45vw);
-    max-height: calc(100dvh - 90px);
+    width: min(360px, 54vw);
+    max-height: calc(100dvh - 66px);
     --inset: 14px;
   }
   body:has(#build-card:not([hidden])) footer { display: none; }
 }
 /* Netlify adds a 48px iframe over the entire bottom row on PR previews.
    Keep non-modal controls above it. Native dialogs already use the top layer. */
-body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :is(#build-card, #spot-card:not(.above), #help-panel) {
+body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :is(#dock, #build-card, #spot-card:not(.above), [popover]) {
   margin-bottom: 48px;
   max-height: min(65dvh, 480px, 100dvh - 138px);
 }
@@ -262,10 +234,10 @@ body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :i
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link), #world-tools button {
+  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link) {
     transition: scale 180ms var(--ease-out), background-color 150ms ease-out, opacity 150ms ease-out;
   }
-  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link):not(:disabled, [aria-disabled=true]):active, #world-tools button:active {
+  :is(#spot-card, #build-card, .build-dialog) :is(button, .build-action-link):not(:disabled, [aria-disabled=true]):active {
     scale: .965;
     transition-duration: 70ms;
   }
@@ -295,7 +267,7 @@ body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :i
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #experience :is(#spot-card, #build-card, .build-dialog, #world-tools button, #help-panel),
+  #experience :is(#spot-card, #build-card, .build-dialog),
   #experience :is(#spot-card, #build-card, .build-dialog) * { transition: none; }
 }
 
