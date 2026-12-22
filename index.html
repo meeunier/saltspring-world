@@ -133,11 +133,11 @@
           <button class="find away"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6" /></svg><span>Find</span></button>
           <button class="away" data-open-chat><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg><span class="full">Build in ChatGPT</span><span aria-hidden="true">Build</span></button>
           <button id="island"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></svg><span>Island</span></button>
-          <button id="share-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg><span><output id="view-share-status"></output><b>Share</b></span></button>
+          <div class="share"><output id="view-share-status"></output><button id="share-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg><span>Share</span></button></div>
           <button id="help-button" popovertarget="help-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5a4.5 4.5 0 0 1 8.9.8c0 3.4-4.5 3.5-4.5 6.4M12 19.5h.01" /></svg><span>Help</span></button>
         </div>
       </section>
-      <section id="share-view-popover" popover hidden>
+      <section id="share-view-popover" popover hidden aria-label="Share this view">
         <label for="view-url-input">Copy this link</label>
         <input id="view-url-input" type="text" readonly spellcheck="false" />
       </section>
@@ -310,11 +310,11 @@
         <details>
           <summary>Map controls</summary>
           <p>Drag to pan. Use the mouse wheel or pinch to zoom. Double-click or double-tap to zoom in. Shift-double-click or tap with two fingers to zoom out. <span id="quick-zoom"></span></p>
-          <p>Twist to rotate. Slide two fingers up or down on the touchscreen to tilt. On a trackpad, slide to pan or hold Shift and slide to rotate and tilt. You can also right-drag, middle-drag, Shift-drag or use Orbit. Select the compass to face north.</p>
-          <p>Open Map help for step controls or to choose whether scrolling pans or zooms.</p>
-          <p>In close-ups, drag to look around. Press / to search Places. Select Reset to return to the harbour.</p>
-          <p>Right-click (or press and hold on touch) on any spot to drop a pin and share a link. Use Share view to share the current camera angle without a pin.</p>
-          <p>In Walk, move with WASD, the arrow keys or the touch pad. Drag to look around. Press Escape or select Map to return.</p>
+          <p>Twist to rotate. Slide two fingers up or down on the touchscreen to tilt. On a trackpad, slide to pan or hold Shift and slide to rotate and tilt. You can also right-drag, middle-drag, Shift-drag or choose Drag to rotate in Map help.</p>
+          <p>Open Map help for zoom and step controls, to face north or to choose whether scrolling pans or zooms.</p>
+          <p>In close-ups, drag to look around. Press / to search Places. Select the compass to return to the starting view.</p>
+          <p>Right-click (or press and hold on touch) on any spot to drop a pin and share a link. Open More and select Share to share the current camera angle without a pin.</p>
+          <p>In Walk, move with WASD, the arrow keys or the touch pad. Drag to look around. Press Escape or select the back arrow to return.</p>
         </details>
       </section>
     </div>

@@ -684,10 +684,10 @@ async function start() {
     const which = includePin ? 'spot' : 'view';
     if (outcome === 'copied') {
       fallbackBox.hidden = true;
-      setStatus(statusEl, 'Link copied', which);
+      setStatus(statusEl, includePin ? 'Link copied' : 'Copied', which);
     } else {
       showFallbackInput(fallbackBox, fallbackInput, url);
-      setStatus(statusEl, 'Copy link below', which);
+      if (includePin) setStatus(statusEl, 'Copy link below', which);
     }
   }
   async function handleNativeShare(includePin: boolean) {
@@ -708,10 +708,10 @@ async function start() {
       const copied = await copyShareUrl(url);
       if (copied.outcome === 'copied') {
         fallbackBox.hidden = true;
-        setStatus(statusEl, 'Link copied', which);
+        setStatus(statusEl, includePin ? 'Link copied' : 'Copied', which);
       } else {
         showFallbackInput(fallbackBox, fallbackInput, url);
-        setStatus(statusEl, 'Copy link below', which);
+        if (includePin) setStatus(statusEl, 'Copy link below', which);
       }
     }
   }
@@ -1053,6 +1053,8 @@ async function start() {
       })),
     );
   }
+  // Mirrors of the body classes, so the frame loop leaves the page alone.
+  let underway = false, learned = false;
   function stopWalk() {
     if (!walking) return;
     walking = false;
@@ -1060,7 +1062,8 @@ async function start() {
     walkPad.reset();
     walkNav.hidden = true;
     walkPadEl.hidden = true;
-    document.body.classList.remove('roaming', 'moving');
+    document.body.classList.remove('roaming', 'moving', 'learned');
+    underway = learned = false;
     if (pedestrian) pedestrian.root.visible = false;
     if (mover === ride) ride!.stop();
     renderer.shadowMap.needsUpdate = true;
@@ -1115,6 +1118,8 @@ async function start() {
     if (walking && mover !== next) {
       pedestrian.root.visible = false;
       if (mover === ride) ride!.stop();
+      // Riding has its own keys to show.
+      document.body.classList.toggle('learned', learned = false);
     }
     mover = next;
     if (!walking) {
@@ -1969,9 +1974,12 @@ async function start() {
     if ((event.target as HTMLElement).closest('#island, #help-button')) more.hidePopover();
   };
   // Hands come off the controls while the panel is open, then go back.
-  more.addEventListener('toggle', (event) => {
+  for (const panel of document.querySelectorAll<HTMLElement>('[popover]')) panel.addEventListener('toggle', (event) => {
     heldKeys.clear();
-    if (walking && event.newState === 'closed' && !document.querySelector(':popover-open')) canvas.focus({ preventScroll: true });
+    walkPad.reset();
+    if (event.newState === 'open' || document.querySelector(':popover-open')) return;
+    if (walking) canvas.focus({ preventScroll: true });
+    else if (panel === shareViewPopover && (document.activeElement === document.body || panel.contains(document.activeElement))) get('#more-button').focus({ preventScroll: true });
   });
   lightingControl.addEventListener('valuechange', (event) => {
     targetPhase = ['Day', 'Sunset', 'Night'].indexOf((event as CustomEvent).detail.value);
@@ -2084,7 +2092,6 @@ async function start() {
   compass.onclick = () => {
     if (!isFreeOverview()) return;
     control(0, 0, 1, undefined, undefined, 'orbit', -pose.angle);
-    canvas.focus({ preventScroll: true });
   };
   const apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
   get('#quick-zoom').textContent = `Double-tap and drag ${apple ? 'up' : 'down'} to zoom in, ${apple ? 'down' : 'up'} to zoom out.`;
@@ -2192,7 +2199,7 @@ async function start() {
     { apple, zoom: zoomAt, tilt: dy => lookAround(0, dy) },
   );
   function chooseSpot(e: {clientX: number; clientY: number}) {
-      if (personal.visible || activeBuild) return;
+      if (personal.visible || activeBuild || ride?.holding) return;
       if (aerial) return showBuildError('Wait for the map to load, then tap again.');
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -2284,7 +2291,6 @@ async function start() {
       browseDirectory();
       return;
     }
-    if (e.target instanceof Element && lightingControl.contains(e.target) && e.key.startsWith('Arrow')) return;
     if (!walking || typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') {
       e.preventDefault();
@@ -2479,8 +2485,8 @@ async function start() {
       const forward = T.MathUtils.clamp(keyForward + walkPad.forward, -1, 1);
       const right = T.MathUtils.clamp(keyRight + walkPad.right, -1, 1);
       // The controls fade while the visitor is moving.
-      document.body.classList.toggle('moving', !!(forward || right));
-      if (forward) document.body.classList.add('learned');
+      if (underway !== !!(forward || right)) document.body.classList.toggle('moving', underway = !underway);
+      if (forward > 0 && !learned) document.body.classList.toggle('learned', learned = true);
       const walk = mover.update(
         dt,
         {

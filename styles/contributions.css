@@ -30,7 +30,7 @@
   overflow-y: auto;
 }
 #experience #spot-card.above {
-  top: calc(var(--pad) + 56px + env(safe-area-inset-top));
+  top: calc(var(--top) + 56px);
   bottom: auto;
 }
 .spot-meta, .build-dialog-head {
@@ -153,7 +153,7 @@ dialog.build-dialog::backdrop {
 }
 .build-dialog-body > * { flex-shrink: 0; }
 #experience dialog.build-dialog .share-actions { margin-top: 0; }
-.build-dialog :is(.share-note, .build-privacy-note, .build-warning) {
+.build-dialog :is(.build-privacy-note, .build-warning) {
   margin: 0;
   color: var(--muted);
   font: 400 14px/1.5 var(--font-sans);

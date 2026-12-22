@@ -17,11 +17,15 @@ body {
   font: 500 var(--text-xs)/1.45 var(--font-sans);
   color: var(--color-ink);
   --pad: clamp(1rem, 2.5vw, 2rem);
+  /* The margins, clear of a notch or rounded corner on each side. */
+  --top: calc(var(--pad) + env(safe-area-inset-top));
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
   --control-size: 44px;
   --glass: rgb(252 251 248 / 94%);
   /* The dock is one bar, 6px of padding around 44px buttons. Panels and cards
      line up with it and sit 8px above. */
-  --dock-width: min(480px, 100vw - 2 * var(--pad));
+  --dock-width: min(480px, 100vw - 2 * max(var(--left), var(--right)));
   --dock-right: calc(50vw - var(--dock-width) / 2);
   --dock-bottom: calc(24px + env(safe-area-inset-bottom));
   --above-dock: calc(var(--dock-bottom) + 64px);
@@ -32,7 +36,7 @@ body {
 }
 /* Walking, riding and previews leave only the More button, in its corner. */
 body:is(.roaming, :has(#build-card:not([hidden]))) {
-  --dock-right: var(--pad);
+  --dock-right: var(--right);
 }
 canvas,
 body::before,
@@ -74,9 +78,9 @@ footer {
   z-index: 2;
 }
 header {
-  top: var(--pad);
-  left: var(--pad);
-  right: var(--pad);
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -267,8 +271,9 @@ body:has(#more:popover-open) #more-button path + path { opacity: 1; transform: n
 @starting-style {
   :is(#more, #help-panel, #share-view-popover):popover-open { opacity: 0; scale: 0.95; }
 }
-/* Someone using the keyboard gets the panel at once. */
-body:has(#more-button:focus-visible) #more { transition: none; }
+/* Someone using the keyboard gets each panel and choice at once. */
+body:has(:is(#more-button, #more, #more *, #help-panel, #help-panel *):focus-visible) :is(#more, #help-panel, #more-button path),
+ui-segmented-control:has(:focus-visible)::before { transition: none; }
 #more {
   width: min(340px, var(--dock-width));
   padding: 12px;
@@ -295,6 +300,14 @@ body:has(#more-button:focus-visible) #more { transition: none; }
 }
 #tide::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgb(15 38 56 / 18%); }
 #tide::-moz-range-track { height: 4px; border-radius: 2px; background: rgb(15 38 56 / 18%); }
+#tide::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 5px rgb(15 38 56 / 35%), 0 0 0 0.5px rgb(15 38 56 / 12%);
+}
 #tide::-webkit-slider-thumb {
   appearance: none;
   width: 22px;
@@ -304,8 +317,8 @@ body:has(#more-button:focus-visible) #more { transition: none; }
   background: white;
   box-shadow: 0 1px 5px rgb(15 38 56 / 35%), 0 0 0 0.5px rgb(15 38 56 / 12%);
 }
-.actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
-.actions button {
+#more .actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+#more .actions button {
   flex-direction: column;
   gap: 6px;
   height: 64px;
@@ -315,17 +328,28 @@ body:has(#more-button:focus-visible) #more { transition: none; }
   line-height: 1.2;
   white-space: nowrap;
 }
-/* Find and Build are in the dock until a place takes it over. */
-body:not(.roaming):has(#shore-nav[hidden]):has(#fuel-nav[hidden]) .away { display: none; }
+/* Find and Build are in the dock until a place or a preview takes it over. */
+body:not(.roaming):has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#build-card[hidden]) .away { display: none; }
 .roaming #island { display: none; }
 .full { position: absolute; clip-path: inset(50%); }
-/* "Share" gives way to "Link copied". */
-#share-view span { position: relative; }
-#share-view b { display: block; font-weight: inherit; }
-#share-view :is(b, output) { transition: opacity 160ms ease-out, filter 160ms ease-out; }
-#share-view output { position: absolute; left: 50%; translate: -50%; color: var(--color-success); }
-#share-view output:empty,
-#share-view output:not(:empty) + b { opacity: 0; filter: blur(2px); }
+/* "Share" gives way to "Copied". The status sits over the button, not inside
+   it, so it is announced and stays out of the button's name. */
+.share { display: grid; }
+.share > * { grid-area: 1 / 1; min-width: 0; }
+.share output {
+  z-index: 1;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 10px;
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  pointer-events: none;
+}
+.share :is(span, output) { transition: opacity 160ms ease-out, filter 160ms ease-out; }
+.share output:empty,
+.share output:not(:empty) + button span { opacity: 0; filter: blur(2px); }
 #share-view-popover { width: min(340px, var(--dock-width)); padding: 16px; font-weight: 600; }
 #view-url-input {
   margin-top: 8px;
@@ -337,8 +361,8 @@ body:not(.roaming):has(#shore-nav[hidden]):has(#fuel-nav[hidden]) .away { displa
 #reset {
   position: fixed;
   z-index: 2;
-  top: calc(var(--pad) + env(safe-area-inset-top));
-  right: var(--pad);
+  top: var(--top);
+  right: var(--right);
   background: var(--glass);
   backdrop-filter: blur(14px);
   box-shadow: var(--shadow-md);
@@ -698,7 +722,7 @@ input {
 }
 main {
   bottom: var(--above-dock);
-  left: var(--pad);
+  left: var(--left);
   display: flex;
   gap: 14px;
   align-items: center;
@@ -903,12 +927,12 @@ body:has(#shore-nav:not([hidden])) #panorama { display: none; }
 #walk-nav {
   position: fixed;
   z-index: 2;
-  top: calc(var(--pad) + env(safe-area-inset-top));
-  left: var(--pad);
+  top: var(--top);
+  left: var(--left);
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 2 * var(--pad));
+  max-width: calc(100% - var(--left) - var(--right));
   color: white;
   text-shadow: 0 1px 8px rgb(8 38 54 / 80%);
 }
@@ -950,7 +974,7 @@ body:not(.roaming) .walk-hint { display: none; }
 }
 @media (hover: none) { .moving :is(#walk-nav, #dock) { visibility: hidden; } }
 .moving :is(#walk-nav, #dock):is(:hover, :focus-within),
-body:has(#more:popover-open) #dock { opacity: 1; transition: opacity 150ms ease-out; }
+body:has(#more:popover-open) #dock { opacity: 1; visibility: visible; transition: opacity 150ms ease-out; }
 
 /* Thumbs start the stick anywhere in the lower left of the screen. */
 #walk-pad {
@@ -964,7 +988,7 @@ body:has(#more:popover-open) #dock { opacity: 1; transition: opacity 150ms ease-
 }
 #walk-pad > div {
   position: absolute;
-  left: calc(var(--pad) + 56px);
+  left: calc(var(--left) + 56px);
   top: calc(100% - var(--dock-bottom) - 56px);
   width: 112px;
   height: 112px;
@@ -997,11 +1021,9 @@ body:has(#more:popover-open) #dock { opacity: 1; transition: opacity 150ms ease-
   will-change: transform;
 }
 @media (pointer: coarse), (max-width: 740px) { #walk-pad { display: block; } }
-@media (pointer: coarse) {
-  /* Out from under the thumbs. */
-  .walk-hint { top: calc(var(--pad) + 64px + env(safe-area-inset-top)); bottom: auto; }
-  body:not(.riding) .walk-hint { display: none; }
-}
+/* Out from under the thumbs, and clear of the stick. */
+@media (pointer: coarse), (max-width: 740px) { .walk-hint { top: calc(var(--top) + 64px); bottom: auto; } }
+@media (pointer: coarse) { body:not(.riding) .walk-hint { display: none; } }
 body.touch-walk #walk-pad { display: block; }
 
 #explore-pub {
@@ -1057,12 +1079,6 @@ body.touch-walk #walk-pad { display: block; }
   min-height: 36px;
   font-size: 1.35rem;
   margin: -6px -8px -6px 0;
-}
-.share-note {
-  margin: 8px 0 0;
-  color: var(--color-ink-muted);
-  font-size: 13px;
-  line-height: 1.45;
 }
 .share-actions {
   display: flex;
@@ -1201,7 +1217,7 @@ p, dd { text-wrap: pretty; }
   body:has(#spot-card:not([hidden])) #dock { display: none; }
 }
 /* Short screens in landscape: a card takes the left, so the dock steps aside. */
-@media (max-height: 540px) {
+@media (max-height: 540px) and (orientation: landscape) {
   main { max-width: 54%; bottom: var(--dock-bottom); }
   body:has(:is(#spot-card, main):not([hidden])) #dock { display: none; }
 }

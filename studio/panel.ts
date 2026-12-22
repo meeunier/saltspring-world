@@ -63,8 +63,8 @@ export function openStudio(
   toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/>
     <circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>
-  </svg>`;
-  document.querySelector('#share-view')!.after(toggle);
+  </svg><span>Studio</span>`;
+  document.querySelector('#help-button')!.before(toggle);
   document.body.append(root);
   root.onkeydown = (event) => {
     event.stopPropagation();
@@ -230,12 +230,13 @@ export function openStudio(
   button('reset-scene').onclick = () => time(edited.phase);
   button('pause').onclick = () => pause(!paused);
   function collapse(fold: boolean) {
-    if (fold && root.contains(document.activeElement)) toggle.focus();
+    if (fold && root.contains(document.activeElement)) document.querySelector<HTMLElement>('#more-button')!.focus();
     root.hidden = fold;
     toggle.setAttribute('aria-expanded', String(!fold));
   }
   collapse(true);
   toggle.onclick = () => {
+    document.querySelector<HTMLElement>('#more')!.hidePopover();
     collapse(!root.hidden);
     if (!root.hidden) button('fold').focus({ preventScroll: true });
   };

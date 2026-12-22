@@ -266,23 +266,32 @@ export async function createRide(host: Host) {
     put(street || arrivals[town], town);
   }
   let lowering: ReturnType<typeof setTimeout> | undefined;
+  function raise(ms: number) { wheelie = true; clearTimeout(lowering); lowering = setTimeout(() => { wheelie = false; }, ms); }
   actions.addEventListener('click', (event) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-ride]')?.dataset.ride;
     if (action === 'bell') bell();
     if (action === 'view') setView(!cockpit);
     // A tap in the panel lifts the wheel for a moment. Space holds it up.
-    if (action === 'wheelie') { wheelie = true; clearTimeout(lowering); lowering = setTimeout(() => { wheelie = false; }, 1800); }
+    if (action === 'wheelie') raise(1800);
     if (action === 'view' || action === 'wheelie') more.hidePopover();
   });
-  // Double-tap the scene to do what Space does, and hold to keep it up.
-  let tapped: PointerEvent | undefined, held = false;
+  // Double-tap the scene to do what Space does, and hold to keep it up. A
+  // mouse keeps double-click for zoom. The limits match gestures.ts.
+  let tapped: PointerEvent | undefined, held: PointerEvent | undefined;
   scene.addEventListener('pointerdown', (event) => {
-    if (!active || event.button) return;
-    held = !!tapped && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 40;
-    tapped = held ? undefined : event;
-    if (held) lift();
+    if (!active || event.button || held || event.pointerType === 'mouse') return;
+    const twice = tapped && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 28;
+    tapped = twice ? undefined : event;
+    if (twice) { held = event; lift(); }
   });
-  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, () => { if (held) held = wheelie = false; });
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (event) => {
+    if (event.pointerId !== held?.pointerId) return;
+    // A quick tap still gets the wheel off the ground.
+    if (wheelie) raise(Math.max(0, 900 - (event.timeStamp - held.timeStamp)));
+    held = undefined;
+  });
+  function letGo() { clearTimeout(lowering); wheelie = false; tapped = held = undefined; }
+  more.addEventListener('toggle', (event) => { if (event.newState === 'open') letGo(); });
   function lift() { clearTimeout(lowering); if (garage[vehicle].lift) wheelie = true; else bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open') ||
@@ -297,7 +306,7 @@ export async function createRide(host: Host) {
     else if (e.code === 'KeyR') rescue();
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') wheelie = false; });
-  window.addEventListener('blur', () => { wheelie = false; });
+  window.addEventListener('blur', letGo);
 
   const hint = document.querySelector<HTMLElement>('.walk-hint')!;
   const tip = document.querySelector<HTMLElement>('.walk-tip')!;
@@ -412,6 +421,8 @@ export async function createRide(host: Host) {
     grounds, streets, prepareFulford,
     place(pose: Pose, where: Town, over: boolean) { put(pose, where); cockpit = over; flight = 1; },
     get bike() { return bike; },
+    // A double-tap being held is not a press on the map.
+    get holding() { return !!held; },
     pick,
     // Resolves to false when a later start replaced this one during a download.
     async start(near: { x: number; z: number; angle: number }, reduced: boolean) {
@@ -446,7 +457,8 @@ export async function createRide(host: Host) {
       return true;
     },
     stop() {
-      active = wheelie = false;
+      active = false;
+      letGo();
       // Forget a vehicle that is still downloading.
       wish++;
       chosen = vehicle;
