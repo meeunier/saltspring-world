@@ -176,6 +176,7 @@ export async function createRide(host: Host) {
     describe();
   }
   // Only the latest pick counts when a slow download finishes late.
+  const after = (kind: Vehicle) => vehicles[(vehicles.indexOf(kind) + 1) % vehicles.length];
   async function pick(kind: Vehicle, show = true) {
     const mine = ++wish;
     chosen = kind;
@@ -187,7 +188,11 @@ export async function createRide(host: Host) {
       try { localStorage.setItem(vehicleKey, kind); } catch { /* Keep the session choice. */ }
       // Step back to see the new machine.
       if (show && active) { cockpit = false; chaseYaw = bike.heading; yaw = pitch = 0; }
-    } catch (error) { console.error('Vehicle unavailable', error); }
+    } catch (error) {
+      console.error('Vehicle unavailable', error);
+      // V moves past the failed one, and past the one in use.
+      if (mine === wish && after(kind) === vehicle) chosen = vehicle;
+    }
   }
   picker.addEventListener('click', (event) => {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
@@ -240,7 +245,7 @@ export async function createRide(host: Host) {
     else if (e.repeat) return;
     else if (e.code === 'KeyC') setView(!cockpit);
     else if (e.code === 'KeyB') { if (garage[vehicle].sound) bell(); }
-    else if (e.code === 'KeyV') void pick(vehicles[(vehicles.indexOf(chosen) + 1) % vehicles.length]);
+    else if (e.code === 'KeyV') void pick(after(chosen));
     else if (e.code === 'KeyR') rescue();
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') wheelie = false; });

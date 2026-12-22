@@ -63,7 +63,7 @@ body.riding #walk-area {
 /* The keys show until the first real ride. */
 body.riding .walk-hint {
   position: fixed;
-  bottom: calc(var(--pad) + 14px);
+  bottom: calc(var(--pad) + 14px + env(safe-area-inset-bottom));
   left: 50%;
   padding: 0;
   border: 0;
@@ -73,7 +73,7 @@ body.riding .walk-hint {
   transform: translateX(-50%);
   transition: opacity 0.8s linear;
 }
-body.ride-learned .walk-hint {
+body.riding.ride-learned .walk-hint {
   opacity: 0;
 }
 body.riding #walk-pad {
@@ -123,10 +123,19 @@ body.riding #walk-puck {
   padding: 0 18px 0 14px;
   font-size: 14px;
 }
+/* A tap can leave a button in its hover state, so only a mouse lights one. */
+#ride-dock button:hover,
+body.riding .sky ui-segmented-control-item:not([data-checked]):hover {
+  background: none;
+}
 @media (hover: hover) {
-  #ride-tools button:hover,
+  #ride-dock button:hover,
+  body.riding .sky ui-segmented-control-item:not([data-checked]):hover {
+    background: rgb(255 255 255 / 16%);
+  }
+  #ride-tools > button:hover,
   body.riding :is(#leave-walk, #help-button):hover {
-    background-color: rgb(255 255 255 / 20%);
+    background: rgb(13 30 42 / 76%);
   }
 }
 #ride-tools > button:active {
@@ -190,6 +199,7 @@ body.riding #walk-puck {
 }
 body:has(#ride-garage:popover-open) :is(#walk-pad, #ride-tools, .walk-hint) {
   opacity: 0;
+  pointer-events: none;
 }
 #ride-shade {
   position: fixed;
@@ -215,7 +225,7 @@ body.riding aside {
 /* On a tablet or small window the hint moves clear of the dock. */
 @media (max-width: 1180px) {
   body.riding .walk-hint {
-    bottom: 40px;
+    bottom: calc(40px + env(safe-area-inset-bottom));
     left: var(--pad);
     transform: none;
   }
@@ -253,7 +263,7 @@ body.riding aside {
   }
 }
 /* Not enough height to stack them. */
-@media (max-height: 540px) {
+@media (min-width: 460px) and (max-height: 540px) {
   body.riding #walk-pad {
     bottom: calc(34px + env(safe-area-inset-bottom));
   }
