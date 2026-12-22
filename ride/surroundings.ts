@@ -17,14 +17,16 @@ export function createSurroundings(root: T.Group, kit: Kit, eye: T.Camera) {
   const probe = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)),
     new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
   probe.frustumCulled = false;
+  // Before anything that uses the reflections.
+  probe.renderOrder = -1000;
   let sea: T.Mesh | undefined;
   let native = false, side = 6, taken = -Infinity, lit = -1, phase = 0, busy = false;
   const now = new T.Vector3(), from = new T.Vector3(Infinity, 0, 0), at = new T.Vector3();
   probe.onBeforeRender = (renderer, scene, camera) => {
-    if (busy || native || camera !== eye) return;
-    // WebGPU cannot read a texture that WebGL drew.
+    if (busy || native) return;
+    // WebGPU cannot read a texture that WebGL drew. It also has cameras of its own.
     if (!('isWebGLRenderer' in renderer)) { native = true; kit.reflect(); return; }
-    if (side > 5) return;
+    if (camera !== eye || side > 5) return;
     if (!target) {
       const fine = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
       target = new T.WebGLCubeRenderTarget(160, { type: fine ? T.HalfFloatType : T.UnsignedByteType });

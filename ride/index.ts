@@ -300,7 +300,8 @@ export async function createRide(host: Host) {
   hold.onpointerup = hold.onpointercancel = hold.onlostpointercapture = () => { wheelie = false; };
   // The same hold for someone who has tabbed to the button.
   hold.onkeydown = (e) => { if (garage[vehicle].lift && /^(Space|Enter)$/.test(e.code)) wheelie = true; };
-  hold.onkeyup = hold.onblur = () => { wheelie = false; };
+  hold.onkeyup = (e) => { if (/^(Space|Enter)$/.test(e.code)) wheelie = false; };
+  hold.onblur = () => { wheelie = false; };
   function lift() { if (garage[vehicle].lift) wheelie = true; else bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open, #help-button[data-open]') ||

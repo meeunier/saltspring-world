@@ -65,7 +65,7 @@ export function solids(): Box[] {
     ...[...docked, ...field, ...tenders.map(({ site }) => site)].map(({ x, z, yaw, key }) => box(x, z, yaw, ...extents[key])),
     // The fuel dock: its float, the office behind it, and the walkways to shore.
     fuelDeck(-43, 14.46, -1.95, 2.15), fuelDeck(-7.8, 12.85, -10.5, -1.95), fuelDeck(-23, -18.8, -4.5, -1.95),
-    line(-30, 307, ...fuel(-42, 0), 1.35), line(-52, 288, ...fuel(-21, -3.4), 0.9),
+    line(-30, 307, ...fuel(-42, 0), 1.35), line(-52, 288, ...fuel(-21, -3.4), 1.2),
     // The marina's gangway.
     line(-94, -129, -61, -91, 1.2),
     ...hazards.map(([x, z, r]) => box(x, z, 0, r, r, r)),
