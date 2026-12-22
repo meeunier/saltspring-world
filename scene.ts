@@ -35,7 +35,7 @@ export type Frame = {
   closeDock: boolean;
   shore?: { x: number; y: number; z: number };
   followStop: boolean;
-  // Whoever is walking or riding. Cars wait for them.
+  // Whoever is walking or riding. Shadows follow them and cars wait for them.
   person?: { x: number; z: number };
   shadowCenter?: { x: number; z: number };
 };
@@ -190,7 +190,7 @@ export async function createScene(
     }
     wildlife.animate(seconds, camera.position, phase);
     drive(camera, frame);
-    const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.shadowCenter, frame.look);
+    const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.person ?? frame.shadowCenter, frame.look);
     if (ganges.visible) {
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);
