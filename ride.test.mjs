@@ -1,3 +1,4 @@
+import { hairstyle } from './ride/hippie.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -122,4 +123,21 @@ test('generated cars fill their parking footprint and stand on their tyres', () 
     assert.ok(shape.getAttribute('position').array.every(Number.isFinite));
     assert.ok(shape.getAttribute('normal').array.every(Number.isFinite));
   }
+});
+
+test('the long hair faces outwards, so sunlight falls on the right side', () => {
+  const shape = hairstyle(), position = shape.getAttribute('position'), normal = shape.getAttribute('normal'), { array } = shape.index;
+  assert.ok(array.length / 3 < 32000);
+  const corner = [0, 1, 2].map(() => new T.Vector3()), face = new T.Vector3(), lit = new T.Vector3(), side = new T.Vector3();
+  let inside = 0;
+  for (let i = 0; i < array.length; i += 3) {
+    corner.forEach((p, k) => p.fromBufferAttribute(position, array[i + k]));
+    face.subVectors(corner[1], corner[0]).cross(side.subVectors(corner[2], corner[0]));
+    if (face.dot(lit.fromBufferAttribute(normal, array[i])) < 0) inside++;
+  }
+  assert.ok(inside / (array.length / 3) < 0.01, inside + ' triangles face inwards');
+  // Wind must move both sides of a strand together, or it tears.
+  const loose = shape.getAttribute('loose');
+  for (let i = 0; i < array.length; i += 3)
+    for (const get of ['getY', 'getZ']) assert.equal(loose[get](array[i]), loose[get](array[i + 2]));
 });

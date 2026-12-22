@@ -325,7 +325,7 @@ export async function createRide(host: Host) {
       const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : { ...input, wheelie };
       if (!held) pedal(bike, steering, ground, dt);
       if (input.turn) this.look(input.turn * 340 * dt, 0);
-      cycle.update(bike, cockpit && flight >= 1, sprint, host.phase());
+      cycle.update(bike, cockpit && flight >= 1, sprint, host.phase(), reduced ? 0 : clock, dt);
       aim(dt, reduced);
       Object.assign(state, {
         x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
