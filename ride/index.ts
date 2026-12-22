@@ -8,7 +8,7 @@ import { WALK_SPAWN, walkLandmark } from '../walk/bounds.ts';
 import type { WalkInput } from '../walk/controller.ts';
 import { ease, parked, pedal, wrap, type Ground } from './bike.ts';
 import { createCycle } from './cycle.ts';
-import { fulfordGround } from './fulford.ts';
+import { villageGround } from './fulford.ts';
 import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
 import { arrivals, leaving, type Pose, type Town } from './journey.ts';
@@ -18,7 +18,7 @@ type Host = {
   scene: T.Scene;
   camera: T.PerspectiveCamera;
   layer: HTMLElement;
-  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; fulford?: Ground };
+  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles };
   places: { name: string; x: number; z: number }[];
   phase: () => number;
   tide: () => number;
@@ -77,7 +77,7 @@ export async function createRide(host: Host) {
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
-      if (village) terrain.fulford = grounds.fulford = await fulfordGround(village, host.tide, terrain.obstacles);
+      if (village) grounds.fulford = await villageGround(village, terrain.obstacles, host.tide);
       else loading = undefined;
       return !!village;
     });

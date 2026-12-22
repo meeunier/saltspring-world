@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as T from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import data from './ganges-osm.json' with { type: 'json' };
+import { east, south } from './island/navigation.ts';
+import { Obstacles } from './obstacles.ts';
+import { villageGround } from './ride/fulford.ts';
 import { network, projection } from './roads/network.ts';
+import { createTraffic, fulfordRoads } from './traffic/index.ts';
 import { lanes, makeRoom } from './traffic/lanes.ts';
 import { traffic } from './traffic/drive.ts';
 
@@ -61,8 +69,8 @@ test('cars drive for ten minutes without touching, jumping or jamming', () => {
 });
 
 // A straight run of main road with one car on it.
-function lone(seed = 5) {
-  const sim = traffic(routes, { open: () => true, hidden: () => true, random: seeded(seed) });
+function lone(seed = 5, world = {}) {
+  const sim = traffic(routes, { open: () => true, hidden: () => true, random: seeded(seed), ...world });
   const lane = routes.filter((l) => l.rank === 3 && l.pace.every((v) => v > 9)).sort((a, b) => b.length - a.length)[0];
   const at = lane.points[Math.floor(lane.points.length * 0.35)];
   while (!sim.cars.length || Math.hypot(sim.cars[0].x - at[0], sim.cars[0].z - at[1]) > 30 || sim.cars[0].route[0] !== lane) {
@@ -128,4 +136,61 @@ test('a lane bends around a parked car and closes when there is no room', () => 
   assert.ok(lane.points.every((p) => clear(1.8)(...p)));
   assert.ok(Math.hypot(lane.points[0][0] - straight().points[0][0], lane.points[0][1] - straight().points[0][1]) < 0.06);
   assert.equal(makeRoom(straight(), clear(3), 8), false);
+});
+
+test('a car stays behind when something stands beyond the other lane', () => {
+  const { sim, lane, car, here } = lone(5, { clear: () => false });
+  const [x, z] = ahead(lane, car, 40);
+  for (let t = 0; t < 15; t += 1 / 30) sim.update(1 / 30, here, [{ x, z, vx: 0, vz: 0 }]);
+  assert.equal(car.swing, 0);
+  assert.ok(car.speed < 0.1 && Math.hypot(car.x - x, car.z - z) > 4);
+});
+
+test('Fulford cars come down the hill, turn around by the shops and leave', async () => {
+  await MeshoptDecoder.ready;
+  const raw = readFileSync(new URL('./public/fulford.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
+  scene.position.set(east, 0, south);
+  const ground = await villageGround(scene, new Obstacles()), clear = (x, z) => ground.room(x, z, 0.95);
+  const roads = lanes(fulfordRoads);
+  for (const path of [...roads, ...roads.flatMap((l) => l.turns)])
+    for (const [x, z] of path.points) assert.ok(clear(x, z), `Blocked at ${(x - east).toFixed()}, ${(z - south).toFixed()}`);
+  for (const seed of [4, 58]) {
+    const sim = traffic(roads, { open: () => true, clear, hidden: () => false, random: seeded(seed) });
+    const focus = { x: east + 80, z: south + 95, near: 110, far: 330 };
+    const turned = new Set();
+    let longest = 0;
+    for (let t = 0; t < 600; t += 1 / 30) {
+      if (sim.cars.length < 3) sim.spawn(focus, size, true);
+      sim.update(1 / 30, focus, []);
+      for (const c of sim.cars) {
+        longest = Math.max(longest, c.idle);
+        if (c.route[0].length < 60 && c.route.at(-1).length > 500) turned.add(c.id);
+      }
+      for (let i = 0; i < sim.cars.length; i++)
+        for (let j = 0; j < i; j++) {
+          const a = sim.cars[i], b = sim.cars[j];
+          if (Math.hypot(a.x - b.x, a.z - b.z) > 6) continue;
+          assert.ok(Math.min(...outline(a).flatMap(([x, z]) => outline(b).map(([u, v]) => Math.hypot(x - u, z - v)))) > 1.95, `Contact at ${t.toFixed()} s`);
+        }
+    }
+    assert.ok(turned.size > 3, turned.size + ' cars turned around');
+    assert.ok(longest < 25, 'waited ' + longest.toFixed());
+  }
+});
+
+test('the first frame places every car and leaves no broken wheels', () => {
+  globalThis.matchMedia ??= () => ({ matches: false });
+  const scene = new T.Group(), camera = new T.PerspectiveCamera(50, 1.6, 0.2, 2000);
+  const cars = createTraffic(scene, { meshHeight: () => 5, obstacles: new Obstacles() }, roads, seeded(9));
+  camera.position.set(-30, 60, 520);
+  camera.lookAt(-30, 5, 440);
+  for (const seconds of [12, 12.016, 12.032]) {
+    cars.update(camera, seconds, 1, undefined);
+    cars.root.traverse((mesh) => { if (mesh.isInstancedMesh) assert.ok(mesh.instanceMatrix.array.every(Number.isFinite), mesh.name); });
+  }
+  assert.ok(cars.crew.filter((c) => c.car).length > 5);
+  assert.equal(cars.stop(), true, 'Their shadows need clearing');
+  assert.equal(cars.stop(), false);
 });

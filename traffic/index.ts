@@ -3,11 +3,10 @@ import { body, runningGear } from '../downtown/bodies.ts';
 import { carFinish } from '../downtown/car.ts';
 import dimensions from '../downtown/vehicles.json' with { type: 'json' };
 import { deckHeight } from '../ride/decks.ts';
-import type { Ground } from '../ride/bike.ts';
+import { villageGround, type VillageGround } from '../ride/fulford.ts';
 import { east, nearFulford, south } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
-import type { Road } from '../roads/network.ts';
-import { streets as loadTown } from '../town.ts';
+import type { Point, Road } from '../roads/network.ts';
 import { walkGroundHeight } from '../walk/bounds.ts';
 import { traffic, type Car, type Focus, type Person } from './drive.ts';
 import { lanes, makeRoom, type Path } from './lanes.ts';
@@ -15,7 +14,7 @@ import { lanes, makeRoom, type Path } from './lanes.ts';
 // A handful of invented cars keeps the streets around the viewer company. They
 // arrive and leave out of sight, so a few are enough for the whole village.
 type Height = (x: number, z: number) => number;
-type Terrain = { meshHeight: Height; obstacles: Obstacles; fulford?: Ground };
+type Terrain = { meshHeight: Height; obstacles: Obstacles };
 type Vehicle = keyof typeof dimensions;
 const garage: [Vehicle, string][] = [
   ['pickup', '#8d9aa3'], ['wagon', '#2f5146'], ['trail', '#d9d7cf'], ['compact', '#a83a2c'], ['saloon', '#39424c'], ['kei', '#e4e2d8'],
@@ -23,12 +22,14 @@ const garage: [Vehicle, string][] = [
 ];
 const ceiling = 330;
 
-// The avenue down the hill and the ferry approach, from fulford/coast.py.
-const avenue: Road = {
-  kind: 'secondary',
-  path: [[-236, -115.5], [-165, -114], [-48, -105], [-3, -118], [22, -130], [49, -141], [81, -132], [113, -70], [119, -55], [125, -41], [128, -20],
-    [126, 4], [118, 28], [112, 42], [94, 64], [71, 91], [52, 106]].map(([x, z]) => [east + x, south + z]),
-};
+// The road down the hill and around the shops, from fulford/coast.py. A house
+// closes the way beyond, so cars turn around in the open lot beside the road.
+const harbour = (kind: string, path: Point[]): Road => ({ kind, path: path.map(([x, z]) => [east + x, south + z]) });
+export const fulfordRoads = [
+  harbour('tertiary', [[-236, -115.5], [-165, -114], [-48, -105], [-3, -118], [22, -130], [49, -141], [81, -132], [113, -70], [119, -55], [125, -41], [128, -20],
+    [126, 4], [118, 28], [112, 42], [94, 64], [80, 80.5], [71.5, 91], [69.8, 95.5], [70, 99.5], [72.6, 104], [77.6, 108.5], [81.8, 111.9], [86.9, 117], [92, 122], [101.5, 130.3]]),
+  harbour('loop', [[101.5, 130.3], [107, 134], [113, 136.2], [118.5, 134.5], [121, 129.5], [119.5, 124], [114.5, 121.5], [109.5, 122.8], [106, 126], [101.5, 130.3]]),
+];
 
 function glow(size: number, falloff: (u: number, v: number) => number) {
   const pixels = new Uint8Array(size * size * 4).fill(255);
@@ -43,8 +44,7 @@ function glow(size: number, falloff: (u: number, v: number) => number) {
   return new T.MeshBasicMaterial({ map, blending: T.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, fog: false });
 }
 
-export async function createTraffic(scene: T.Scene, terrain: Terrain, random = Math.random) {
-  const { roads } = await loadTown();
+export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[], random = Math.random) {
   const few = matchMedia('(pointer: coarse)').matches;
   const root = new T.Group();
   root.name = 'Light traffic';
@@ -56,9 +56,10 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
     const distance = ball.center.distanceTo(camera.position);
     return distance > 270 || (distance > 45 && !frustum.intersectsSphere(ball));
   };
+  let harbourGround: VillageGround | undefined, reading = false;
   const heights = {
     ganges: (x: number, z: number) => walkGroundHeight(x, z, (u, v) => Math.max(terrain.meshHeight(u, v), deckHeight(u, v)), terrain.obstacles),
-    fulford: (x: number, z: number) => terrain.fulford?.height(x, z) ?? 0,
+    fulford: (x: number, z: number) => harbourGround?.height(x, z) ?? 0,
   };
   let ground: Height = heights.ganges;
   const clear = (x: number, z: number) => {
@@ -66,10 +67,11 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
     return y > 1.3 && !terrain.obstacles.resolvePedestrian(x, z, y, 0.95, 1.75, false).collided;
   };
   // Bends keep their pace. Turns are too short to move over in.
-  const fits = (path: Path) => 'to' in path ? path.points.every(([x, z]) => clear(x, z)) : makeRoom(path, clear, Math.max(...path.pace));
+  const fits = (free: typeof clear) => (path: Path) => 'to' in path ? path.points.every(([x, z]) => free(x, z)) : makeRoom(path, free, Math.max(...path.pace));
+  const clearHarbour = (x: number, z: number) => !!harbourGround?.room(x, z, 0.95);
   const towns = {
-    ganges: traffic(lanes(roads), { open: fits, hidden, random }),
-    fulford: traffic(lanes([avenue]), { open: () => true, hidden, random }),
+    ganges: traffic(lanes(roads), { open: fits(clear), clear, hidden, random }),
+    fulford: traffic(lanes(fulfordRoads), { open: fits(clearHarbour), clear: clearHarbour, hidden, random }),
   };
   let town: keyof typeof towns = 'ganges';
 
@@ -81,7 +83,8 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
     const shell = new T.InstancedMesh(body(name, false), finish, members.length);
     const wheels = new T.InstancedMesh(gear.shape, finish, members.length * 4);
     for (const mesh of [shell, wheels]) {
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = !few;
+      mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       root.add(mesh);
     }
@@ -128,12 +131,28 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
   const euler = new T.Euler(0, 0, 0, 'YXZ'), colour = new T.Color(), at = new T.Vector3(), one = new T.Vector3(1, 1, 1);
   let last = NaN, settled = false;
 
+  // The village arrives on its own. Read its roads the first time they are near.
+  function readHarbour() {
+    if (harbourGround || reading) return;
+    const village = scene.children.find((c) => c.position.x === east && c.position.z === south && c.getObjectByName('Village_streetscape'));
+    if (!village) return;
+    reading = true;
+    villageGround(village, terrain.obstacles).then((ground) => { harbourGround = ground; }, () => { reading = false; });
+  }
+
+  // Returns true when shadows are left behind.
   function empty() {
+    const cast = !few && crew.some((c) => c.car);
     for (const c of crew) c.car = undefined;
     towns[town].clear();
     terrain.obstacles.movers.length = 0;
     people.length = 0;
     settled = false;
+    return cast;
+  }
+  function hide() {
+    root.visible = false;
+    return empty();
   }
 
   // Stand each car on its four tyres.
@@ -166,19 +185,21 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
     update(eye: T.PerspectiveCamera, seconds: number, phase: number, person: Person | undefined) {
       const fulford = nearFulford(eye.position);
       const next = fulford ? 'fulford' : 'ganges';
-      const dt = Math.min(0.1, Math.max(0, seconds - last));
+      const dt = Number.isNaN(last) ? 0 : Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
-      if (next !== town) { empty(); town = next; ground = heights[next]; }
-      const low = eye.position.y < ceiling && (!fulford || !!terrain.fulford);
-      if (!low) { if (root.visible) { root.visible = false; empty(); } return false; }
+      let shadow = false;
+      if (next !== town) { shadow = empty(); town = next; ground = heights[next]; }
+      if (eye.position.y > ceiling) return hide() || shadow;
+      if (fulford && !harbourGround) { readHarbour(); return hide() || shadow; }
       root.visible = true;
+      eye.updateMatrixWorld();
       camera.position.copy(eye.position);
       frustum.setFromProjectionMatrix(view.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
       // Follow the walker or rider, otherwise the ground in the middle of the view.
       eye.getWorldDirection(aim);
       const reach = Math.min(420, aim.y < -0.05 ? eye.position.y / -aim.y : 90);
       const x = person?.x ?? eye.position.x + aim.x * reach, z = person?.z ?? eye.position.z + aim.z * reach;
-      if (Math.hypot(x - focus.x, z - focus.z) > 160) { empty(); }
+      if (Math.hypot(x - focus.x, z - focus.z) > 160) shadow = empty() || shadow;
       focus.x = x;
       focus.z = z;
       if (person) {
@@ -198,7 +219,7 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
       settled = true;
 
       terrain.obstacles.movers.length = 0;
-      let shadow = false, dirty = 0;
+      let dirty = 0;
       const dark = T.MathUtils.clamp(phase, 0, 2) / 2;
       for (const { members, gear, shell, wheels, tall, name } of fleet) {
         members.forEach((c, i) => {
@@ -212,7 +233,7 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
             const solid = solids[c.id] ??= { x: 0, z: 0, dx: 0, dz: 1, length: 0, width: 0, bottom: 0, top: 0 };
             Object.assign(solid, { x: car.x, z: car.z, dx: Math.sin(car.heading), dz: Math.cos(car.heading), length: car.size[0] / 2, width: car.size[1] / 2 - 0.08, bottom: c.y - 0.6, top: c.y + 1.6 });
             terrain.obstacles.movers.push(solid);
-            if (car.speed > 0.05 && Math.hypot(car.x - eye.position.x, car.z - eye.position.z) < 90) shadow = true;
+            if (!few && car.speed > 0.05 && Math.hypot(car.x - eye.position.x, car.z - eye.position.z) < 90) shadow = true;
           }
           for (let k = 0; k < 4; k++) {
             const forward = k < 2, side = k % 2 ? -1 : 1;
@@ -250,7 +271,7 @@ export async function createTraffic(scene: T.Scene, terrain: Terrain, random = M
       pools.visible = dark > 0.2;
       return shadow;
     },
-    stop() { root.visible = false; empty(); },
+    stop: hide,
   };
 
   function runningGearOf(name: Vehicle) { return fleet.find((f) => f.name === name)!.gear; }

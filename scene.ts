@@ -35,6 +35,8 @@ export type Frame = {
   closeDock: boolean;
   shore?: { x: number; y: number; z: number };
   followStop: boolean;
+  // Whoever is walking or riding. Cars wait for them.
+  person?: { x: number; z: number };
   shadowCenter?: { x: number; z: number };
 };
 
@@ -114,17 +116,23 @@ export async function createScene(
   }
 
   // Cars join the streets once the village has settled.
-  let cruise: Awaited<ReturnType<typeof import('./traffic').createTraffic>> | undefined;
+  let cruise: ReturnType<typeof import('./traffic').createTraffic> | undefined;
   let calling = false;
   function drive(camera: T.PerspectiveCamera, frame: Frame) {
-    if (reduced.matches || frame.radius > 900) return cruise?.stop();
+    if (reduced.matches || frame.radius > 900) {
+      if (cruise?.stop()) renderer.shadowMap.needsUpdate = true;
+      return;
+    }
     if (!cruise) {
       if (calling || firstFrame) return;
       calling = true;
-      void import('./traffic').then(({ createTraffic }) => createTraffic(scene, terrain)).then((ready) => { cruise = ready; if (import.meta.env.DEV) Object.assign(window, { traffic: cruise }); }, () => { calling = false; });
+      void Promise.all([import('./traffic'), import('./town').then((town) => town.streets())]).then(([{ createTraffic }, { roads }]) => {
+        cruise = createTraffic(scene, terrain, roads);
+        if (import.meta.env.DEV) Object.assign(window, { traffic: cruise });
+      }).catch(() => { setTimeout(() => { calling = false; }, 30_000); });
       return;
     }
-    if (cruise.update(camera, frame.seconds, frame.phase, frame.followStop ? frame.shadowCenter : undefined)) renderer.shadowMap.needsUpdate = true;
+    if (cruise.update(camera, frame.seconds, frame.phase, frame.person)) renderer.shadowMap.needsUpdate = true;
   }
 
   let updateScenery = false;

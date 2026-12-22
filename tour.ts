@@ -2568,6 +2568,7 @@ async function start() {
         shore: { x: walk.x, y: Math.round(walk.y), z: walk.z },
         followStop: true,
         shadowCenter: { x: walk.x, z: walk.z },
+        person: walk,
       });
       studio?.rendered();
       updateSpotPin();

@@ -25,6 +25,8 @@ export type Car = {
 export type World = {
   // Can this path be driven without touching scenery?
   open: (path: Path) => boolean;
+  // Is this spot free of scenery? Checked before moving out of the lane.
+  clear?: (x: number, z: number) => boolean;
   // Can a car come or go here unnoticed?
   hidden: (x: number, z: number) => boolean;
   random: () => number;
@@ -274,7 +276,13 @@ export function traffic(roads: Lane[], world: World) {
         const dx = other.x - car.x, dz = other.z - car.z;
         if (dx * Math.sin(car.heading) + dz * Math.cos(car.heading) > -12 && Math.hypot(dx, dz) < needed + 45) straight = false;
       }
-      if (straight) car.wants = Math.min(3.1, side + 2.75);
+      const out = Math.min(3.1, side + 2.75);
+      // Parked cars and poles may stand beyond the other lane.
+      for (let a = 0; straight && a < needed; a += 2) {
+        along(car.route, car.s + a, probe);
+        if (world.clear?.(probe.x + probe.dz * out, probe.z - probe.dx * out) === false) straight = false;
+      }
+      if (straight) car.wants = out;
     } else if (car.wants) {
       const dx = Math.sin(car.heading), dz = Math.cos(car.heading);
       if (!people.some((p) => { const a = (p.x - car.x) * dx + (p.z - car.z) * dz; return a > -half - 4 && a < 34; })) car.wants = 0;
@@ -285,10 +293,10 @@ export function traffic(roads: Lane[], world: World) {
   function update(dt: number, focus: Focus, people: (Person & { vx: number; vz: number })[]) {
     for (let i = cars.length - 1; i >= 0; i--) {
       const car = cars[i], d = Math.hypot(car.x - focus.x, car.z - focus.z);
-      const lost = d > focus.far * 1.15 || car.idle > 20 || (car.idle > 3 && !isTurn(car.route.at(-1)!) && car.route.reduce((n, p) => n + p.length, 0) - car.s < 8);
-      if (d > focus.far * 2 || (lost && d > 45 && world.hidden(car.x, car.z))) {
-        cars.splice(i, 1);
-      }
+      // Past the end of the modelled road there is nowhere to go.
+      const ended = car.idle > 3 && car.route.reduce((n, p) => n + p.length, 0) - car.s < 8;
+      const lost = d > focus.far * 1.15 || car.idle > 20 || ended;
+      if (d > focus.far * 2 || (ended && d > 110) || (lost && d > 45 && world.hidden(car.x, car.z))) cars.splice(i, 1);
     }
     for (const car of cars) {
       extend(car);

@@ -30,6 +30,8 @@ const streets: Record<string, [rank: number, offset: number, half: number, limit
   tertiary: [2, 1.85, 3.85, 9],
   unclassified: [1, 1.6, 3.35, 8],
   residential: [1, 1.6, 3.35, 7.5],
+  // A one-way loop to turn around in.
+  loop: [1, 0, 3, 5],
 };
 const spacing = 2;
 // A comfortable sideways pull through a bend.
@@ -160,7 +162,7 @@ export function lanes(roads: Road[]) {
     const a = inset(path[0]), b = length - inset(path.at(-1)!);
     const middle = line.filter((_, i) => at[i] >= a - 0.01 && at[i] <= b + 0.01);
     if (middle.length < 2) continue;
-    const both = [middle, [...middle].reverse()].map((points, i) => {
+    const both = (kind === 'loop' ? [middle] : [middle, [...middle].reverse()]).map((points, i) => {
       const end = node(i ? path[0] : path.at(-1)!), start = node(i ? path.at(-1)! : path[0]);
       const lane: Lane = { ...measure(soften(shift(points, offset), 2), limit), rank, limit, node: end, turns: [], reach: 0, free: 0, line: 0 };
       lane.line = lane.length;
@@ -170,11 +172,11 @@ export function lanes(roads: Road[]) {
       all.push(lane);
       return lane;
     });
-    pairs.set(both[0], both[1]).set(both[1], both[0]);
+    if (both[1]) pairs.set(both[0], both[1]).set(both[1], both[0]);
   }
   for (const lane of all)
     for (const to of starts.get(lane.node) ?? []) {
-      if (to === pairs.get(lane)) continue;
+      if (to === lane || to === pairs.get(lane)) continue;
       const p = lane.points.at(-1)!, before = lane.points.at(-2)!, q = to.points[0], after = to.points[1];
       const gap = Math.hypot(q[0] - p[0], q[1] - p[1]) || 0.01;
       const unit = (u: Point, v: Point) => { const d = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [(v[0] - u[0]) / d, (v[1] - u[1]) / d]; };

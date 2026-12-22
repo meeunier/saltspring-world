@@ -22,11 +22,31 @@ function grade(x: number, z: number) {
   return 3 + Math.max(0, x - 144, -z - 55) * 0.27 + ramp * bank;
 }
 
+export type VillageGround = Ground & {
+  // Is there space for something this wide, apart from other traffic?
+  room: (x: number, z: number, radius: number) => boolean;
+};
+
+// The bike and the cars share one reading of each model.
+type Reading = { tide: () => number; ground: Promise<VillageGround> };
+const readings = new WeakMap<T.Object3D, Reading>();
+export function villageGround(village: T.Object3D, obstacles: Obstacles, tide?: () => number) {
+  let reading = readings.get(village);
+  if (!reading) {
+    const made = { tide: tide ?? (() => 0) } as Reading;
+    made.ground = fulfordGround(village, () => made.tide(), obstacles);
+    made.ground.catch(() => readings.delete(village));
+    readings.set(village, (reading = made));
+  }
+  if (tide) reading.tide = tide;
+  return reading.ground;
+}
+
 export async function fulfordGround(
   village: T.Object3D,
   tide: () => number,
   obstacles?: Obstacles,
-): Promise<Ground> {
+): Promise<VillageGround> {
   const floor = new Float32Array(cols * rows).fill(-Infinity);
   const kinds = new Uint8Array(cols * rows);
   const coat = new Float32Array(cols * rows).fill(-Infinity);
@@ -111,6 +131,15 @@ export async function fulfordGround(
     return true;
   }
   return {
+    room(x, z, radius) {
+      for (let u = -radius; u <= radius; u += cell / 2)
+        for (let v = -radius; v <= radius; v += cell / 2) {
+          if (u * u + v * v > radius * radius) continue;
+          const i = at(x + u, z + v);
+          if (i < 0 || solid[i] || floor[i] === -Infinity) return false;
+        }
+      return true;
+    },
     surface: (x, z) => surfaces[kinds[at(x, z)] ?? 0],
     height(x, z) {
       const y = floor[at(x, z)];
