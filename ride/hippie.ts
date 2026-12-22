@@ -126,7 +126,7 @@ export function hairstyle(count = 210, sides = 5, steps = 14) {
     // Leave the face open between the parting and the cheekbones.
     const bearing = 0.92 + ((i >> 1) / (count / 2)) * (Math.PI - 0.92) + (random() - 0.5) * 0.05;
     const curve = new T.CatmullRomCurve3(lock(random, side, bearing, 0.33 + random() * 0.13));
-    const width = (0.012 + random() * 0.008) * Math.sqrt(210 / count), sun = random(), start = position.length / 3;
+    const width = (0.012 + random() * 0.008) * Math.sqrt(210 / count), sun = random(), sway = i + random() * 0.05, start = position.length / 3;
     for (let j = 0; j <= steps; j++) {
       const t = j / steps;
       curve.getPoint(t, point);
@@ -144,7 +144,7 @@ export function hairstyle(count = 210, sides = 5, steps = 14) {
         // Sun-bleached towards the ends, darker underneath.
         tint.copy(dark).lerp(light, T.MathUtils.clamp(0.14 + sun * 0.5 + t * 0.45, 0, 1)).multiplyScalar(0.72 + 0.28 * y);
         color.push(tint.r, tint.g, tint.b);
-        loose.push(T.MathUtils.smoothstep(t, 0.42, 1), random() * 0.05 + i);
+        loose.push(T.MathUtils.smoothstep(t, 0.42, 1), sway, side);
         if (j < steps && k < sides) {
           const p = start + j * (sides + 1) + k, q = p + sides + 1;
           index.push(p, q, p + 1, p + 1, q, q + 1);
@@ -158,7 +158,7 @@ export function hairstyle(count = 210, sides = 5, steps = 14) {
   shape.setAttribute('normal', new T.Float32BufferAttribute(normal, 3));
   shape.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   shape.setAttribute('color', new T.Float32BufferAttribute(color, 3));
-  shape.setAttribute('loose', new T.Float32BufferAttribute(loose, 2));
+  shape.setAttribute('loose', new T.Float32BufferAttribute(loose, 3));
   return shape;
 }
 
@@ -182,15 +182,15 @@ export function dressRider({ joints }: Pedestrian, { physical, assemble }: Kit) 
   const wind = { value: new T.Vector3() };
   mane.onBeforeCompile = (shader) => {
     shader.uniforms.wind = wind;
-    shader.vertexShader = 'attribute vec2 loose; uniform vec3 wind;\n' + shader.vertexShader.replace(
+    shader.vertexShader = 'attribute vec3 loose; uniform vec3 wind;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-      // x: airflow, y: time, z: lean. Each lock follows its own small gust.
+      // x: airflow, y: time, z: lean. Each lock moves as one in its own small gust.
       float free = loose.x * loose.x;
       float gust = sin(wind.y * 5.3 + loose.y * 2.4) * .5 + sin(wind.y * 8.7 + loose.y * 1.3) * .28;
       transformed.z -= free * wind.x * (.15 + .05 * gust);
       transformed.y += free * wind.x * (.075 + .03 * gust);
-      transformed.x += free * (wind.x * .035 * gust * sign(position.x + .001) + wind.z);`,
+      transformed.x += free * (wind.x * .035 * gust * loose.z + wind.z);`,
     );
   };
 

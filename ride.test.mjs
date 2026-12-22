@@ -136,4 +136,8 @@ test('the long hair faces outwards, so sunlight falls on the right side', () => 
     if (face.dot(lit.fromBufferAttribute(normal, array[i])) < 0) inside++;
   }
   assert.ok(inside / (array.length / 3) < 0.01, inside + ' triangles face inwards');
+  // Wind must move both sides of a strand together, or it tears.
+  const loose = shape.getAttribute('loose');
+  for (let i = 0; i < array.length; i += 3)
+    for (const get of ['getY', 'getZ']) assert.equal(loose[get](array[i]), loose[get](array[i + 2]));
 });
