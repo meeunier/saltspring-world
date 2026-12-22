@@ -9,6 +9,7 @@ import type { WalkInput } from '../walk/controller.ts';
 import { ease, parked, pedal, wrap, type Ground } from './bike.ts';
 import { createCycle } from './cycle.ts';
 import { fulfordGround } from './fulford.ts';
+import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
 import { arrivals, leaving, type Pose, type Town } from './journey.ts';
 
@@ -121,10 +122,20 @@ export async function createRide(host: Host) {
     yaw = pitch = 0;
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
   }
+  // Level street with room to set off, not a doorstep or a parked car.
+  function clear({ x, z, heading }: Pose) {
+    const { height, move } = grounds.ganges;
+    for (const along of [-1.5, 0, 1.5]) {
+      const u = x + Math.sin(heading) * along, v = z + Math.cos(heading) * along;
+      if (height(u, v) - Math.max(terrain.meshHeight(u, v), deckHeight(u, v)) > 0.2) return false;
+      if (move(x, z, u, v).blocked) return false;
+    }
+    return true;
+  }
   // Return to the nearest lane after getting wedged behind something.
   function rescue() {
     if (jump) return;
-    const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading);
+    const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, clear);
     put(street || arrivals[town], town);
   }
   const click = (event: MouseEvent) => {
@@ -160,6 +171,8 @@ export async function createRide(host: Host) {
   function whereabouts() {
     let name = town === 'fulford' ? 'Fulford Harbour' : 'Ganges', nearest = 55;
     for (const p of host.places) {
+      // Camera stops are places to look from, not places to be.
+      if (/aerial/i.test(p.name)) continue;
       const d = Math.hypot(p.x - bike.x, p.z - bike.z);
       if (d < nearest) { nearest = d; name = p.name; }
     }
@@ -264,7 +277,7 @@ export async function createRide(host: Host) {
       if (trip !== trips) return false;
       if (landed) put(arrivals.fulford, 'fulford');
       else {
-        const street = south ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle);
+        const street = south ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle, clear);
         put(street && street.distance < 45 ? street : home, 'ganges');
       }
       flownFrom.copy(camera.position);

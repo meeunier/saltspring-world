@@ -49,7 +49,7 @@
     display: none;
   }
 }
-@media (max-height: 540px) {
+@media (min-width: 550px) and (max-height: 540px) {
   #ride-tools {
     right: calc(var(--pad) + 60px);
     bottom: calc(56px + env(safe-area-inset-bottom));
