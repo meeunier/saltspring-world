@@ -5,7 +5,8 @@ import { chromium } from 'playwright-core';
 
 const origin = process.argv[2] ?? 'http://localhost:5173';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu'] });
-const page = await browser.newPage({ viewport: { width: 640, height: 400 }, serviceWorkers: 'block' });
+// Reduced motion also keeps the traffic off the streets.
+const page = await browser.newPage({ viewport: { width: 640, height: 400 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
 page.on('pageerror', (error) => console.error(error.message));
 try {
   await page.goto(origin + '/#ride');

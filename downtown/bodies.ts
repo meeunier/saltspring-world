@@ -132,7 +132,14 @@ function wheel(radius: number, width: number, outer: number, rugged?: boolean) {
   return outer > 0 ? shape : shape.rotateY(Math.PI);
 }
 
-export function body(name: Vehicle) {
+// Moving cars turn their own wheels. +Z faces outwards.
+export function runningGear(name: Vehicle) {
+  const { axles, wheel: radius, rugged } = bodies[name], side = (dimensions[name][2] / 2) * 0.925;
+  const tread = rugged ? 0.25 : name === 'kei' ? 0.15 : 0.215;
+  return { axles, radius, across: side - tread / 2 - 0.025, shape: wheel(radius, tread, 1, rugged) };
+}
+
+export function body(name: Vehicle, wheels = true) {
   const spec = bodies[name];
   const [length, height, width] = dimensions[name];
   const nose = length / 2, side = (width / 2) * 0.925;
@@ -253,7 +260,7 @@ export function body(name: Vehicle) {
       });
       parts.push(loft(band, () => (rugged ? plastic : black)));
       const tread = rugged ? 0.25 : name === 'kei' ? 0.15 : 0.215;
-      parts.push(wheel(spec.wheel, tread, s, rugged).translate(axle, spec.wheel, s * (side - tread / 2 - 0.025)));
+      if (wheels) parts.push(wheel(spec.wheel, tread, s, rugged).translate(axle, spec.wheel, s * (side - tread / 2 - 0.025)));
     }
     const front = waist(nose), back = waist(-nose);
     const w = plan(nose);

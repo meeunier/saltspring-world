@@ -31,7 +31,7 @@ export const drives: Road[] = [
 
 // The four ends of the modelled junction are wider than the adjoining
 // streets. Start on their actual curb lines, not the old OSM centre point.
-function approach(path: Point[]) {
+export function approach(path: Point[]) {
   const atJunction = ([x, z]: Point) => x === -30.3 && z === 452.3;
   const points = atJunction(path.at(-1)!) ? [...path].reverse() : path;
   if (!atJunction(points[0])) return { points };

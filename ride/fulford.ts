@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { east, south } from '../island/navigation.ts';
+import type { Obstacles } from '../obstacles.ts';
 import { yieldToInput } from '../refine.ts';
 import type { Ground, Surface } from './bike.ts';
 
@@ -24,6 +25,7 @@ function grade(x: number, z: number) {
 export async function fulfordGround(
   village: T.Object3D,
   tide: () => number,
+  obstacles?: Obstacles,
 ): Promise<Ground> {
   const floor = new Float32Array(cols * rows).fill(-Infinity);
   const kinds = new Uint8Array(cols * rows);
@@ -120,7 +122,8 @@ export async function fulfordGround(
       const dx = (toX - x) / steps, dz = (toZ - z) / steps;
       for (let i = 0; i < steps; i++) {
         const here = floor[at(x, z)];
-        const fits = (u: number, v: number) => open(u, v) && Math.abs(floor[at(u, v)] - here) < step;
+        // Only the moving cars are close enough to matter here.
+        const fits = (u: number, v: number) => !obstacles?.resolvePedestrian(u, v, here, 0.4).collided && open(u, v) && Math.abs(floor[at(u, v)] - here) < step;
         if (fits(x + dx, z + dz)) { x += dx; z += dz; continue; }
         blocked = true;
         if (Math.abs(dx) > Math.abs(dz) ? fits(x + dx, z) : !fits(x, z + dz) && fits(x + dx, z)) x += dx;

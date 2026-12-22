@@ -113,6 +113,20 @@ export async function createScene(
     return tide(level, seconds, phase, surface);
   }
 
+  // Cars join the streets once the village has settled.
+  let cruise: Awaited<ReturnType<typeof import('./traffic').createTraffic>> | undefined;
+  let calling = false;
+  function drive(camera: T.PerspectiveCamera, frame: Frame) {
+    if (reduced.matches || frame.radius > 900) return cruise?.stop();
+    if (!cruise) {
+      if (calling || firstFrame) return;
+      calling = true;
+      void import('./traffic').then(({ createTraffic }) => createTraffic(scene, terrain)).then((ready) => { cruise = ready; if (import.meta.env.DEV) Object.assign(window, { traffic: cruise }); }, () => { calling = false; });
+      return;
+    }
+    if (cruise.update(camera, frame.seconds, frame.phase, frame.followStop ? frame.shadowCenter : undefined)) renderer.shadowMap.needsUpdate = true;
+  }
+
   let updateScenery = false;
   function updateCamera(camera: T.PerspectiveCamera) {
     const nearby = !nearFulford(camera.position);
@@ -167,6 +181,7 @@ export async function createScene(
       }
     }
     wildlife.animate(seconds, camera.position, phase);
+    drive(camera, frame);
     const sun = paint(seconds, level, phase, radius, closeDock, shore, followStop, frame.shadowCenter, frame.look);
     if (ganges.visible) {
       updateSheep(camera, seconds, sun, phase, frame.offscreen);

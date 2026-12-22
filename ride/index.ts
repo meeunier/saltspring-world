@@ -18,7 +18,7 @@ type Host = {
   scene: T.Scene;
   camera: T.PerspectiveCamera;
   layer: HTMLElement;
-  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles };
+  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; fulford?: Ground };
   places: { name: string; x: number; z: number }[];
   phase: () => number;
   tide: () => number;
@@ -77,7 +77,7 @@ export async function createRide(host: Host) {
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
-      if (village) grounds.fulford = await fulfordGround(village, host.tide);
+      if (village) terrain.fulford = grounds.fulford = await fulfordGround(village, host.tide, terrain.obstacles);
       else loading = undefined;
       return !!village;
     });
