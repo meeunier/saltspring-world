@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createPedestrian } from '../walk/pedestrian.ts';
+import { dressRider } from './hippie.ts';
 import { WHEEL_RADIUS, WHEELBASE, type Bike } from './bike.ts';
 
 type P = [number, number, number];
@@ -88,15 +89,11 @@ export function createCycle() {
   const black = physical('#17191b', 0.15, 0.5);
   const rubber = physical('#1a1a19', 0, 0.92);
   const leather = physical('#6f4223', 0, 0.56, { sheen: 0.4 });
-  const glove = physical('#2a2523', 0, 0.78, { sheen: 0.6, sheenRoughness: 0.5 });
-  const seam = physical('#5b4a3a', 0, 0.8);
-  const jacket = physical('#b87629', 0, 0.86, { sheen: 0.7, sheenRoughness: 0.6, side: T.DoubleSide });
-  const knit = physical('#1f3e55', 0, 0.95);
   const wicker = physical('#ffffff', 0, 0.8, { map: weave(), side: T.DoubleSide });
   const brass = physical('#c99c45', 1, 0.24);
   const lens = new T.MeshBasicMaterial({ color: '#fff3d4' });
   const tail = new T.MeshBasicMaterial({ color: '#d8261c' });
-  const materials = [paint, cream, chrome, alloy, black, rubber, leather, glove, seam, jacket, knit, wicker, brass];
+  const materials = [paint, cream, chrome, alloy, black, rubber, leather, wicker, brass];
 
   function assemble(parent: T.Object3D, parts: [T.Material, T.BufferGeometry[]][]) {
     for (const [material, shapes] of parts) {
@@ -274,7 +271,15 @@ export function createCycle() {
     return pedal;
   });
 
-  // Gloved hands wrap the grips in both views. The sleeves are only for the
+  const rider = createPedestrian();
+  const figure = rider.root;
+  figure.children[0].visible = false;
+  frame.add(figure);
+  const { joints } = rider;
+  const outfit = dressRider(rider, { physical, assemble });
+  materials.push(...outfit.materials);
+
+  // Hands wrap the grips in both views. The sleeves are only for the
   // view over the bars, where the rider's own arms would cross the camera.
   const sleeves = group(front);
   for (const s of [-1, 1]) {
@@ -284,45 +289,26 @@ export function createCycle() {
     const fingers = [-0.03, -0.01, 0.01, 0.03].map((x, i) =>
       new T.TorusGeometry(0.0265, 0.0098 - i * 0.0003, 10, 20, 3.7).rotateY(Math.PI / 2).rotateX(-1.35).translate(s * x, 0, 0));
     assemble(hand, [
-      [glove, [
+      [outfit.skin, [
         ...fingers,
         ball([0, 0.019, -0.03], [0.047, 0.02, 0.043], 20),
         ball([s * -0.034, -0.004, -0.032], [0.016, 0.016, 0.034]),
         tube([0, 0.012, -0.05], [0, 0.016, -0.105], 0.031, 0.029, 20),
       ]],
-      [seam, [
-        ...[-0.03, -0.01, 0.01, 0.03].map((x) => ball([s * x, 0.031, -0.006], [0.0085, 0.006, 0.011], 10)),
-        tube([0, 0.0155, -0.098], [0, 0.0165, -0.112], 0.0325, 0.0325, 20),
-      ]],
+      ...outfit.beads.map((bead, i): [T.Material, T.BufferGeometry[]] => [bead, [
+        ring(0.0315, 0.0038, 8, Math.PI * 2, 28).rotateY(Math.PI / 2).translate(0, 0.0155, -0.088 - i * 0.0085),
+      ]]),
     ]);
     const cuff: P = [s * 0.232, grip[1] + 0.015, 0.105];
     const elbow: P = [s * 0.27, 0.98, -0.24];
     const along = (t: number): P => cuff.map((c, i) => c + (elbow[i] - c) * t) as P;
     // Folds where the cloth gathers above the cuff.
     assemble(sleeves, [
-      [jacket, [tube(along(0.08), along(1.45), 0.041, 0.064, 24), ...[0.12, 0.2, 0.3, 0.44].map((t, i) =>
+      [outfit.shirt, [tube(along(0.08), along(1.45), 0.041, 0.064, 24), ...[0.12, 0.2, 0.3, 0.44].map((t, i) =>
         ball(along(t), [0.046 + i * 0.0025, 0.044 + i * 0.002, 0.017], 20))]],
-      [knit, [tube(along(0), along(0.11), 0.036, 0.0385, 24)]],
+      [outfit.skin, [tube(along(-0.06), along(0.14), 0.029, 0.033, 24)]],
     ]);
   }
-
-  const rider = createPedestrian();
-  const figure = rider.root;
-  figure.children[0].visible = false;
-  frame.add(figure);
-  const { joints } = rider;
-  const helmet = group(joints.head, [0, 0.215, -0.004]);
-  helmet.rotation.x = -0.13;
-  assemble(helmet, [
-    [cream, [new T.SphereGeometry(0.146, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.53).scale(0.92, 0.98, 1.1)]],
-    [black, [
-      ...[-0.06, 0, 0.06].map((x) => block([x, 0.119 - Math.abs(x) * 0.42, 0.045], [0.017, 0.022, 0.1], [0.38, 0, -x * 5])),
-      ring(0.137, 0.007, 8).rotateZ(Math.PI / 2).scale(0.93, 1, 1.11),
-      ...[-1, 1].map((s) => pipe([[s * 0.118, -0.01, 0.01], [s * 0.1, -0.09, 0.03], [0, -0.175, 0.05]], 0.0045, 6)),
-    ]],
-  ]);
-  // The knit hat would poke through the shell.
-  joints.head.children.find((c) => c instanceof T.Group && c !== helmet)!.visible = false;
 
   const patch = document.createElement('canvas');
   patch.width = patch.height = 64;
@@ -394,7 +380,7 @@ export function createCycle() {
     sleeves.visible = cockpit;
   }
 
-  function update(bike: Bike, cockpit: boolean, sprint: boolean, phase: number) {
+  function update(bike: Bike, cockpit: boolean, sprint: boolean, phase: number, seconds: number, dt: number) {
     root.position.set(bike.x, bike.y, bike.z);
     root.rotation.set(-bike.pitch, bike.heading, 0, 'YXZ');
     lean.rotation.z = bike.lean;
@@ -405,6 +391,7 @@ export function createCycle() {
     for (const p of pedals) p.rotation.x = -bike.crank;
     pose({ ...bike, steer: -bike.steer }, cockpit);
     display(bike.speed, sprint);
+    outfit.blow(bike.speed, seconds, bike.lean, dt);
     const dark = T.MathUtils.smoothstep(phase, 0.5, 1.8);
     beam.visible = dark > 0 && bike.wheelie < 0.2;
     beam.material.opacity = dark * 0.5;
