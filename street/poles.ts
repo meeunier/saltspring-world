@@ -77,7 +77,9 @@ export function utilityPoles(scene: T.Object3D, m: Model, runs: Pole[][]) {
       const q = run[i - 1];
       for (const [across, drop, sag] of [[-1.02, 0.3, 0.9], [0.1, 0.3, 0.95], [1.02, 0.3, 0.9], [0.17, 3, 1.15], [0.17, 3.35, 1.3]]) {
         const a = at(q, across, q.height - drop), b = at(p, across, p.height - drop);
-        const span = Math.hypot(b[0] - a[0], b[2] - a[2]), dip = sag * (span / spacing) ** 2;
+        const span = Math.hypot(b[0] - a[0], b[2] - a[2]), 
+          // Long spans are pulled tighter, so they stay high over the road.
+          dip = Math.min(sag * 1.3, sag * (span / spacing) ** 2);
         for (let k = 0; k < 14; k++)
           for (const t of [k / 14, (k + 1) / 14])
             points.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - dip * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t);

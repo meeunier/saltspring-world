@@ -138,7 +138,7 @@ export async function createScene(
 
   function draw(camera: T.PerspectiveCamera, frame: Frame) {
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
-    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
+    if (!spectralWater && radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
@@ -182,7 +182,8 @@ export async function createScene(
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
-      updateVerge?.(camera.position, reduced.matches ? 0 : seconds);
+      // Keep drawing until the grass has grown in.
+      if (updateVerge?.(camera.position, reduced.matches ? 0 : seconds)) invalidate();
       updateGlass(camera.position, phase);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.

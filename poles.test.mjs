@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import data from './ganges-osm.json' with { type: 'json' };
 import { estateRoads } from './hastings/drive.ts';
 import { crossings, drives, network, projection } from './roads/network.ts';
-import { polePlaces } from './street/poles.ts';
+import * as T from 'three';
+import { polePlaces, utilityPoles } from './street/poles.ts';
 
 test('Power poles line the main roads clear of streets, drives and solids, with lights over the lane', () => {
   const routes = [...estateRoads(data.roads), ...drives];
@@ -12,7 +13,9 @@ test('Power poles line the main roads clear of streets, drives and solids, with 
   const first = polePlaces(routes, streets, () => 10).flat(), blocked = first.filter((_, i) => i % 3 === 0);
   const solid = (x, z) => blocked.some((p) => Math.hypot(p.x - x, p.z - z) < 30 && p.side > 0);
   const obstacles = { resolvePedestrian: (x, z) => ({ x, z, collided: solid(x, z) }) };
-  const poles = polePlaces(routes, streets, () => 10, obstacles).flat();
+  const runs = polePlaces(routes, streets, () => 10, obstacles), poles = runs.flat();
+  const wires = utilityPoles(new T.Group(), { post() {}, box() {} }, runs).geometry.getAttribute('position');
+  for (let i = 0; i < wires.count; i++) assert.ok(wires.getY(i) - 10 > 4.4, 'Wires clear a truck');
   assert.ok(first.length > 40 && poles.every((p) => !solid(p.x, p.z)));
   const edge = (x, z) => Math.min(...streets.lines.filter((s) => s[6] > 1).map((s) => projection(s, x, z)));
   for (const p of poles) {

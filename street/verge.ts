@@ -204,5 +204,6 @@ export function verge(
     const count = used.lastIndexOf(1) + 1;
     grass.count = count * tufts;
     undergrowth.count = count * ferns;
+    return next < ring.length;
   };
 }
