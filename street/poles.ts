@@ -7,7 +7,7 @@ import { projection, type Network, type Road } from '../roads/network.ts';
 // Wooden power poles follow the main roads, as they do across the island. The
 // spacing is illustrative. Spans keep clear of shops, lots and side streets.
 type Height = (x: number, z: number) => number;
-type Pole = { x: number; z: number; y: number; yaw: number; height: number };
+type Pole = { x: number; z: number; y: number; yaw: number; height: number; side: number };
 const spacing = 36;
 
 export function polePlaces(roads: Road[], streets: Network, ground: Height, obstacles?: Obstacles) {
@@ -29,8 +29,9 @@ export function polePlaces(roads: Road[], streets: Network, ground: Height, obst
           // The modelled junction and wharf approaches have their own lamps.
           if (px > -80 && px < 24 && pz > 405 && pz < 500) return;
           if (streets.nearby(px, pz).some((s) => s[6] !== 0 && projection(s, px, pz) < 1.9)) return;
-          if (obstacles && obstacles.height(px, pz, 0) > y + 0.6) return;
-          return { x: px, z: pz, y, yaw: Math.atan2(dx, dz), height: 9.6 + Math.abs(Math.sin(px * 7 + pz)) * 0.8 };
+          // Shops, tree trunks, walls and parked cars.
+          if (obstacles?.resolvePedestrian(px, pz, y, 0.6).collided) return;
+          return { x: px, z: pz, y, yaw: Math.atan2(dx, dz), height: 9.6 + Math.abs(Math.sin(px * 7 + pz)) * 0.8, side: s };
         };
         let next = place(side);
         // Cross the road only between runs or after a long gap.
@@ -51,7 +52,7 @@ export function polePlaces(roads: Road[], streets: Network, ground: Height, obst
   return runs;
 }
 
-export function utilityPoles(scene: T.Scene, m: Model, runs: Pole[][]) {
+export function utilityPoles(scene: T.Object3D, m: Model, runs: Pole[][]) {
   const points: number[] = [];
   const at = (p: Pole, across: number, h: number): [number, number, number] =>
     [p.x + Math.cos(p.yaw) * across, p.y + h, p.z - Math.sin(p.yaw) * across];
@@ -69,8 +70,8 @@ export function utilityPoles(scene: T.Scene, m: Model, runs: Pole[][]) {
       }
       // Some carry a street light over the lane.
       if (count % 3 === 0) {
-        m.box(...at(p, 0.95, p.height - 2.6), 1.8, 0.055, 0.055, '#8e9494', p.yaw, 0, 0.12);
-        m.box(...at(p, 1.95, p.height - 2.47), 0.55, 0.1, 0.2, '#a3a9a8', p.yaw);
+        m.box(...at(p, 0.95 * p.side, p.height - 2.6), 1.8, 0.055, 0.055, '#8e9494', p.yaw, 0, 0.12 * p.side);
+        m.box(...at(p, 1.95 * p.side, p.height - 2.47), 0.55, 0.1, 0.2, '#a3a9a8', p.yaw);
       }
       if (!i) return;
       const q = run[i - 1];

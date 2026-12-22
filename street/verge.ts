@@ -9,7 +9,8 @@ import { swordFern } from '../study/native.ts';
 // the pavement and ferns under the trees. One square of ground at a time is
 // planted as the visitor moves, always the same way for the same square.
 type Height = (x: number, z: number) => number;
-const square = 5, reach = 26, tufts = 190;
+const few = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const square = 5, reach = few ? 17 : 26, tufts = few ? 130 : 190;
 const ferns = 5;
 
 function tuft(seed: number, blades: number) {
@@ -47,15 +48,19 @@ function hash(i: number, j: number) {
 export function verge(
   scene: T.Object3D,
   terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; streets: Network },
-  paint: { data: Uint8ClampedArray; size: number },
 ) {
   const { meshHeight, obstacles, streets } = terrain;
-  const cells = new Map<string, number>(), free: number[] = [];
-  const across = Math.ceil(reach / square) * 2 + 1, slots = across * across;
-  for (let i = slots; i--;) free.push(i);
+  // Squares that can come within reach of the eye. Bare ones take no slot.
+  const cells = new Map<string, { i: number; j: number; slot: number }>();
+  const far = Math.ceil(reach / square), within = reach / square + 1.3;
+  const ring: [number, number][] = [];
+  for (let i = -far; i <= far; i++) for (let j = -far; j <= far; j++) if (Math.hypot(i, j) < within) ring.push([i, j]);
+  ring.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const slots = ring.length, used = new Uint8Array(slots);
+  let paint: { data: Uint8ClampedArray; size: number } | undefined;
   const time = { value: 0 }, eyeAt = { value: new T.Vector3() };
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  material.customProgramCacheKey = () => 'street-verge';
+  material.customProgramCacheKey = () => 'verge-grass';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { breeze: time, eyeAt });
     shader.vertexShader = 'uniform float breeze; uniform vec3 eyeAt;\n' + shader.vertexShader.replace(
@@ -86,11 +91,17 @@ export function verge(
     group.add(mesh);
   }
   grass.setColorAt(0, new T.Color());
+  const frond = new T.Color('#8f9a80');
+  for (let i = 0; i < undergrowth.count; i++) undergrowth.setColorAt(i, frond);
   group.visible = false;
   scene.add(group);
 
   // The village canvas in town.ts covers 1,700 m from (-680, -830).
   function bare(x: number, z: number) {
+    if (!paint) {
+      const canvas = (terrain.surface as T.MeshLambertMaterial).map!.image as HTMLCanvasElement;
+      paint = { data: canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data, size: canvas.width };
+    }
     const i = Math.floor(((x + 680) * paint.size) / 1700), j = Math.floor(((z + 830) * paint.size) / 1700);
     if (i < 0 || j < 0 || i >= paint.size || j >= paint.size) return false;
     const k = (j * paint.size + i) * 4;
@@ -98,6 +109,7 @@ export function verge(
   }
   const pose = new T.Object3D(), tint = new T.Color();
   const lawn = new T.Color('#5d7a31'), rough = new T.Color('#6f7d3a'), dry = new T.Color('#a0935a'), shade = new T.Color('#41592c');
+  // Returns false for a square of pavement, water or floor.
   function plant(slot: number, ci: number, cj: number) {
     const random = hash(ci, cj);
     const cx = (ci + 0.5) * square, cz = (cj + 0.5) * square;
@@ -141,41 +153,56 @@ export function verge(
         undergrowth.setMatrixAt(slot * ferns + grown++, pose.matrix);
       }
     }
+    if (!planted) return false;
     for (let i = planted; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
     for (let i = grown; i < ferns; i++) undergrowth.setMatrixAt(slot * ferns + i, gone);
+    touch(slot);
+    return true;
+  }
+  function touch(slot: number) {
     grass.instanceMatrix.addUpdateRange(slot * tufts * 16, tufts * 16);
     grass.instanceColor!.addUpdateRange(slot * tufts * 3, tufts * 3);
     undergrowth.instanceMatrix.addUpdateRange(slot * ferns * 16, ferns * 16);
+    grass.instanceMatrix.needsUpdate = grass.instanceColor!.needsUpdate = undergrowth.instanceMatrix.needsUpdate = true;
   }
-  const wanted: [number, number, number][] = [];
+  function clear(slot: number) {
+    for (let i = 0; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
+    for (let i = 0; i < ferns; i++) undergrowth.setMatrixAt(slot * ferns + i, gone);
+    used[slot] = 0;
+    touch(slot);
+  }
+  let ci = NaN, cj = NaN, next = 0;
   return function update(eye: T.Vector3, seconds: number) {
     const near = eye.y - meshHeight(eye.x, eye.z) < 14;
     group.visible = near;
     if (!near) return;
     time.value = seconds;
     eyeAt.value.copy(eye);
-    const ci = Math.floor(eye.x / square), cj = Math.floor(eye.z / square), r = (across - 1) / 2;
-    for (const [id, slot] of cells) {
-      const [i, j] = id.split(',').map(Number);
-      if (Math.abs(i - ci) <= r && Math.abs(j - cj) <= r) continue;
-      cells.delete(id);
-      free.push(slot);
+    const i = Math.floor(eye.x / square), j = Math.floor(eye.z / square);
+    if (i !== ci || j !== cj) {
+      ci = i;
+      cj = j;
+      next = 0;
+      for (const [id, cell] of cells) {
+        if (Math.hypot(cell.i - ci, cell.j - cj) < within) continue;
+        cells.delete(id);
+        if (cell.slot >= 0) clear(cell.slot);
+      }
     }
-    wanted.length = 0;
-    for (let i = ci - r; i <= ci + r; i++)
-      for (let j = cj - r; j <= cj + r; j++)
-        if (!cells.has(i + ',' + j)) wanted.push([(i + 0.5) * square - eye.x, (j + 0.5) * square - eye.z, 0]);
-    if (!wanted.length) return;
-    for (const w of wanted) w[2] = w[0] * w[0] + w[1] * w[1];
-    wanted.sort((a, b) => a[2] - b[2]);
+    // Plant the nearest squares first, a few at a time.
     const until = performance.now() + 2.5;
-    for (const [dx, dz] of wanted) {
-      const i = Math.floor((eye.x + dx) / square), j = Math.floor((eye.z + dz) / square), slot = free.pop();
-      if (slot === undefined) break;
-      cells.set(i + ',' + j, slot);
-      plant(slot, i, j);
+    if (next >= ring.length) return;
+    while (next < ring.length) {
+      const [di, dj] = ring[next++], id = ci + di + ',' + (cj + dj);
+      if (cells.has(id)) continue;
+      const slot = used.indexOf(0), grown = slot >= 0 && plant(slot, ci + di, cj + dj);
+      if (grown) used[slot] = 1;
+      cells.set(id, { i: ci + di, j: cj + dj, slot: grown ? slot : -1 });
       if (performance.now() > until) break;
     }
-    grass.instanceMatrix.needsUpdate = grass.instanceColor!.needsUpdate = undergrowth.instanceMatrix.needsUpdate = true;
+    // Low slots fill first, so paved streets draw very little.
+    const count = used.lastIndexOf(1) + 1;
+    grass.count = count * tufts;
+    undergrowth.count = count * ferns;
   };
 }

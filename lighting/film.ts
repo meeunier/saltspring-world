@@ -24,6 +24,8 @@ export function film(renderer: T.WebGLRenderer) {
   // Phones have dense screens and little memory bandwidth.
   const samples = matchMedia('(pointer: coarse)').matches ? 2 : 4;
   const colour = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples });
+  // Mirrors in the scene also draw during this pass, unlike in their own.
+  colour.texture.userData.mainView = true;
   colour.depthTexture = new T.DepthTexture(4, 4, T.FloatType);
   const shade = new T.WebGLRenderTarget(2, 2, { depthBuffer: false });
   const small = [0, 1].map(() => new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, depthBuffer: false }));
@@ -153,6 +155,8 @@ export function film(renderer: T.WebGLRenderer) {
     },
     render(scene: T.Scene, camera: T.PerspectiveCamera, view: { radius: number; phase: number; seconds: number }) {
       renderer.getDrawingBufferSize(size);
+      // A collapsed pane has nothing to draw into.
+      if (size.x < 1 || size.y < 1) return;
       if (colour.width !== size.x || colour.height !== size.y) {
         colour.setSize(size.x, size.y);
         shade.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));

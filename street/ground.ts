@@ -18,21 +18,27 @@ export const closeGround = {
   closeUp: { value: 0 },
 };
 
-let request: Promise<void> | undefined;
+let request: Promise<void> | undefined, retryAt = 0;
 export function loadCloseGround(refresh: () => void) {
-  return request ??= Promise.all((Object.keys(files) as Photo[]).map(async (name) => {
+  if (request || performance.now() < retryAt) return;
+  request = Promise.allSettled((Object.keys(files) as Photo[]).map(async (name) => {
     const map = await new T.TextureLoader().loadAsync(files[name]);
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
     if (name !== 'asphalt') map.colorSpace = T.SRGBColorSpace;
     return [name, map] as const;
-  })).then((maps) => {
+  })).then((results) => {
+    const maps = results.flatMap((r) => r.status === 'fulfilled' ? [r.value] : []);
+    if (maps.length < results.length) {
+      // Try again in a while. The painted ground is complete without them.
+      for (const [, map] of maps) map.dispose();
+      retryAt = performance.now() + 30000;
+      request = undefined;
+      return;
+    }
     for (const [name, map] of maps) closeGround[`${name}Map`].value = map;
     closeGround.closeUp.value = 1;
     refresh();
-  }).catch(() => {
-    // Try again on the next visit. The painted ground is complete without them.
-    request = undefined;
   });
 }
 

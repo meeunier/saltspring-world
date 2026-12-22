@@ -225,7 +225,6 @@ export async function buildLandscape(
       z = topOfBank(x) - 0.6;
     nearby.shrub(x, ground(x, z), z, 2.542, 0.888, 2.721, pick(['#789342', '#677533', '#63762b']), i);
   }
-  if (!aerial) utilityPoles(scene, nearby, polePlaces(dataSet.roads, roads, meshHeight, obstacles));
   await yieldToInput();
   nearby.bake(scene);
   const park = new Model();
@@ -244,6 +243,15 @@ export async function buildLandscape(
   await yieldToInput();
   obstacles.collect(scene);
   await yieldToInput();
+  if (!aerial) {
+    // Everything else is standing by now, so the poles can keep clear of it.
+    const line = new Model(), poles = new T.Group();
+    utilityPoles(poles, line, polePlaces(dataSet.roads, roads, meshHeight, obstacles));
+    line.bake(poles);
+    obstacles.collect(poles);
+    scene.add(poles);
+    await yieldToInput();
+  }
   const coast = coastalDetail(scene, ground, topOfBank);
   surface.userData.contacts.value = coast.contacts;
   return { surface, streets: roads, coast, heights, n, axis, ground, obstacles, meshHeight };

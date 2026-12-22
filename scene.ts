@@ -87,9 +87,8 @@ export async function createScene(
   const updateGlass = shopGlass(scene, refresh);
   const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
   const cars = parking(scene, refresh);
-  const canvas = (terrain.surface as T.MeshLambertMaterial).map!.image as HTMLCanvasElement;
-  const paint2d = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
-  const updateVerge = verge(scene, terrain, { data: paint2d, size: canvas.width });
+  // Its blades light themselves in a WebGL shader.
+  const updateVerge = spectralWater ? undefined : verge(scene, terrain);
   const updateSheep = meadow(scene, terrain, renderer, invalidate);
   const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
   const pedestrian = createPedestrian();
@@ -183,7 +182,7 @@ export async function createScene(
       updateSheep(camera, seconds, sun, phase, frame.offscreen);
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
-      updateVerge(camera.position, seconds);
+      updateVerge?.(camera.position, reduced.matches ? 0 : seconds);
       updateGlass(camera.position, phase);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.
