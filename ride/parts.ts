@@ -57,7 +57,7 @@ export function pillow(at: P, size: P, power = 0.45, detail = 40) {
 }
 
 export function createKit() {
-  const envMap = surroundings();
+  let envMap: T.Texture = surroundings(), live = false;
   const materials: T.MeshPhysicalMaterial[] = [];
   const physical = (color: string, metalness: number, roughness: number, extra: T.MeshPhysicalMaterialParameters = {}) => {
     const material = new T.MeshPhysicalMaterial({ color, metalness, roughness, envMap, envMapIntensity: 0.9, ...extra });
@@ -111,8 +111,14 @@ export function createKit() {
     rubber: physical('#1a1a19', 0, 0.92),
     lens: new T.MeshBasicMaterial({ color: '#fff3d4' }),
     tail: new T.MeshBasicMaterial({ color: '#d8261c' }),
-    // Night dims what the paint reflects.
-    dusk(phase: number) { for (const m of materials) m.envMapIntensity = 0.9 - 0.38 * phase; },
+    // Night dims what the paint reflects, unless it reflects the night itself.
+    dusk(phase: number) { for (const m of materials) m.envMapIntensity = live ? 1 : 0.9 - 0.38 * phase; },
+    reflect(map: T.Texture) {
+      if (live) return;
+      live = true;
+      envMap = map;
+      for (const m of materials) { m.envMap = map; m.needsUpdate = true; }
+    },
   };
 }
 export type Kit = ReturnType<typeof createKit>;

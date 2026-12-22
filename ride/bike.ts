@@ -24,7 +24,7 @@ export type Bike = {
   blocked: boolean;
 };
 
-export type Vehicle = 'skateboard' | 'bicycle' | 'bonneville';
+export type Vehicle = 'skateboard' | 'bicycle' | 'bonneville' | 'cruiser';
 export type Handling = {
   // Top speeds in m/s, plain and with Shift held. Drive eases off to the
   // corner speed in a full turn, so street corners stay tight.
@@ -39,6 +39,8 @@ export const machines: Record<Vehicle, Handling> = {
   skateboard: { top: 22 * kmh, sprint: 32 * kmh, corner: 5, pull: 3, brake: 6, grip: 3.4, pace: { paved: 1, gravel: 0.45, grass: 0.25 }, base: 0.42, radius: 0.028, lift: 0.3 },
   bicycle: { top: 40 * kmh, sprint: 50 * kmh, corner: 7.5, pull: 4.4, brake: 7.5, grip: 4.2, pace: { paved: 1, gravel: 0.8, grass: 0.52 }, base: 1.08, radius: 0.345, lift: 0.62 },
   bonneville: { top: 110 * kmh, sprint: 110 * kmh, corner: 9, pull: 7, brake: 9.5, grip: 7, pace: { paved: 1, gravel: 0.6, grass: 0.3 }, base: 1.42, radius: 0.33, lift: 0.5 },
+  // Eighteen knots. helm.ts does the rest.
+  cruiser: { top: 33.3 * kmh, sprint: 33.3 * kmh, corner: 7, pull: 1.7, brake: 2.4, grip: 1, pace: { paved: 1, gravel: 1, grass: 1 }, base: 8, radius: 1, lift: 0 },
 };
 const REVERSE_SPEED = 1.5;
 

@@ -14,6 +14,8 @@ import { machines, parked, pedal } from './ride/bike.ts';
 import { deckHeight } from './ride/decks.ts';
 import { fulfordGround } from './ride/fulford.ts';
 import { gangesGround, nearestStreet } from './ride/ganges.ts';
+import { berth, harbourWater, solids } from './ride/harbour.ts';
+import { createHelm } from './ride/helm.ts';
 import { arrivals, leaving } from './ride/journey.ts';
 import { crossings, drives, network } from './roads/network.ts';
 import { estateRoads } from './hastings/drive.ts';
@@ -118,6 +120,41 @@ test('the whole public street network is rideable above high tide, including the
   assert.equal(ground.height(...wharfPoint(20, 8)), deck);
   const lane = nearestStreet(streets, -110, 745, arrivals.ganges.heading);
   assert.ok(lane.distance < 12 && Math.cos(lane.heading - arrivals.ganges.heading) > 0.7);
+});
+
+test('the boat leaves the dinghy dock, reaches 18 knots and never drives through a dock or the shore', () => {
+  const land = elevation(axis, heights, 'mesh'), bed = (x, z) => Math.max(land(x, z), deckHeight(x, z)), calm = () => 0;
+  const open = { level: () => 0, push: () => undefined }, sea = { ...flat };
+  const run = (boat, input, water, seconds, helm = createHelm()) => { for (let t = 0; t < seconds; t += 1 / 60) helm.steer(boat, input, water, calm, 1 / 60); return boat; };
+  const boat = run(parked(0, 0, 0, sea, machines.cruiser), { forward: 1, right: 0 }, open, 30);
+  assert.ok(Math.abs(boat.speed * 3.6 - 33.3) < 0.5 && Math.abs(boat.x) < 1e-6);
+  // Starboard is -X when she faces +Z. She coasts a good way after that.
+  run(boat, { forward: 1, right: 1 }, open, 2);
+  assert.ok(boat.x < -1);
+  const z = boat.z;
+  run(boat, { forward: 0, right: 0 }, open, 30);
+  assert.ok(boat.speed < 0.2 && Math.hypot(boat.x, boat.z - z) > 15);
+  // Two engines turn her in her own length.
+  const spun = run(parked(0, 0, 0, sea, machines.cruiser), { forward: 0, right: 1 }, open, 8);
+  assert.ok(Math.hypot(spun.x, spun.z) < 1 && Math.abs(spun.heading) > 1);
+
+  assert.ok(solids().length > 500);
+  for (const level of [-2.65, -0.89, 0.55]) {
+    const water = harbourWater(bed, () => level);
+    for (let ahead = 0; ahead < 100; ahead += 2)
+      assert.equal(water.push(berth.x + Math.sin(berth.heading) * ahead, berth.z + Math.cos(berth.heading) * ahead, berth.heading), undefined, `${ahead} m out at ${level}`);
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let trip = 0; trip < 4; trip++) {
+      const wild = parked(berth.x, berth.z, berth.heading, { ...flat, height: () => level }, machines.cruiser), helm = createHelm();
+      for (let leg = 0; leg < 40; leg++) {
+        run(wild, { forward: random() > 0.2 ? 1 : -1, right: random() * 2 - 1 }, water, 1.5, helm);
+        const over = water.push(wild.x, wild.z, wild.heading);
+        assert.ok(!over || Math.hypot(over.x, over.z) < 0.12, `aground at ${wild.x.toFixed(0)}, ${wild.z.toFixed(0)}`);
+      }
+      assert.ok(Math.hypot(wild.x - berth.x, wild.z - berth.z) > 8);
+    }
+  }
 });
 
 test('Fulford can be ridden from the top of the hill to the village shops', async () => {

@@ -1,6 +1,8 @@
 import './ride.css';
 import * as T from 'three';
 import { finishes } from '../gpu/bindings.ts';
+import { swell } from '../sea.ts';
+import { harbourHeight } from '../water/harbour.ts';
 import { nearFulford } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
 import { streets as loadTown } from '../town.ts';
@@ -15,6 +17,9 @@ import type { Machine } from './cycle.ts';
 import { drawing, garage, icons, vehicles } from './garage.ts';
 import { arrivals, leaving, type Pose, type Town } from './journey.ts';
 import { createKit } from './parts.ts';
+import { findSea, createSurroundings } from './surroundings.ts';
+import type { Cruiser } from './cruiser.ts';
+import { berth, harbourWater, type Water } from './harbour.ts';
 import { createRider } from './rider.ts';
 
 type Height = (x: number, z: number) => number;
@@ -44,12 +49,28 @@ export async function createRide(host: Host) {
   root.visible = false;
   host.scene.add(root);
   const kit = createKit(), rider = createRider(kit);
-  // The other two are downloaded and built when someone picks them.
+  const around = createSurroundings(root, kit, camera);
+  // The others are downloaded and built when someone picks them.
   const makers: Record<Vehicle, () => Promise<Machine>> = {
     skateboard: async () => (await import('./skateboard.ts')).createSkateboard(kit, rider),
     bicycle: async () => createCycle(kit, rider),
     bonneville: async () => (await import('./bonneville.ts')).createBonneville(kit, rider),
+    async cruiser() {
+      const made = await (await import('./cruiser.ts')).createCruiser(kit, rider);
+      water ??= harbourWater((x, z) => Math.max(terrain.meshHeight(x, z), deckHeight(x, z)), host.tide, () => {
+        const other = host.scene.getObjectByName('Grand Banks passage');
+        return other && { x: other.position.x, z: other.position.z, yaw: other.rotation.y };
+      });
+      return cruiser = made;
+    },
   };
+  let cruiser: Cruiser | undefined, water: Water | undefined;
+  // The hull floats on the same waves that the harbour draws.
+  const uniforms = (findSea(host.scene)?.material as T.ShaderMaterial | undefined)?.uniforms;
+  const surface = uniforms?.windMap ? harbourHeight : swell;
+  const afloat: Ground = { height: host.tide, surface: () => 'paved', move: (_x, _z, x, z) => ({ x, z, blocked: false }) };
+  // Where the rider left the road for the boat.
+  let ashore: { pose: Pose; town: Town } | undefined;
   const built: Partial<Record<Vehicle, Promise<Machine>>> = {};
   const build = (kind: Vehicle) => built[kind] ??= makers[kind]().catch((error) => { delete built[kind]; throw error; });
   let vehicle: Vehicle = 'bicycle', machine = await build(vehicle), wish = 0;
@@ -72,16 +93,14 @@ export async function createRide(host: Host) {
   const tools = document.createElement('div');
   tools.id = 'ride-tools';
   tools.hidden = true;
-  tools.innerHTML = `<div id="ride-dock"><button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Change vehicle (V)"></button>
-    <button type="button" data-ride="view" title="Change view (C)" aria-label="Change view">${drawing(icons.view)}</button>
-    <button type="button" data-ride="bell"></button></div>
-    <button type="button" data-ride="wheelie" title="Hold (Space)"></button>`;
+  tools.innerHTML = '<button type="button" data-ride="vehicle" popovertarget="ride-garage" title="Vehicles, view and light"></button><button type="button" data-ride="wheelie"></button>';
   const picker = document.createElement('div');
   picker.id = 'ride-garage';
   picker.popover = 'auto';
   picker.setAttribute('role', 'group');
-  picker.ariaLabel = 'Choose a vehicle';
-  picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}, up to ${garage[kind].detail}">${drawing(garage[kind].icon)}<span>${garage[kind].short}<small>${garage[kind].detail}</small></span></button>`).join('');
+  picker.ariaLabel = 'Vehicle, view and light';
+  picker.innerHTML = `<div>${vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}">${drawing(garage[kind].icon)}<span>${garage[kind].short}</span></button>`).join('')}</div>
+    <div><button type="button" data-ride="view" title="Change view (C)">${drawing(icons.view)}<span></span></button><button type="button" data-ride="light" title="Change the time of day"></button><button type="button" data-ride="bell"></button></div>`;
   const shade = document.createElement('div');
   shade.id = 'ride-shade';
   shade.setAttribute('role', 'status');
@@ -117,7 +136,8 @@ export async function createRide(host: Host) {
 
   function put(pose: Pose, where: Town) {
     town = where;
-    ground = grounds[where]!;
+    ground = vehicle === 'cruiser' ? afloat : grounds[where]!;
+    if (vehicle === 'cruiser') cruiser?.moored();
     bike = parked(pose.x, pose.z, pose.heading, ground, machines[vehicle]);
     chaseYaw = pose.heading;
     yaw = pitch = 0;
@@ -128,9 +148,9 @@ export async function createRide(host: Host) {
     try {
       audio ??= new AudioContext();
       const now = audio.currentTime;
-      const horn = garage[vehicle].sound === 'Horn', length = horn ? 0.35 : 0.9;
+      const { sound, deep } = garage[vehicle], horn = sound === 'Horn', length = deep ? 1.5 : horn ? 0.35 : 0.9;
       for (const start of horn ? [0] : [0, 0.13])
-        for (const [frequency, level] of horn ? [[392, 0.035], [494, 0.03]] : [[2210, 0.1], [3475, 0.05], [5120, 0.02]]) {
+        for (const [frequency, level] of deep ? [[147, 0.05], [185, 0.04], [220, 0.03]] : horn ? [[392, 0.035], [494, 0.03]] : [[2210, 0.1], [3475, 0.05], [5120, 0.02]]) {
           const tone = audio.createOscillator(), gain = audio.createGain();
           if (horn) tone.type = 'sawtooth';
           tone.frequency.value = frequency;
@@ -147,16 +167,24 @@ export async function createRide(host: Host) {
     chaseYaw = bike.heading;
     yaw = pitch = 0;
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
+    describe();
   }
-  const button = (action: string) => tools.querySelector<HTMLElement>(`[data-ride=${action}]`)!;
+  const button = (action: string) => (tools.querySelector<HTMLElement>(`[data-ride=${action}]`) ?? picker.querySelector<HTMLElement>(`[data-ride=${action}]`))!;
+  const skies = [...document.querySelectorAll<HTMLElement>('.sky ui-segmented-control-item')];
+  const sky = () => Math.max(0, skies.findIndex((item) => item.hasAttribute('data-checked')));
   function describe() {
     const { name, icon, lift, sound, hint: short, tip: long } = garage[vehicle];
     button('vehicle').innerHTML = drawing(icon);
     button('vehicle').ariaLabel = `Vehicle: ${name}`;
     // The same drawing, up on its back wheel.
-    button('wheelie').innerHTML = `${drawing(icon, 'translate(1 2) rotate(-28 5 18) scale(.94)')}<span>${lift}</span>`;
-    button('bell').hidden = !sound;
-    if (sound) { button('bell').innerHTML = drawing(icons[sound]); button('bell').title = `${sound} (B)`; button('bell').ariaLabel = sound; }
+    button('wheelie').innerHTML = lift ? `${drawing(icon, 'translate(1 2) rotate(-28 5 18) scale(.94)')}<span>${lift}</span>` : `${drawing(icons.Horn)}<span>Horn</span>`;
+    button('wheelie').title = lift ? 'Hold (Space)' : 'Horn (Space)';
+    // The boat's horn is the big button.
+    button('bell').hidden = !sound || !lift;
+    if (sound) { button('bell').innerHTML = `${drawing(icons[sound])}<span>${sound}</span>`; button('bell').title = `${sound} (B)`; }
+    button('view').querySelector('span')!.textContent = cockpit ? 'Look from behind' : vehicle === 'cruiser' ? 'Take the helm' : 'Rider’s view';
+    const light = (['Day', 'Sunset', 'Night'] as const)[sky()];
+    button('light').innerHTML = `${drawing(icons[light])}<span>${light}</span>`;
     for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
     if (!active) return;
     hint.textContent = short;
@@ -166,7 +194,7 @@ export async function createRide(host: Host) {
     vehicle = kind;
     machine = next;
     root.clear();
-    root.add(machine.root);
+    root.add(machine.root, around.probe);
     machine.saddle.add(rider.figure);
     rider.show(true);
     rider.helmet.visible = kind === 'bonneville';
@@ -184,7 +212,20 @@ export async function createRide(host: Host) {
     try {
       const next = await build(kind);
       if (mine !== wish) return;
-      mount(kind, next);
+      // Going aboard or ashore is a move across town, behind a dark screen.
+      if (active && (kind === 'cruiser') !== (vehicle === 'cruiser')) {
+        jump = undefined;
+        crossing = mine;
+        shade.textContent = kind === 'cruiser' ? 'To the dinghy dock' : 'Back ashore';
+        shade.classList.add('on');
+        await new Promise((done) => setTimeout(done, FADE * 1000 + 60));
+        if (mine !== wish) { if (crossing === mine) uncover(); return; }
+        const from = { pose: { x: bike.x, z: bike.z, heading: bike.heading }, town };
+        mount(kind, next);
+        if (kind === 'cruiser') { ashore = from; put(berth, 'ganges'); }
+        else put(ashore?.pose ?? home, ashore?.town ?? 'ganges');
+        setTimeout(() => { if (crossing === mine) uncover(); }, 350);
+      } else mount(kind, next);
       try { localStorage.setItem(vehicleKey, kind); } catch { /* Keep the session choice. */ }
       // Step back to see the new machine.
       if (show && active) { cockpit = false; chaseYaw = bike.heading; yaw = pitch = 0; }
@@ -193,6 +234,12 @@ export async function createRide(host: Host) {
       // V moves past the failed one, and past the one in use.
       if (mine === wish && after(kind) === vehicle) chosen = vehicle;
     }
+  }
+  // The pick that darkened the screen, if any.
+  let crossing = 0;
+  function uncover() {
+    crossing = 0;
+    if (!jump) shade.classList.remove('on');
   }
   picker.addEventListener('click', (event) => {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
@@ -204,7 +251,7 @@ export async function createRide(host: Host) {
   let choosing = false, tapped = false;
   picker.addEventListener('toggle', (event) => {
     choosing = event.newState === 'open';
-    if (choosing) { wheelie = false; picker.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true }); }
+    if (choosing) { describe(); wheelie = false; picker.querySelector<HTMLElement>('[aria-pressed=true]')!.focus({ preventScroll: true }); }
     else if (tapped) button('vehicle').blur();
   });
   // Level street with room to set off, not a doorstep or a parked car.
@@ -219,7 +266,8 @@ export async function createRide(host: Host) {
   }
   // Return to the nearest lane after getting wedged behind something.
   function rescue() {
-    if (jump) return;
+    if (jump || crossing) return;
+    if (vehicle === 'cruiser') { put(berth, 'ganges'); return; }
     const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, clear);
     put(street || arrivals[town], town);
   }
@@ -227,21 +275,25 @@ export async function createRide(host: Host) {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-ride]')?.dataset.ride;
     // The tray needs its button focused until it has opened.
     if (action === 'vehicle') { tapped = event.detail > 0; return; }
-    if (action === 'view') setView(!cockpit);
-    if (action === 'bell') bell();
+    if (action === 'view') { setView(!cockpit); picker.hidePopover(); }
+    if (action === 'light') { skies[(sky() + 1) % skies.length]?.click(); requestAnimationFrame(describe); return; }
+    // A finger sounds the horn as it lands. A key press only clicks.
+    if (action === 'bell' || (action === 'wheelie' && !garage[vehicle].lift && !event.detail)) bell();
     // Give the keys back to the bike after a click. Keyboard users keep focus.
     if (event.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
   };
   tools.addEventListener('click', click);
+  picker.addEventListener('click', click);
   const hold = tools.querySelector<HTMLElement>('[data-ride=wheelie]')!;
-  hold.onpointerdown = (e) => { hold.setPointerCapture(e.pointerId); wheelie = true; };
+  hold.onpointerdown = (e) => { hold.setPointerCapture(e.pointerId); lift(); };
   hold.onpointerup = hold.onpointercancel = hold.onlostpointercapture = () => { wheelie = false; };
+  function lift() { if (garage[vehicle].lift) wheelie = true; else bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open, #help-button[data-open]') ||
     (e.target instanceof Element && !!e.target.closest('input, textarea, select, button, a, [role=radio]'));
   window.addEventListener('keydown', (e) => {
     if (busy(e)) return;
-    if (e.code === 'Space') { e.preventDefault(); wheelie = true; }
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) lift(); }
     else if (e.repeat) return;
     else if (e.code === 'KeyC') setView(!cockpit);
     else if (e.code === 'KeyB') { if (garage[vehicle].sound) bell(); }
@@ -262,20 +314,22 @@ export async function createRide(host: Host) {
   } catch { /* Storage is optional. */ }
 
   function whereabouts() {
-    let name = town === 'fulford' ? 'Fulford Harbour' : 'Ganges', nearest = 55;
+    if (vehicle === 'cruiser' && Math.hypot(bike.x - berth.x, bike.z - berth.z) < 30) return 'Dinghy Dock';
+    let name = vehicle === 'cruiser' ? 'Ganges Harbour' : town === 'fulford' ? 'Fulford Harbour' : 'Ganges', nearest = 55;
     for (const p of host.places) {
       // Camera stops are places to look from, not places to be.
       if (/aerial/i.test(p.name)) continue;
       const d = Math.hypot(p.x - bike.x, p.z - bike.z);
       if (d < nearest) { nearest = d; name = p.name; }
     }
-    if (nearest < 55) return name;
+    if (nearest < 55 || vehicle === 'cruiser') return name;
     if (town === 'ganges' && Math.hypot(bike.x - 40, bike.z - 485) < 130) return walkLandmark(bike.x, bike.z);
     return name;
   }
 
   // The jump keeps its own clock, so the bike rolls while the screen darkens.
   function travel(dt: number) {
+    if (vehicle === 'cruiser' || crossing) return;
     // Fetch the far village on the way out of town, not on every ride.
     const leavingTown = town === 'ganges' && bike.z > 620;
     if (leavingTown && !scouted) void prepareFulford();
@@ -330,7 +384,7 @@ export async function createRide(host: Host) {
       state.cameraDistance = 1.6;
     } else {
       const facing = chaseYaw + yaw, down = 0.2 + pitch;
-      pivot.set(bike.x, bike.y + 1.15, bike.z);
+      pivot.set(bike.x, bike.y + (vehicle === 'cruiser' ? 2.4 : 1.15), bike.z);
       wanted.set(-Math.sin(facing) * Math.cos(down), Math.sin(down), -Math.cos(facing) * Math.cos(down)).multiplyScalar(distance).add(pivot);
       const clear = town === 'ganges' ? terrain.obstacles.cameraClip(pivot, wanted, host.tide(), 0.6) : distance;
       state.cameraDistance = clear < state.cameraDistance ? clear : ease(state.cameraDistance, clear, 4, dt);
@@ -374,6 +428,10 @@ export async function createRide(host: Host) {
         const street = south ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle, clear);
         put(street && street.distance < 45 ? street : home, 'ganges');
       }
+      if (vehicle === 'cruiser') {
+        ashore = { pose: { x: bike.x, z: bike.z, heading: bike.heading }, town };
+        put(berth, 'ganges');
+      }
       flownFrom.copy(camera.position);
       // A longer flight would cross the unmodelled middle of the island.
       if (flownFrom.distanceTo(pivot.set(bike.x, bike.y, bike.z)) > 2600) flownFrom.set(bike.x - 160, bike.y + 210, bike.z + 260);
@@ -395,6 +453,7 @@ export async function createRide(host: Host) {
       wish++;
       chosen = vehicle;
       jump = undefined;
+      crossing = 0;
       shade.classList.remove('on');
       tools.hidden = true;
       document.body.classList.remove('riding');
@@ -412,8 +471,9 @@ export async function createRide(host: Host) {
       if (!(scale > 0)) return;
       if (cockpit) { if (scale > 1.03) setView(false); return; }
       distance *= scale;
-      if (distance < 2.3) { distance = 2.6; setView(true); }
-      distance = Math.min(12, distance);
+      const usual = garage[vehicle].distance;
+      if (distance < usual / 2) { distance = usual * 0.56; setView(true); }
+      distance = Math.min(usual * 2.6, distance);
     },
     update(dt: number, input: WalkInput, _height?: unknown, _tide?: number, _obstacles?: unknown, reduced = false) {
       clock += dt;
@@ -422,12 +482,16 @@ export async function createRide(host: Host) {
       sprint = !!input.sprint;
       const held = jump && !jump.moved && jump.clock > FADE;
       if (Math.abs(bike.speed) > 3 && (ridden += dt) > 3) document.body.classList.add('ride-learned');
-      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : choosing ? { forward: 0, right: 0 } : { ...input, wheelie };
-      if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
+      const steering = jump ? { forward: jump.moved ? 0.6 : 0.3, right: 0 } : choosing || crossing ? { forward: 0, right: 0 } : { ...input, wheelie };
+      if (vehicle === 'cruiser') {
+        const time = uniforms?.seconds.value ?? clock;
+        cruiser!.sail(bike, steering, water!, (x, z) => reduced ? 0 : surface(x, z, time), host.phase(), dt);
+      } else if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
       if (input.turn && !choosing) this.look(input.turn * 340 * dt, 0);
       machine.update(bike, cockpit && flight >= 1, sprint, host.phase());
       rider.blow(bike.speed, reduced ? 0 : clock, bike.lean, dt);
       kit.dusk(host.phase());
+      around.update(bike.x, bike.y + (vehicle === 'cruiser' ? 3 : 1), bike.z, bike.speed, host.phase(), clock);
       aim(dt, reduced);
       Object.assign(state, {
         x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
