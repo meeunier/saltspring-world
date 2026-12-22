@@ -285,6 +285,9 @@ export async function createRide(host: Host) {
     if (twice) { held = event; lift(); }
   });
   for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (event) => {
+    // Time the gap from the end of the first tap. A drag or a long press is no tap.
+    if (event.pointerId === tapped?.pointerId)
+      tapped = type === 'pointerup' && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 10 ? event : undefined;
     if (event.pointerId !== held?.pointerId) return;
     // A quick tap still gets the wheel off the ground.
     if (wheelie) raise(Math.max(0, 900 - (event.timeStamp - held.timeStamp)));

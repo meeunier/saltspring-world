@@ -236,9 +236,11 @@ export function openStudio(
   }
   collapse(true);
   toggle.onclick = () => {
-    document.querySelector<HTMLElement>('#more')!.hidePopover();
     collapse(!root.hidden);
-    if (!root.hidden) button('fold').focus({ preventScroll: true });
+    // The map takes focus when the panel closes, so wait for that.
+    const more = document.querySelector<HTMLElement>('#more')!;
+    more.addEventListener('toggle', () => { if (!root.hidden) button('fold').focus({ preventScroll: true }); }, { once: true });
+    more.hidePopover();
   };
   button('fold').onclick = () => collapse(true);
   button('export').onclick = () => {
