@@ -340,6 +340,9 @@ export class Obstacles {
     if (bin.sidewalks) {
       this.down.origin.set(x, baseY + maxStep, z);
       for (const { a, b, c } of bin.sidewalks) {
+        // Most slabs in the cell are not underfoot.
+        if ((a.x < x && b.x < x && c.x < x) || (a.x > x && b.x > x && c.x > x)) continue;
+        if ((a.z < z && b.z < z && c.z < z) || (a.z > z && b.z > z && c.z > z)) continue;
         if (this.down.intersectTriangle(a, b, c, false, point)) top = Math.max(top, point.y);
       }
     }

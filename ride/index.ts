@@ -44,7 +44,7 @@ export async function createRide(host: Host) {
   const { terrain, camera } = host;
   const root = new T.Group();
   root.name = 'ride';
-  root.userData.ignorePick = true;
+  root.userData.ignorePick = root.userData.mover = true;
   root.visible = false;
   host.scene.add(root);
   const kit = createKit(), rider = createRider(kit);

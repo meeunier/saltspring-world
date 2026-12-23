@@ -1,6 +1,9 @@
 import { maxRadius } from './island/navigation.ts';
 import * as T from 'three';
 
+// Scenery that a merged copy draws for waits here. Cameras skip it, the pointer does not.
+export const standInLayer = 30;
+
 export const SKY_NAMES = ['day', 'sunset', 'night'] as const;
 export type SkyName = (typeof SKY_NAMES)[number];
 export const DEFAULT_SKY: SkyName = 'day';
@@ -568,6 +571,7 @@ export function pickVisibleSpot(
   camera.updateMatrixWorld(true);
   const raycaster = new T.Raycaster();
   raycaster.setFromCamera(new T.Vector2(ndcX, ndcY), camera);
+  raycaster.layers.enable(standInLayer);
 
   const candidates: T.Mesh[] = [];
   collectVisibleMeshes(scene, camera, candidates);

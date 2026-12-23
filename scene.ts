@@ -18,6 +18,9 @@ import { meadow } from './hastings/sheep';
 import { lighting } from './light';
 import { createPedestrian } from './walk/pedestrian';
 import { harbourWater } from './water/harbour';
+import { seaDetail } from './sea';
+import { clusters } from './clusters';
+import { movingShadows } from './lighting/shadows';
 import { film, supportsFilm } from './lighting/film';
 import { loadCloseGround } from './street/ground';
 import { verge } from './street/verge';
@@ -40,6 +43,8 @@ export type Frame = {
   followStop?: boolean;
   // Whoever is walking or riding. Shadows follow them and cars wait for them.
   person?: { x: number; y: number; z: number };
+  // They moved, and so did their shadow.
+  strode?: boolean;
   shadowCenter?: { x: number; z: number };
 };
 
@@ -106,6 +111,10 @@ export async function createScene(
   const wildlife = riverOtters(floats, invalidate);
   const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
   const water = harbourWater(renderer, scene, spectralWater);
+  const sea = spectralWater ? undefined : seaDetail(water.surface, wildlife.wakes);
+  const gather = spectralWater ? undefined : clusters(ganges);
+  const moveShadows = spectralWater ? () => { renderer.shadowMap.needsUpdate = true; } :
+    movingShadows(renderer, scene, () => [pedestrian.root, ...scene.children.filter((o) => o.userData.mover)]);
   let firstFrame = true;
   let warmStreetAt = Infinity;
   let tideCamera: { x: number; z: number } | undefined;
@@ -141,7 +150,7 @@ export async function createScene(
       }).catch(() => { setTimeout(() => { calling = false; }, 30_000); });
       return;
     }
-    if (cruise.update(camera, frame.seconds, frame.phase, frame.person)) renderer.shadowMap.needsUpdate = true;
+    if (cruise.update(camera, frame.seconds, frame.phase, frame.person)) moveShadows();
   }
 
   let updateScenery = false;
@@ -179,6 +188,7 @@ export async function createScene(
         updateBoardwalk(camera.position, true);
         updateGlass(camera.position, phase, renderer);
         void compile(ganges, camera);
+        if (sea) void compile(sea.spare, camera);
       }
       if (updateScenery) {
         // The public cars are built on the device, so they need not wait.
@@ -200,6 +210,7 @@ export async function createScene(
     }
     wildlife.animate(seconds, camera.position, phase);
     drive(camera, frame);
+    if (frame.strode) moveShadows();
     const { person } = frame;
     const sun = person
       ? paint(seconds, level, phase, radius, false, { x: person.x, y: Math.round(person.y), z: person.z }, true, person, frame.look)
@@ -211,6 +222,7 @@ export async function createScene(
       // Keep drawing until the grass has grown in.
       if (updateVerge?.(camera.position, reduced.matches ? 0 : seconds)) invalidate();
       updateGlass(camera.position, phase);
+      gather?.(camera.position);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.
     water.surface.userData.otterMirror = wildlife.mirror(camera.position, level);
@@ -218,6 +230,7 @@ export async function createScene(
     if (!usingWebGPU) {
       if (frame.preview) return frame.preview();
       water.update(seconds, frame.refreshReflection);
+      sea?.update(camera);
       if (print) print.render(scene, camera, { radius, phase, seconds });
       else renderer.render(scene, camera);
     }

@@ -104,7 +104,7 @@ fn garden(col:vec3f,site:vec3f,d:f32,gardenUV:vec2f,shade:f32,s:vec3f,chips:f32,
 
 export function groundColour(
   source: T.MeshLambertMaterial,
-  data: { streets: Network; turf: T.Texture; index: T.Texture },
+  data: { streets: Network; turf: T.Texture; index: () => T.Texture },
 ) {
   const { left, top, width, height } = data.streets;
   const p = positionWorld.xz,
@@ -127,7 +127,7 @@ export function groundColour(
     tufts,
     fine,
     vec4(left, top, width, height),
-    texture(data.index),
+    texture(data.index()),
   ) as T.Node<'vec3'>;
   const gardenUV = p.add(vec2(150, 340)).div(256);
   return soil(

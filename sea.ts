@@ -33,6 +33,7 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     distortionScale: 2.5,
     fog: true,
   });
+  sea.material.defines = { ...sea.material.defines, OTTERS: '' };
   sea.material.uniforms.tracks = { value: wakes.flatMap((w) => w.trail) };
   sea.material.uniforms.kicks = { value: wakes.flatMap((w) => w.kicks) };
   sea.material.uniforms.bounds = { value: wakes.map((w) => w.bounds) };
@@ -82,17 +83,34 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
   ` +
     shader
       .slice(0, a)
-      .replace('void main() {', wakeShader + '\nvoid main() {')
+      .replace(
+        'void main() {',
+        `#ifdef OTTERS
+        ${wakeShader}
+      #else
+        const float contact=0., closeWater=0.;
+        const vec2 slopes=vec2(0.);
+      #endif
+      void main() {`,
+      )
       .replace(
         'vec3 surfaceNormal =',
         `
       // Short wind ripples break the broad, almost flat mirror near the lens.
       vec2 wind=worldPosition.xz*mat2(.69,.72,-.72,.69);
-      vec2 caps=texture2D(normalSampler,wind*vec2(.17,.64)+time*vec2(.013,-.069)).rg-.5;
-      vec2 ripple=texture2D(normalSampler,wind*vec2(.41,1.27)-time*vec2(.018,.095)).rg-.5;
-      noise.xy += (caps*.65+ripple*.37)*(1.-smoothstep(8.,55.,length(eye-worldPosition.xyz)));
-      vec2 point=worldPosition.xz;
-      otterWater(point,caps,ripple,length(eye-worldPosition.xyz));
+      vec2 caps=vec2(0.), ripple=vec2(0.);
+      float reach=length(eye-worldPosition.xyz);
+      #ifndef OTTERS
+      if(reach<55.)
+      #endif
+      {
+        caps=texture2D(normalSampler,wind*vec2(.17,.64)+time*vec2(.013,-.069)).rg-.5;
+        ripple=texture2D(normalSampler,wind*vec2(.41,1.27)-time*vec2(.018,.095)).rg-.5;
+        noise.xy += (caps*.65+ripple*.37)*(1.-smoothstep(8.,55.,reach));
+      }
+      #ifdef OTTERS
+        otterWater(worldPosition.xz,caps,ripple,reach);
+      #endif
       noise.xy=mix(noise.xy,.135*noise.xy+.15*caps+.11*ripple,closeWater)*ripples+slopes;
       vec3 surfaceNormal =`,
       )
@@ -139,8 +157,43 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     outgoingLight+=light*sunColor*glint*sparkle*.48;
     outgoingLight+=daylight*light*(vec3(.32,.51,.59)*sparkle
       +vec3(.10,.23,.25)*smoothstep(.047,.11,strokes+noise.y*.2)*.36);
-    outgoingLight=otterLight(outgoingLight,eyeDirection.xz,daylight*light,caps,ripple);
+    #ifdef OTTERS
+      outgoingLight=otterLight(outgoingLight,eyeDirection.xz,daylight*light,caps,ripple);
+    #endif
     ` +
     shader.slice(b);
   return sea;
+}
+
+// The swell is at most 8 cm. From higher up it is well below a pixel, but the
+// small triangles that carry it still cost the water shader extra passes along
+// every edge. Keep every sixth vertex of the same grid for those views.
+const span = 6;
+// Likewise the wakes stay out of the shader until an otter is in the water
+// nearby. Without one they add exactly nothing to the picture.
+export function seaDetail(sea: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, wakes: Wake[]) {
+  const near = sea.geometry as T.PlaneGeometry, far = new T.BufferGeometry();
+  const n = near.parameters.widthSegments, indices: number[] = [];
+  for (const [name, attribute] of Object.entries(near.attributes)) far.setAttribute(name, attribute);
+  for (let j = 0; j < n; j += span)
+    for (let i = 0; i < n; i += span) {
+      const a = j * (n + 1) + i, b = a + span * (n + 1);
+      indices.push(a, b, a + span, b, b + span, a + span);
+    }
+  far.setIndex(indices);
+  const wild = sea.material, open = wild.clone();
+  open.uniforms = wild.uniforms;
+  delete open.defines.OTTERS;
+  // Compile whichever version the opening view did not need.
+  const spare = new T.Mesh(near, open);
+  spare.receiveShadow = true;
+  return {
+    spare,
+    update(camera: T.PerspectiveCamera) {
+      sea.geometry = camera.position.y - sea.position.y > 120 * camera.zoom ? far : near;
+      const otters = wakes.some(({ bounds, impact }) => bounds.x <= bounds.z || impact.z >= 0 || impact.w > 0);
+      sea.material = otters ? wild : open;
+      spare.material = otters ? open : wild;
+    },
+  };
 }

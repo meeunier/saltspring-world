@@ -48,7 +48,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
   const few = matchMedia('(pointer: coarse)').matches;
   const root = new T.Group();
   root.name = 'Light traffic';
-  root.userData.ignorePick = true;
+  root.userData.ignorePick = root.userData.mover = true;
   root.visible = false;
   scene.add(root);
   const camera = new T.PerspectiveCamera(), frustum = new T.Frustum(), view = new T.Matrix4(), ball = new T.Sphere(undefined, 4);

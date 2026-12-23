@@ -4,7 +4,7 @@ import type { Network } from '../roads/network.ts';
 type Channel<T> = { value: T };
 type Image = Channel<Texture>;
 export type Finish =
-  | { type: 'road'; index: Texture; streets: Network; turf: Texture }
+  | { type: 'road'; index: () => Texture; streets: Network; turf: Texture }
   | { type: 'foliage'; tree: boolean }
   | { type: 'fern' | 'grass' | 'car' | 'hotel' | 'coat' | 'halo' }
   | {

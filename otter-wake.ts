@@ -177,14 +177,15 @@ export const wakeShader = `
       vec2 delta=p-kick.xy;
       float r=length(delta);
       float outer=.064+.38*kick.z;
-      if(kick.w==0. || r>outer+.46) continue;
-      vec2 direction=delta/max(.001,r);
-      float lobe=dot(direction,aft*.6+vec2(aft.y,-aft.x)*sign(kick.w)*.8);
-      float power=abs(kick.w)*smoothstep(-.32,.86,lobe+caps.y*3.);
-      float arc=(r-outer+.16*caps.x+.099*wind.y+.061*ripple.x)/(.036+.026*kick.z);
-      float curl=sin(arc*2.85)*exp(-abs(arc)*.57)*power;
-      slope+=direction*curl*.093*(1.-smoothstep(.018,.08,footprint));
-      churn+=.37*abs(kick.w)*exp(-r*r/(.022+.095*kick.z));
+      if(kick.w!=0. && r<=outer+.46){
+        vec2 direction=delta/max(.001,r);
+        float lobe=dot(direction,aft*.6+vec2(aft.y,-aft.x)*sign(kick.w)*.8);
+        float power=abs(kick.w)*smoothstep(-.32,.86,lobe+caps.y*3.);
+        float arc=(r-outer+.16*caps.x+.099*wind.y+.061*ripple.x)/(.036+.026*kick.z);
+        float curl=sin(arc*2.85)*exp(-abs(arc)*.57)*power;
+        slope+=direction*curl*.093*(1.-smoothstep(.018,.08,footprint));
+        churn+=.37*abs(kick.w)*exp(-r*r/(.022+.095*kick.z));
+      }
     }
     slope+=(eddy*1.45+wind*1.06)*churn*stroke;
     wash+=churn*stroke;
@@ -192,9 +193,20 @@ export const wakeShader = `
 
   float froth=0., contact=0., closeWater=0., churn=0., shade=0., detail=0.;
   vec2 slopes=vec2(0.);
+  // Most of the bay has no otter. Leave before the wave trains are traced.
+  bool besideOtter(vec2 p){
+    for(int i=0;i<WAKE_COUNT;i++){
+      vec4 box=bounds[i], impact=impacts[i];
+      if(all(greaterThanEqual(p,box.xy)) && all(lessThanEqual(p,box.zw))) return true;
+      if(impact.w>0. && length(p-jaws[i].xz)<3.5) return true;
+      if(impact.z>=0. && length(p-impact.xy)<5.) return true;
+    }
+    return false;
+  }
   void otterWater(vec2 point, vec2 caps, vec2 ripple, float d){
-      detail=1.-smoothstep(1.7,5.,d);
       float footprint=length(fwidth(point));
+      if(!besideOtter(point)) return;
+      detail=1.-smoothstep(1.7,5.,d);
       for(int i=0;i<WAKE_COUNT;i++){
         vec4 impact=impacts[i];
         float range=length(point-jaws[i].xz);

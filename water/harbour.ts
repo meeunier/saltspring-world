@@ -67,6 +67,7 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
   for (let i = 0; i < pos.count; i++) pos.setXY(i, spread(pos.getX(i)), spread(pos.getY(i)));
   const material = new T.ShaderMaterial({
     lights: true, fog: true,
+    defines: { ...original.defines },
     // Reuse Three Water's planar reflection, tide, sunlight and shore data.
     uniforms: { ...original.uniforms, windMap: { value: wind.texture } },
     vertexShader: `

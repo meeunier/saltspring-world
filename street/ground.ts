@@ -50,7 +50,12 @@ export const closeGroundShader = `
   float groundRelief=0., tarSheen=0.;
   // Blend two bearings of each photograph so its repeat never lines up.
   vec3 untiled(sampler2D photo,vec2 p,float k){
-    return mix(texture2D(photo,p).rgb,texture2D(photo,mat2(.8,.6,-.6,.8)*p*.83+.37).rgb,smoothstep(.38,.62,k));
+    // Most of the ground shows one bearing. Read the other only in the blend.
+    float turned=smoothstep(.38,.62,k);
+    vec3 tone=vec3(0.);
+    if(turned<1.)tone=texture2D(photo,p).rgb*(1.-turned);
+    if(turned>0.)tone+=texture2D(photo,mat2(.8,.6,-.6,.8)*p*.83+.37).rgb*turned;
+    return tone;
   }
   // Ratio to the average tone. Exposed stones are above one, cracks below.
   float asphaltGrain(vec2 p,float k){

@@ -202,6 +202,8 @@ export function buildings(
           if (child.geometry.userData.structure) base.push(child);
           if (child.material === bulbs && obj.name !== 'Moby’s lower patio') lights.push(child);
         }
+    // These step aside for the close model by themselves.
+    for (const mesh of [...base, ...lights]) mesh.userData.closeUp = true;
     let loading = false,
       active = false;
     let model: T.Mesh | undefined;
