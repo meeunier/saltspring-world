@@ -52,6 +52,12 @@ test('Distant stands draw together and separate again on approach', () => {
     assert.equal(mesh.layers.test(pointer.layers), true);
   }
 
+  // A long lens brings the close models back from the same spot.
+  gather(eye(500), 8);
+  assert.equal(merged.visible, false);
+  gather(eye(500));
+  assert.equal(merged.visible, true);
+
   gather(eye(50));
   assert.equal(merged.visible, false);
   for (const mesh of simple) assert.equal(mesh.layers.test(camera.layers), true);

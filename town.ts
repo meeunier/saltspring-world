@@ -550,12 +550,12 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   map.anisotropy = 4;
   map.colorSpace = T.SRGBColorSpace;
   const lawnDetail = turf();
-  let roadMaps: ReturnType<typeof roadGrid> | undefined;
+  let roadMaps: ReturnType<typeof roadGrid> | undefined, roadsMap: T.Texture | undefined;
   const surface = new T.MeshLambertMaterial({ vertexColors: true, map });
   surface.userData.contacts = { value: null };
   surface.userData.soil = { value: null };
   surface.userData.pasture = { value: null };
-  finishes.set(surface, { type: 'road', index: () => roadTexture(streets), streets, turf: lawnDetail });
+  finishes.set(surface, { type: 'road', index: () => (roadsMap ??= roadTexture(streets)), streets, turf: lawnDetail });
   surface.onBeforeCompile = (shader) => {
     shader.uniforms.contacts = surface.userData.contacts;
     shader.uniforms.soil = surface.userData.soil;
@@ -583,8 +583,12 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
       float near=closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
       // Solid asphalt hides everything painted below it.
       Road road=findRoad(ground,tufts,fine);
+      // Measure every footprint before the branches, where GPUs still agree on it.
+      footprint=mat2(dFdx(ground),dFdy(ground));
+      vec2 bladeAt=ground*.32+tufts.r*.16, strawAt=ground*.49+tufts.gb*.13;
+      mat2 bladeSize=mat2(dFdx(bladeAt),dFdy(bladeAt)), strawSize=mat2(dFdx(strawAt),dFdy(strawAt));
       if(road.tar<1. || near>0.&&near<1.){
-      vec3 blade=texture2D(turf,ground*.32+tufts.r*.16).rgb;
+      vec3 blade=textureGrad(turf,bladeAt,bladeSize[0],bladeSize[1]).rgb;
       float hue=tufts.r*.72+tufts.b*.36+fine.r*.26;
       vec3 lawn=mix(vec3(.72,.91,.77),vec3(1.33,1.07,1.),.5+hue);
       lawn*=1.+.36*tufts.g+.32*fine.g+.32*fine.b+.93*(blade.r-.47);
@@ -594,7 +598,7 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
       // Keep the trampled grass below the stems, clear of paths and crop rows.
       float field = length((ground + vec2(92.,373.)) * vec2(1.12,.88));
       if (field < 34. && vViewPosition.z < 65.) {
-        vec3 litter = texture2D(pasture, ground * .49 + tufts.gb * .13).rgb;
+        vec3 litter = textureGrad(pasture,strawAt,strawSize[0],strawSize[1]).rgb;
         if (litter.g > 0.) {
           float cover = (1.-smoothstep(19.,34.,field)) * (1.-smoothstep(30.,65.,vViewPosition.z));
           vec3 sod = litter * vec3(.26,.49,.32);

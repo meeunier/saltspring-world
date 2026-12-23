@@ -118,17 +118,17 @@ export function clusters(root: T.Object3D) {
   });
   const list = [...regions.values()].filter((c) => c.members.length > 1);
 
-  function simplest({ mesh, geometry, material, count, stand, groups }: Member, eye: T.Vector3) {
+  function simplest({ mesh, geometry, material, count, stand, groups }: Member, eye: T.Vector3, zoom: number) {
     if (mesh.material !== material || mesh.geometry !== geometry) return false;
     if (mesh instanceof T.InstancedMesh && mesh.count !== count) return false;
-    if (stand ? stand.centre.distanceTo(eye) <= stand.near : !mesh.visible) return false;
+    if (stand ? stand.centre.distanceTo(eye) / zoom <= stand.near : !mesh.visible) return false;
     return groups.every((g) => g.visible);
   }
   // Copying instances takes a moment, so join one region a frame.
-  return (eye: T.Vector3) => {
+  return (eye: T.Vector3, zoom = 1) => {
     let built = false;
     for (const cluster of list) {
-      let active = cluster.members.every((m) => simplest(m, eye));
+      let active = cluster.members.every((m) => simplest(m, eye, zoom));
       if (active && !cluster.merged) {
         if (built) active = false;
         else {

@@ -222,7 +222,7 @@ export async function createScene(
       // Keep drawing until the grass has grown in.
       if (updateVerge?.(camera.position, reduced.matches ? 0 : seconds)) invalidate();
       updateGlass(camera.position, phase);
-      gather?.(camera.position);
+      gather?.(camera.position, camera.zoom);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.
     water.surface.userData.otterMirror = wildlife.mirror(camera.position, level);

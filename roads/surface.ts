@@ -184,7 +184,7 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
       vec3 gravel=vec3(.346,.302,.225)*(1.+.6*fleck.r+.54*grain.g);
       verge=mix(gravel,base,grown);
       if(near>0.){
-        vec3 stones=untiled(litterMap,p/1.7,.5+fleck.r);
+        vec3 stones=untiled(litterMap,p,1.7,.5+fleck.r);
         vec3 grit=mix(vec3(.24,.215,.17)*(.35+1.3*dot(stones,vec3(.6,.6,.3))+.35*stone),stones*vec3(.5,.52,.5),smoothstep(.0,.3,grain.r+grain.b));
         verge=mix(verge,mix(grit,base,ragged),near);
       }
@@ -198,7 +198,7 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
       // Tar seals the older cracks in thin wandering lines.
       float seal=0.;
       if(r.pixel<.4){
-        vec2 wander=texture2D(marks,p*.0173).rg-.5;
+        vec2 wander=textureGrad(marks,p*.0173,footprint[0]*.0173,footprint[1]*.0173).rg-.5;
         float width=abs(wander.r+.05*fleck.r);
         seal=(1.-smoothstep(.0035,.0035+.004+r.pixel*.02,width))*smoothstep(.02,.09,wander.g)*(1.-smoothstep(.06,.4,r.pixel));
       }
