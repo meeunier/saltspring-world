@@ -122,9 +122,11 @@ function part(geometry: T.BufferGeometry, material: T.Material, x = 0, y = 0, z 
   return mesh;
 }
 
+type Stance = Pick<WalkState, 'x' | 'y' | 'z' | 'heading' | 'gaitPhase' | 'strideBlend' | 'turnRate' | 'idleTime'>;
+
 export type Pedestrian = {
   root: T.Group;
-  update: (state: WalkState, reducedMotion?: boolean) => void;
+  update: (state: Stance, reducedMotion?: boolean) => void;
   joints: {
     pelvis: T.Group;
     torso: T.Group;
@@ -429,7 +431,7 @@ export function createPedestrian(): Pedestrian {
     rightElbow: rightArm.elbow,
   };
 
-  function update(state: WalkState, reducedMotion = false) {
+  function update(state: Stance, reducedMotion = false) {
     root.position.set(state.x, state.y, state.z);
     root.rotation.y = state.heading;
 

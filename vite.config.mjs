@@ -46,14 +46,17 @@ export default defineConfig({
     compressedTerrainPlugin(),
     overviewPlugin(),
     {
-      // Comments inside shader text would otherwise ship with it. Lines keep
-      // their numbers.
+      // Comments and indents inside shader text would otherwise ship with it,
+      // from three.js too. Lines keep their numbers.
       name: 'saltspring-shader-comments',
       apply: 'build',
       enforce: 'pre',
       transform: {
-        filter: { id: { include: /\.ts$/, exclude: /node_modules/ } },
-        handler: (code) => ({ code: code.replace(/^[ \t]*\/\/ .*$/gm, ''), map: null }),
+        filter: { id: /^(?!.*node_modules).*\.ts$|node_modules\/three\/build\/.*\.js$/ },
+        handler(code) {
+          const bare = code.replace(/^[ \t]*\/\/ .*$/gm, '');
+          return { code: /#include <|gl_Position|gl_FragColor/.test(bare) ? bare.replace(/^[ \t]+/gm, '') : bare, map: null };
+        },
       },
     },
     {

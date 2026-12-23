@@ -28,6 +28,7 @@ import { fulfordGround } from './ride/fulford.ts';
 import { gangesGround, nearestStreet } from './ride/ganges.ts';
 import { berth, guests, harbourWater, solids } from './ride/harbour.ts';
 import { createHelm } from './ride/helm.ts';
+import { createStroll } from './ride/foot.ts';
 import { arrivals, leaving } from './ride/journey.ts';
 import { crossings, drives, network } from './roads/network.ts';
 import { estateRoads } from './hastings/drive.ts';
@@ -82,6 +83,27 @@ test('every vehicle reaches its own top speed, turns in a street and never passe
     const fence = { ...flat, move: (x, z, toX, toZ) => Math.abs(toZ - 400) < 0.15 ? { x: toX, z, blocked: true } : { x: toX, z: toZ, blocked: false } };
     assert.ok(go(parked(0, 0, 0, fence, m), { forward: 1, right: 0, sprint: true }, fence, 90, 0.15).z < 400, name);
   }
+});
+
+test('on foot, the controls follow the view, walls hold and the road out of town still leads to Fulford', () => {
+  const { walk, gait } = createStroll();
+  const go = (b, input, facing, eyes, seconds, ground = flat) => { for (let t = 0; t < seconds; t += 1 / 60) walk(b, { forward: 0, right: 0, ...input }, facing, eyes, ground, 1 / 60); return b; };
+  // Looking along +X, right is +Z. Seen from behind, the walker turns that way.
+  const b = go(parked(0, 0, 0, flat), { forward: 1 }, Math.PI / 2, false, 3);
+  assert.ok(b.x > 7 && Math.abs(b.z) < 0.01 && Math.abs(b.speed - machines.foot.top) < 0.05 && gait.blend > 0.9);
+  go(b, { right: 1 }, Math.PI / 2, false, 2);
+  assert.ok(b.z > 4 && Math.abs(b.heading) < 0.05);
+  // In first person a step back keeps the eyes ahead.
+  const { x } = b;
+  go(b, { forward: -1 }, Math.PI / 2, true, 1);
+  assert.ok(b.x < x - 2 && b.speed < -2 && Math.abs(b.heading - Math.PI / 2) < 1e-6);
+  go(b, {}, Math.PI / 2, true, 1);
+  assert.ok(b.speed === 0 && gait.blend < 0.01);
+  const wall = { ...flat, move: (_x, _z, toX, toZ) => ({ x: toX, z: Math.min(toZ, 5), blocked: toZ > 5 }) };
+  const held = go(parked(0, 0, 0, wall), { forward: 1, sprint: true }, 0, false, 5, wall);
+  assert.ok(held.z === 5 && held.speed < 0.01 && gait.blend < 0.01);
+  const out = go(parked(-172, 850, 0, flat), { forward: 1 }, 0, false, 8);
+  assert.equal(leaving('ganges', out, out.speed), 'fulford');
 });
 
 test('a wall stops the bike, and turning on the spot frees it', () => {

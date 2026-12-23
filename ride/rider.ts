@@ -72,7 +72,7 @@ export function createRider(kit: Kit) {
   figure.children[0].visible = false;
   const outfit = dressRider(pedestrian, kit);
   // The clothes above the legs, without the walker's hidden coat.
-  const upper = [joints.torso, ...joints.pelvis.children.filter((part) => part instanceof T.Mesh && part.visible)];
+  const jeans = joints.pelvis.children.filter((part) => part instanceof T.Mesh && part.visible), upper = [joints.torso, ...jeans];
   const helmet = openFace(kit);
   joints.head.add(helmet);
 
@@ -112,6 +112,7 @@ export function createRider(kit: Kit) {
   const hip = new T.Vector3(), point = new T.Vector3(), up = new T.Vector3(0, 1, 0), right = new T.Vector3(1, 0, 0);
   function sit({ hips, yaw = 0, back, feet, hands, gaze }: Seat) {
     hip.set(...hips);
+    for (const part of jeans) part.scale.set(1, 1, 1);
     joints.pelvis.position.copy(hip);
     joints.pelvis.rotation.set(0, yaw, 0);
     // The shoulders and then the eyes follow the road more than the hips do.
@@ -136,7 +137,16 @@ export function createRider(kit: Kit) {
       (i ? joints.rightElbow : joints.leftElbow).rotation.x = arm.joint;
     });
   }
+  // On foot, the walker's own gait moves the joints that sit() left bent.
+  function stride({ phase, blend, turn, idle }: { phase: number; blend: number; turn: number; idle: number }) {
+    for (const joint of Object.values(joints)) joint.rotation.set(0, 0, 0, 'XYZ');
+    joints.leftShoulder.rotation.z = 0.085;
+    joints.rightShoulder.rotation.z = -0.085;
+    // Standing up, the shirt hangs loose over the belt.
+    for (const part of jeans) part.scale.set(0.93, 1, 0.8);
+    pedestrian.update({ x: 0, y: 0, z: 0, heading: 0, gaitPhase: phase, strideBlend: blend, turnRate: turn, idleTime: idle });
+  }
   const show = (whole: boolean) => { for (const part of upper) part.visible = whole; };
-  return { figure, joints, helmet, grips, sit, show, blow: outfit.blow };
+  return { figure, joints, helmet, grips, sit, stride, show, blow: outfit.blow };
 }
 export type Rider = ReturnType<typeof createRider>;
