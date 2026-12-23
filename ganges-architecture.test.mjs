@@ -430,8 +430,8 @@ test('pedestrian walkways under canopies remain unobstructed across upgraded lan
   }
 });
 
-test('the measured building behind a shop leaves its walkway open', async () => {
-  const { fronts, Structures, Model, Obstacles, gradeThresholds, decodeGrid, elevation } = await bundleHarness();
+test('measured buildings leave shop walkways open and keep the camera above their roofs', async () => {
+  const { THREE, fronts, Structures, Model, Obstacles, gradeThresholds, decodeGrid, elevation } = await bundleHarness();
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
   const town = read('./ganges-osm.json'), survey = read('./ganges-survey.json');
   const grid = decodeGrid(Uint8Array.from(readFileSync(new URL('./terrain.bin', import.meta.url))).buffer);
@@ -449,4 +449,12 @@ test('the measured building behind a shop leaves its walkway open', async () => 
         if (push > 0.15) blocked.set(f.name, Math.max(push, blocked.get(f.name) ?? 0));
       }
   assert.deepEqual([...blocked], []);
+  const scene = new THREE.Scene(), inside = [];
+  structures.finish(scene);
+  const { array } = scene.children[0].geometry.attributes.position;
+  for (let i = 0; i < array.length; i += 3) {
+    const [x, y, z] = array.slice(i, i + 3);
+    if (obstacles.height(x, z, 0) < y - 0.1) inside.push([x, y, z].map(Math.round).join());
+  }
+  assert.deepEqual([...new Set(inside)], []);
 });
