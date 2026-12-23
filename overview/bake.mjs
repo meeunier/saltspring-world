@@ -34,7 +34,8 @@ export async function bake(raw, town, compact) {
   const docks = new T.Group(),
     scene = new T.Scene();
   const harbour = buildDocks(docks);
-  const land = await buildLandscape(scene, decodeGrid(raw), town, compact);
+  // Boxes stand for the buildings beyond this many metres. They also cast baked shade.
+  const land = await buildLandscape(scene, decodeGrid(raw), town, compact ? 100 : 200);
   await harbour.aircraft;
   harbour.tide(0, 0, 0);
   scene.add(docks);
@@ -120,14 +121,14 @@ export async function bake(raw, town, compact) {
         const distance = Math.hypot(x, z - 330);
         const step = compact
           ? distance < 490
-            ? 5
+            ? 3
             : distance < 1100
-              ? 30
+              ? 17
               : 96
           : distance < 490
-            ? 2
+            ? 1
             : distance < 1100
-              ? 8
+              ? 5
               : 18;
         if (i % step || distance > 3000) continue;
         const height = Math.min(55, Math.round(scale.y * Math.pow(step, 0.31)));

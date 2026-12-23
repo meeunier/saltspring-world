@@ -9,7 +9,7 @@ export function gradeThresholds({ axis, heights, n }: Grid) {
   const ground = elevation(axis, heights, 'mesh');
   const levels = elevation(axis, heights);
   const lots = fronts.flatMap((f) => {
-    if (f.x > -70 || !f.depth) return [];
+    if (f.x > -70) return [];
     const c = Math.cos(f.angle),
       s = Math.sin(f.angle);
     const level = Math.round(levels(f.x, f.z) * 10);

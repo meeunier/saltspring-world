@@ -778,13 +778,14 @@ export function storefront(b: Front, signs: Signs, f: Frontage) {
       b.lamp(x - width * 0.37, 2.74, 0.15);
       if (gallery) b.lamp(x + width * 0.37, 2.74, 0.15);
       if (key === 'cassette-cafe-dive-bar') {
-        for (const sx of [-3.6, 3.6]) b.box(sx, 2.93, 2.1, 0.07, 0.07, 0.34, iron);
-        b.box(0, 2.95, 2.29, 10, 1.02, 0.08, '#2b2228');
-        b.box(0, 3.49, 2.31, 10.16, 0.07, 0.12, '#4d3a46');
-        b.box(0, 2.41, 2.31, 10.16, 0.07, 0.12, '#4d3a46');
+        const board = width - 0.3;
+        for (const s of [-1, 1]) b.box(s * width * 0.36, 2.93, 2.1, 0.07, 0.07, 0.34, iron);
+        b.box(0, 2.95, 2.29, board, 1.02, 0.08, '#2b2228');
+        b.box(0, 3.49, 2.31, board + 0.16, 0.07, 0.12, '#4d3a46');
+        b.box(0, 2.41, 2.31, board + 0.16, 0.07, 0.12, '#4d3a46');
         sign(0, 3.04, 2.36, 4, 0.82, 'Cassette', '#2b2228', '#fb83b6', 'italic bold 75px Georgia');
         for (let i = 0; i < 24; i++) {
-          const lx = i * 0.56 - 6.54;
+          const lx = ((i + 0.5) / 24 - 0.5) * width;
           const ly = 3.58 + 0.42 * Math.cos(i * 0.27);
           b.post(lx, ly + 0.09, 3.68, 0.028, 0.055, iron);
           b.light(lx, ly, 3.68, 0.094, 0.139, 0.094, '#ffbe79');

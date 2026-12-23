@@ -65,7 +65,7 @@ export class Obstacles {
   }
 
   // Use the actual roof triangles so courtyards and alleys remain open.
-  roof(a: number[], b: number[], c: number[], top: number) {
+  roof(a: number[], b: number[], c: number[], top: number, bottom = -Infinity) {
     const triangle = new T.Triangle(...[a, b, c].map(([x, z]) => new T.Vector3(x, 0, z)));
     const bounds = new T.Box3().setFromPoints([triangle.a, triangle.b, triangle.c]);
     const centre = bounds.getCenter(new T.Vector3());
@@ -76,7 +76,7 @@ export class Obstacles {
       [c, a],
     ];
     const solid: Solid = {
-      bottom: -Infinity,
+      bottom,
       top,
       floating: false,
       distance(x, z) {

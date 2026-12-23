@@ -9,6 +9,9 @@ import { terrainNormals } from './terrain/normals';
 import { loadTerrain } from './terrain/load';
 import { gradeShoreline } from './waterfront/shoreline';
 import { forestTree } from './vegetation/forest';
+import { plantSurvey, surveyed } from './vegetation/surveyed';
+import { inStall, stallPaint, within } from './downtown/parking';
+import { insideFront } from './downtown/layout';
 import { coastalDetail } from './study/coast';
 import { roadsideHeight } from './hastings/drive';
 import { estateClearing } from './hastings/layout';
@@ -33,17 +36,19 @@ export async function buildLandscape(
   scene: T.Scene,
   grid: Awaited<ReturnType<typeof loadTerrain>>,
   dataSet: Awaited<ReturnType<typeof streets>>,
-  aerial = false,
+  detail = Infinity,
 ) {
   const { n, axis, heights } = grid;
   const { topOfBank, slip } = gradeShoreline(grid);
   gradeThresholds(grid);
   const obstacles = new Obstacles();
   const ground = elevation(axis, heights);
-  const { streets: roads, surface, clear, shadeTree, uv } = await village(scene, dataSet, ground, obstacles, aerial);
+  const { streets: roads, surface, shadeTree, uv } = await village(scene, dataSet, ground, obstacles, detail);
+  const aerial = detail < Infinity;
   const meshHeight = elevation(axis, heights, 'mesh');
   await yieldToInput();
   sidewalks(scene, roads, meshHeight);
+  if (!aerial) stallPaint(scene, meshHeight);
   const geometry = new T.BufferGeometry();
   const vertices = new T.BufferAttribute(new Float32Array(n * n * 3), 3);
   const coords = new T.BufferAttribute(new Float32Array(n * n * 2), 2);
@@ -52,11 +57,17 @@ export async function buildLandscape(
   geometry.setAttribute('uv', coords);
   geometry.setAttribute('normal', new T.BufferAttribute(terrainNormals(grid), 3));
   const [sand, gravel, lawn, villageGreen, grass, forest] =
-    ['#c3a780', '#a8a292', '#819f54', '#959345', '#688143', '#204332'].map(hex => new T.Color(hex));
+    ['#c3a780', '#a8a292', '#819f54', '#80904e', '#688143', '#204332'].map(hex => new T.Color(hex));
   const pasture = new T.Color('#517a43'), meadowTint = new T.Color();
   const nearby = new Model(),
-    distant = new Model(),
-    excluded = new Model();
+    distant = new Model();
+  const yardAt = (x: number, z: number) => x > -143 && x < -52 && z < -118 && z > -241;
+  const rampAt = (x: number, z: number) => x > -59 && x < -40 && z > -175 && z < -130;
+  const inStreet = (x: number, z: number, reach = 0) =>
+    roads.nearby(x, z).some((s) => s[6] > 0 && projection(s, x, z) < (s[6] > 1 ? 0.6 : 0.2) + reach);
+  // Lots and buildings that reach past the measured area.
+  const outlying = [...(dataSet.parking ?? []), ...dataSet.buildings.map((b) => b.rings[0])]
+    .filter((ring) => ring.some(([x, z]) => !surveyed(x, z)));
   let slice = performance.now();
   for (let i = 0; i < n * n; i++) {
     if (!(i % 2048) && performance.now() - slice > 12) {
@@ -68,7 +79,7 @@ export async function buildLandscape(
       h = heights[i] / 10;
     const r = Math.sqrt(x * x + z * z);
     const town = x > -440 && x < (z > 260 ? 240 : -35) && z > -240 && z < 720;
-    const yard = x > -143 && x < -52 && z < -118 && z > -241;
+    const yard = yardAt(x, z);
     const meadow = estateClearing(x, z);
     vertices.setXYZ(i, x, h, z);
     const [u, v] = uv(x, z);
@@ -80,39 +91,46 @@ export async function buildLandscape(
     }
     const brightness = 0.78 + random() * 0.35 + 0.09 * Math.sin(x * 0.04 + Math.sin(z * 0.08));
     colors.setXYZ(i, tint.r * brightness, tint.g * brightness, tint.b * brightness);
-    const onRamp = x > -59 && x < -40 && z > -175 && z < -130;
+    const onRamp = rampAt(x, z);
     if (!yard && !onRamp && r < 980 && h > -2.4 && h < 2.4 && random() < 0.84) {
       const s = (2 + random() * 4.6) * (Math.hypot(x - 23, z - 388) < 16 ? 0.45 : 1);
-      nearby.rock(
-        x + Math.sin(x * 37 + z) * 1.9,
+      const colour = pick(['#a6917d', '#8f8470', '#776f63', '#c6ae8b']);
+      const a = x + Math.sin(x * 37 + z) * 1.9, b = z + Math.cos(z * 11 - x) * 1.8;
+      if (!inStall(a, b, s * 0.6) && !inStreet(a, b, s * 0.6)) nearby.rock(
+        a,
         h - 0.2,
-        z + Math.cos(z * 11 - x) * 1.8,
+        b,
         s,
         s * 0.54,
         s * 0.9,
-        pick(['#a6917d', '#8f8470', '#776f63', '#c6ae8b']),
+        colour,
         x,
         z,
       );
     }
     if (onRamp || yard || meadow) continue;
-    const tree = forestTree(x, z, h, town, clear, estateClearing, random);
+    // Measured trees cover the village. Grow a forest on the hills beyond it.
+    const tree = forestTree(x, z, h, surveyed, random);
     if (!tree) continue;
-    // Beyond the village canvas, the forest mask has no road data.
-    // Sample excluded trees too so the seeded forest elsewhere stays put.
     if (
-      jacksonLawn(tree.x, tree.z) ||
-      hotelCourt(tree.x, tree.z) ||
-      roads.nearby(tree.x, tree.z).some((s) => s[6] > 0 && projection(s, tree.x, tree.z) < 1.8)
-    ) {
-      excluded.tree(tree.x, h - 1.2, tree.z, tree.height, tree.close);
+      roads.nearby(tree.x, tree.z).some((s) => s[6] > 0 && projection(s, tree.x, tree.z) < 1.8) ||
+      outlying.some((ring) => within(ring, tree.x, tree.z))
+    )
       continue;
-    }
     tree.height = roadsideHeight(tree.x, tree.z, tree.height);
     if (r < 850) shadeTree(tree.x, tree.z, tree.height * 0.48);
-    (r < 340 || tree.close ? nearby : distant).tree(tree.x, h - 1.2, tree.z, tree.height, tree.close);
+    distant.tree(tree.x, h - 1.2, tree.z, tree.height, false);
   }
   geometry.setAttribute('color', colors);
+  plantSurvey(
+    nearby,
+    dataSet.survey,
+    ground,
+    (x, z) =>
+      yardAt(x, z) || rampAt(x, z) || estateClearing(x, z) || jacksonLawn(x, z) || hotelCourt(x, z) ||
+      insideFront(x, z, 1.2) || inStall(x, z, 0.5) || inStreet(x, z),
+    shadeTree,
+  );
   // Share vertex buffers across tiles so the camera can skip hills outside the view.
 
   for (let row = 0; row < n - 1; row += 64)

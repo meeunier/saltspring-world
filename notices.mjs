@@ -50,6 +50,12 @@ https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 Ordered 256-node highway centerline from Purvis Lane to Morningside Road (21 OSM ways).
 Elevations are estimated and corridor scenery is illustrative.`);
+notices.push(`Ganges trees and roof shapes (ganges-survey.json)
+Contains information licensed under the Open Government Licence - British Columbia (LidarBC)
+https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc
+Building outlines © OpenStreetMap contributors, Open Database License (ODbL 1.0)
+https://opendatacommons.org/licenses/odbl/1-0/
+Roof colours and parking stalls are judged by eye from aerial photography.`);
 notices.push(await readFile('ASSETS.md', 'utf8'));
 if (existsSync('downtown/parked.glb') || existsSync('study/douglas.webp') || existsSync('study/sword.local.webp'))
   notices.push(await readFile('materials.local/credits.txt', 'utf8'));
