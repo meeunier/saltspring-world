@@ -14,6 +14,13 @@ export type Ride = {
 };
 const controls = 'Use the touch pad, WASD or arrow keys to ride.', more = 'Press V to change vehicles, C to change the view and R to get back on the road. Drag to look around.';
 export const garage: Record<Vehicle, Ride> = {
+  foot: {
+    short: 'Walk', name: 'Walk',
+    icon: 'M14.8 4a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0M12.4 8.6 11 14.4l3.2 2.8 1.2 4.6M11 14.4l-.9 3.6-2.9 3.8M7.4 12.8 9 9.8l3.4-1.2 1.9 3 2.7 1',
+    hint: 'WASD to walk · Shift to run · C view', touch: 'Drag to look around',
+    tip: 'Use the touch pad, WASD or arrow keys to walk. Hold Shift to run. Drag to look around. Press V for a vehicle, C to change the view and R to get back on the road.',
+    eye: [0, 1.62, 0], down: -0.08, wide: 1, distance: 4.2,
+  },
   skateboard: {
     short: 'Skateboard', name: 'Skateboard', lift: 'Manual',
     icon: 'M2 9c1.6 0 2 2 3.6 2h12.8C20 11 20.4 9 22 9M7 11v2m10-2v2M9 15a2 2 0 1 1-4 0 2 2 0 0 1 4 0m10 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0',

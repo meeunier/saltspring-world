@@ -18,6 +18,7 @@ import { arrivals, leaving, type Pose, type Town } from './journey.ts';
 import { createKit } from './parts.ts';
 import { findSea, createSurroundings } from './surroundings.ts';
 import type { Cruiser } from './cruiser.ts';
+import { createWalker, type Walker } from './foot.ts';
 import { berth, harbourWater, type Water } from './harbour.ts';
 import { createRider } from './rider.ts';
 
@@ -51,6 +52,7 @@ export async function createRide(host: Host) {
   const around = createSurroundings(root, kit, camera);
   // The others are downloaded and built when someone picks them.
   const makers: Record<Vehicle, () => Promise<Machine>> = {
+    foot: async () => walker = createWalker(kit, rider),
     skateboard: async () => (await import('./skateboard.ts')).createSkateboard(kit, rider),
     bicycle: async () => createCycle(kit, rider),
     bonneville: async () => (await import('./bonneville.ts')).createBonneville(kit, rider),
@@ -64,7 +66,7 @@ export async function createRide(host: Host) {
       return cruiser = made;
     },
   };
-  let cruiser: Cruiser | undefined, water: Water | undefined;
+  let walker: Walker | undefined, cruiser: Cruiser | undefined, water: Water | undefined;
   // The hull floats on the same waves that the harbour draws. The plain water
   // of older graphics chips moves only four centimetres, so she sits level.
   const uniforms = (findSea(host.scene)?.material as T.ShaderMaterial | undefined)?.uniforms;
@@ -97,7 +99,7 @@ export async function createRide(host: Host) {
   const picker = document.createElement('div');
   picker.id = 'ride-garage';
   picker.setAttribute('role', 'group');
-  picker.ariaLabel = 'Vehicle';
+  picker.ariaLabel = 'Travel by';
   picker.innerHTML = vehicles.map((kind) => `<button type="button" data-vehicle="${kind}" aria-label="${garage[kind].name}">${drawing(garage[kind].icon)}<span>${garage[kind].short}</span></button>`).join('');
   more.prepend(picker);
   const actions = more.querySelector('.actions')!;
@@ -140,6 +142,7 @@ export async function createRide(host: Host) {
     town = where;
     ground = vehicle === 'cruiser' ? afloat : grounds[where]!;
     if (vehicle === 'cruiser') cruiser?.moored();
+    walker?.reset();
     bike = parked(pose.x, pose.z, pose.heading, ground, machines[vehicle]);
     chaseYaw = pose.heading;
     yaw = pitch = 0;
@@ -171,7 +174,8 @@ export async function createRide(host: Host) {
   }
   function setView(over: boolean) {
     cockpit = over;
-    chaseYaw = bike.heading;
+    // On foot, keep looking the same way.
+    chaseYaw = vehicle === 'foot' ? wrap(chaseYaw + yaw) : bike.heading;
     yaw = pitch = 0;
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
     describe();
@@ -185,11 +189,12 @@ export async function createRide(host: Host) {
     button('bell').hidden = !sound;
     if (sound) { button('bell').innerHTML = `${drawing(icons[sound])}<span>${sound}</span>`; button('bell').title = `${sound} (${lift ? 'B' : 'Space'})`; }
     button('view').innerHTML = `${drawing(icons.view)}<span>View</span>`;
-    button('view').ariaLabel = `View ${cockpit ? 'from behind' : vehicle === 'cruiser' ? 'from the helm' : 'as the rider'}`;
+    button('view').ariaLabel = `View ${cockpit ? 'from behind' : vehicle === 'cruiser' ? 'from the helm' : vehicle === 'foot' ? 'as the walker' : 'as the rider'}`;
     for (const choice of picker.querySelectorAll<HTMLElement>('[data-vehicle]')) choice.ariaPressed = String(choice.dataset.vehicle === vehicle);
     if (!active) return;
     hint.textContent = matchMedia('(pointer: coarse)').matches ? touch : short;
     tip.textContent = long;
+    pad.ariaLabel = vehicle === 'foot' ? walking[2] : 'Riding pad. Push up to go, down to brake and sideways to steer; drag the scene to look around.';
   }
   function mount(kind: Vehicle, next: Machine) {
     vehicle = kind;
@@ -199,7 +204,9 @@ export async function createRide(host: Host) {
     machine.saddle.add(rider.figure);
     rider.show(true);
     rider.helmet.visible = kind === 'bonneville';
-    bike.speed = Math.min(bike.speed, machines[kind].top);
+    // Someone stepping back in first person can be faster than a bike in reverse.
+    bike.speed = Math.max(-1.5, Math.min(bike.speed, machines[kind].top));
+    walker?.reset();
     bike.wheelie = bike.crank = 0;
     distance = garage[kind].distance;
     describe();
@@ -280,6 +287,8 @@ export async function createRide(host: Host) {
   let tapped: PointerEvent | undefined, held: PointerEvent | undefined;
   scene.addEventListener('pointerdown', (event) => {
     if (!active || event.button || held || event.pointerType === 'mouse') return;
+    // With nothing to lift or sound, a double-tap is the map's zoom.
+    if (!garage[vehicle].lift && !garage[vehicle].sound) return;
     const twice = tapped && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 28;
     tapped = twice ? undefined : event;
     if (twice) { held = event; lift(); }
@@ -295,7 +304,7 @@ export async function createRide(host: Host) {
   });
   function letGo() { clearTimeout(lowering); wheelie = false; tapped = held = undefined; }
   more.addEventListener('toggle', (event) => { if (event.newState === 'open') letGo(); });
-  function lift() { clearTimeout(lowering); if (garage[vehicle].lift) wheelie = true; else bell(); }
+  function lift() { clearTimeout(lowering); if (garage[vehicle].lift) wheelie = true; else if (garage[vehicle].sound) bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open') ||
     (e.target instanceof Element && !!e.target.closest('input, textarea, select, button, a, [role=radio]'));
@@ -364,7 +373,8 @@ export async function createRide(host: Host) {
     jump.clock += dt;
     if (!jump.moved && jump.ready && jump.clock > FADE + 0.35) {
       put(arrivals[jump.to], jump.to);
-      bike.speed = 6;
+      bike.speed = Math.min(6, machines[vehicle].top);
+      walker?.reset(bike.speed, bike.heading);
       jump.moved = true;
       jump.clock = 0;
     } else if (jump.moved && jump.clock > 0.5) {
@@ -374,17 +384,17 @@ export async function createRide(host: Host) {
   }
 
   function aim(dt: number, reduced: boolean) {
-    const riding = Math.abs(bike.speed) > 0.6;
-    // Look around freely, then settle back on the road ahead.
-    if (riding && clock - lookedAt > 1.6) {
+    const riding = Math.abs(bike.speed) > 0.6, afoot = vehicle === 'foot';
+    // On foot the view leads and the walker follows. On wheels, look around freely, then settle back on the road ahead.
+    if (!afoot && riding && clock - lookedAt > 1.6) {
       yaw = ease(yaw, 0, 2.4, dt);
       pitch = ease(pitch, 0, 2.4, dt);
     }
-    chaseYaw = wrap(chaseYaw + wrap(bike.heading - chaseYaw) * (reduced ? 1 : 1 - Math.exp(-3.6 * dt)));
+    if (!afoot) chaseYaw = wrap(chaseYaw + wrap(bike.heading - chaseYaw) * (reduced ? 1 : 1 - Math.exp(-3.6 * dt)));
     const fov = cockpit ? (camera.aspect < 1 ? 78 : 62) * garage[vehicle].wide : (camera.aspect < 1 ? 62 : 50);
     if (cockpit) {
       machine.place(garage[vehicle].eye, eye);
-      const facing = bike.heading + yaw - (reduced ? 0 : bike.steer * 0.25);
+      const facing = (afoot ? chaseYaw : bike.heading) + yaw - (reduced ? 0 : bike.steer * 0.25);
       const down = garage[vehicle].down - pitch + (reduced ? 0 : bike.wheelie * 0.55 + bike.pitch * 0.6);
       lookAt.set(Math.sin(facing) * Math.cos(down), Math.sin(down), Math.cos(facing) * Math.cos(down)).multiplyScalar(8).add(eye);
       const roll = reduced ? 0 : bike.lean * 0.45;
@@ -392,7 +402,7 @@ export async function createRide(host: Host) {
       state.cameraDistance = 1.6;
     } else {
       const facing = chaseYaw + yaw, down = 0.2 + pitch;
-      pivot.set(bike.x, bike.y + (vehicle === 'cruiser' ? 2.4 : 1.15), bike.z);
+      pivot.set(bike.x, bike.y + (vehicle === 'cruiser' ? 2.4 : afoot ? 1.35 : 1.15), bike.z);
       wanted.set(-Math.sin(facing) * Math.cos(down), Math.sin(down), -Math.cos(facing) * Math.cos(down)).multiplyScalar(distance).add(pivot);
       const clear = town === 'ganges' ? terrain.obstacles.cameraClip(pivot, wanted, host.tide(), 0.6) : distance;
       state.cameraDistance = clear < state.cameraDistance ? clear : ease(state.cameraDistance, clear, 4, dt);
@@ -455,7 +465,6 @@ export async function createRide(host: Host) {
       active = true;
       document.body.classList.add('riding');
       describe();
-      pad.ariaLabel = 'Riding pad. Push up to go, down to brake and sideways to steer; drag the scene to look around.';
       this.update(0, { forward: 0, right: 0 }, undefined, 0, undefined, reduced);
       return true;
     },
@@ -497,7 +506,9 @@ export async function createRide(host: Host) {
       if (vehicle === 'cruiser') {
         const time = uniforms?.seconds.value ?? clock;
         cruiser!.sail(bike, steering, water!, (x, z) => reduced ? 0 : surface(x, z, time), host.phase(), dt, reduced);
-      } else if (!held) pedal(bike, steering, ground, dt, machines[vehicle]);
+      } else if (held) { /* Wait in the dark for the far village. */ }
+      else if (vehicle === 'foot') walker!.walk(bike, steering, chaseYaw + yaw, cockpit, ground, dt, reduced);
+      else pedal(bike, steering, ground, dt, machines[vehicle]);
       if (input.turn) this.look(input.turn * 340 * dt, 0);
       machine.update(bike, cockpit && flight >= 1, sprint, host.phase());
       rider.blow(bike.speed, reduced ? 0 : clock, bike.lean, dt);
@@ -506,8 +517,8 @@ export async function createRide(host: Host) {
       aim(dt, reduced);
       Object.assign(state, {
         x: bike.x, y: bike.y, z: bike.z, heading: bike.heading,
-        // A new vehicle redraws the shadow even when it is standing still.
-        gaitPhase: bike.crank + bike.wheel + vehicles.indexOf(vehicle) * 100, strideBlend: bike.wheelie + bike.lean + bike.steer,
+        // A new vehicle, or a walker who steps out of view, redraws the shadow even when standing still.
+        gaitPhase: bike.crank + bike.wheel + vehicles.indexOf(vehicle) * 100 + (rider.figure.visible ? 0 : 50), strideBlend: bike.wheelie + bike.lean + bike.steer + (vehicle === 'foot' ? walker!.gait.blend : 0),
         cameraYaw: chaseYaw + yaw, cameraPitch: pitch + flight,
         landmark: whereabouts(),
       });
