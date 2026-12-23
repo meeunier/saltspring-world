@@ -124,7 +124,7 @@ export async function buildLandscape(
   geometry.setAttribute('color', colors);
   plantSurvey(
     nearby,
-    dataSet.survey.trees,
+    dataSet.survey,
     ground,
     (x, z) =>
       yardAt(x, z) || rampAt(x, z) || estateClearing(x, z) || jacksonLawn(x, z) || hotelCourt(x, z) ||

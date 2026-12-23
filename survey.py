@@ -218,7 +218,8 @@ def datum(ring):
 
 
 old = root / "ganges-survey.json"
-# Roof colours are judged by eye against an orthophoto. Carry them across.
+# Roof colours are judged by eye against an orthophoto and kept only in this
+# file, like the stand-in palette. Carry them across.
 previous = json.loads(old.read_text())
 palette = previous["palette"]
 colours = {tuple(b["at"]): b["roof"] for b in previous["buildings"] + previous["extra"] if "roof" in b}

@@ -11,8 +11,8 @@ import { fronts, insideFront } from './layout';
 type Shape = 'flat' | 'gable' | 'hip' | 'shed';
 type Block = [x: number, z: number, angle: number, length: number, width: number, shape: Shape, eave: number, ridge: number];
 export type Measured = { at: Point; parts: Block[]; roof?: string; canopy?: boolean; modelled?: boolean };
-// The survey has no wall colours, and not every roof has one. These stand in.
-type Palette = Record<'roofs' | 'walls' | 'trims', string[]>;
+// The survey has no wall or leaf colours, and not every roof has one. These stand in.
+type Palette = Record<'roofs' | 'walls' | 'trims' | 'leaves' | 'turning', string[]>;
 export type Survey = { palette: Palette; trees: number[]; buildings: Measured[]; extra: (Measured & { ring: Point[] })[] };
 type Plane = (x: number, z: number) => number;
 
@@ -139,11 +139,22 @@ export class Structures {
         return [(p, q) => reach - u(p, q), (p, q) => reach + u(p, q), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
       });
     // The building is solid to the ground except under a canopy or a porch roof.
-    const solid = (piece: Point[], h: (p: Point) => number, open = measured.canopy) => {
-      const heights = piece.map(h);
-      for (let i = 2; i < piece.length; i++)
-        this.obstacles.roof(piece[0], piece[i - 1], piece[i], Math.max(...heights), open ? Math.min(...heights) - 0.5 : undefined);
+    const top = floor + Math.max(...roofs.flatMap((r) => [r.eave, r.ridge]));
+    const solid = (piece: Point[], open = measured.canopy) => {
+      const low = open ? floor + Math.min(...piece.map((p) => highest(p).height(...p))) - 0.5 : undefined;
+      for (let i = 2; i < piece.length; i++) this.obstacles.roof(piece[0], piece[i - 1], piece[i], top, low);
     };
+    // Cut a piece only where it overlaps, because every solid slows the walker and the camera.
+    const carve = (pieces: Point[][], sides: Plane[], keep: (inside: Point[]) => Point[][]) =>
+      pieces.flatMap((piece) => {
+        let inside = piece;
+        const beside = sides.map((side) => {
+          const out = clip(inside, (p, q) => -side(p, q));
+          inside = clip(inside, side);
+          return out;
+        });
+        return inside.length ? [...beside.filter((p) => p.length), ...keep(inside)] : [piece];
+      });
     // Cut a piece of the outline only where the roof above it changes.
     const lay = (piece: Point[], from: number) => {
       const at = middle(piece), plane = overhead(at);
@@ -162,21 +173,14 @@ export class Structures {
         const [p, q, r] = cross(piece[0], piece[i - 1], piece[i]) > 0 ? [piece[i], piece[i - 1], piece[0]] : [piece[0], piece[i - 1], piece[i]];
         this.triangle(p, q, r, h(p), h(q), h(r), roofColour);
       }
-      let rest = [piece];
-      for (const sides of porches)
-        rest = rest.flatMap((part) => {
-          const beside = sides.map((side) => {
-            const out = clip(part, (p, q) => -side(p, q));
-            part = clip(part, side);
-            return out;
-          });
-          solid(part, h, true);
-          return beside;
-        });
-      for (const part of rest) solid(part, h);
     };
     for (const ids of T.ShapeUtils.triangulateShape(outline[0], outline.slice(1))) {
-      lay(ids.map((i) => points[i]), 0);
+      const face = ids.map((i) => points[i]);
+      lay(face, 0);
+      let rest = [face];
+      for (const { sides } of replaced) rest = carve(rest, sides, (p) => (gone(middle(p)) ? [] : [p]));
+      for (const sides of porches) rest = carve(rest, sides, (p) => (solid(p, true), []));
+      for (const piece of rest) solid(piece);
     }
 
     // Split an edge the same way, and join what turns out to be one slope.
@@ -193,13 +197,12 @@ export class Structures {
         if (t - cuts[i - 1] < 1e-4) return false;
         return open.length > 0 || overhead(at((t + cuts[i - 1]) / 2)) !== overhead(at((t + cuts[i + 1]) / 2));
       });
-      return kept.map(at);
+      return kept.slice(1).map((t, i): [Point, Point] => [at(kept[i]), at(t)]);
     };
     for (const ring of rings)
       for (let i = 1; i < ring.length; i++) {
-        const pieces = split(ring[i - 1], ring[i]);
-        for (let j = 1; j < pieces.length; j++) {
-          const [a, b] = [pieces[j - 1], pieces[j]], r = highest(middle([a, b]));
+        for (const [a, b] of split(ring[i - 1], ring[i])) {
+          const r = highest(middle([a, b]));
           if (gone(middle([a, b]))) continue;
           const p = floor + r.height(...a), q = floor + r.height(...b), lip = r.shape === 'flat' ? 0.38 : 0.02;
           // A flat roof hides behind a parapet. A pitched one shows its fascia.
@@ -220,9 +223,7 @@ export class Structures {
     }
     for (const wall of walls)
       for (let i = 1; i < wall.length; i++) {
-        const pieces = split(wall[i - 1], wall[i], porches.flat());
-        for (let j = 1; j < pieces.length; j++) {
-          const [a, b] = [pieces[j - 1], pieces[j]];
+        for (const [a, b] of split(wall[i - 1], wall[i], porches.flat())) {
           const at = middle([a, b]);
           if (gone(at) || porches.some((sides) => sides.every((side) => side(...at) > 0))) continue;
           const r = highest(at);
@@ -234,9 +235,8 @@ export class Structures {
     if (roofs.length > 1)
       for (const r of roofs)
         r.corners.forEach((corner, i) => {
-          const pieces = split(corner, r.corners[(i + 1) % 4]);
-          for (let j = 1; j < pieces.length; j++) {
-            const [a, b] = [pieces[j - 1], pieces[j]], at = middle([a, b]);
+          for (const [a, b] of split(corner, r.corners[(i + 1) % 4])) {
+            const at = middle([a, b]);
             if (!contains(walls, ...at)) continue;
             const reach: Point = [at[0] + (at[0] - r.x) * 0.02, at[1] + (at[1] - r.z) * 0.02];
             const low = Math.max(...roofs.filter((o) => o !== r).map((o) => (o.outside(...reach) < 0.05 ? o.height(...reach) : 0)));

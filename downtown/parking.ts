@@ -46,14 +46,11 @@ export function layParking(parking: Parking) {
   fill(hatches, { zones: parking.hatches, closed: stalls.filter((s) => s.closed).map((s): Hatch => ['#d8d4c5', s.corners]) });
 }
 
-export function within([first, ...rest]: Point[], x: number, z: number) {
-  let inside = false, [a, b] = rest.at(-1)!;
-  for (const [u, v] of [first, ...rest]) {
-    if (v > z !== b > z && x < ((a - u) * (z - v)) / (b - v) + u) inside = !inside;
-    [a, b] = [u, v];
-  }
-  return inside;
-}
+export const within = (ring: Point[], x: number, z: number) =>
+  ring.reduce((inside, [u, v], i) => {
+    const [a, b] = ring.at(i - 1)!;
+    return inside !== (v > z !== b > z && x < ((a - u) * (z - v)) / (b - v) + u);
+  }, false);
 // Metres from a stall. Below zero inside it.
 const gap = ({ corners, x: cx, z: cz }: Stall, x: number, z: number) => {
   if (Math.abs(cx - x) > 9 || Math.abs(cz - z) > 9) return Infinity;

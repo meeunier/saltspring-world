@@ -1,17 +1,15 @@
 import { evergreens, type Model } from '../model';
 import { broadleaf, cedar } from '../planting';
 import { fir, maple } from '../foliage';
+import type { Survey } from '../downtown/structures';
 
 // Every tree here was measured. survey.py finds the crowns in LidarBC's 2024
 // flight. The area matches the village canvas in town.ts.
 export const surveyed = (x: number, z: number) => x > -680 && x < 1020 && z > -830 && z < 870;
 
-const leaves = ['#4d7040', '#587a45', '#476a3e', '#5f7c47', '#517546', '#42633a', '#67804a'];
-const turning = ['#8f8a46', '#a07c3c'];
-
 export function plantSurvey(
   model: Model,
-  trees: number[],
+  { trees, palette: { leaves, turning } }: Survey,
   ground: (x: number, z: number) => number,
   blocked: (x: number, z: number) => boolean,
   shade: (x: number, z: number, radius: number) => void,
