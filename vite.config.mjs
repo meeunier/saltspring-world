@@ -46,6 +46,17 @@ export default defineConfig({
     compressedTerrainPlugin(),
     overviewPlugin(),
     {
+      // Comments inside shader text would otherwise ship with it. Lines keep
+      // their numbers.
+      name: 'saltspring-shader-comments',
+      apply: 'build',
+      enforce: 'pre',
+      transform: {
+        filter: { id: { include: /\.ts$/, exclude: /node_modules/ } },
+        handler: (code) => ({ code: code.replace(/^[ \t]*\/\/ .*$/gm, ''), map: null }),
+      },
+    },
+    {
       name: 'saltspring-phone-arrival',
       apply: 'build',
       async buildStart() {

@@ -27,7 +27,10 @@ export function film(renderer: T.WebGLRenderer) {
   // Mirrors in the scene also draw during this pass, unlike in their own.
   colour.texture.userData.mainView = true;
   colour.depthTexture = new T.DepthTexture(4, 4, T.FloatType);
-  const shade = new T.WebGLRenderTarget(2, 2, { depthBuffer: false });
+  // Shade in red and the distance it was measured at in green, both at half size.
+  const shades = [0, 1].map(() => new T.WebGLRenderTarget(2, 2, {
+    type: T.HalfFloatType, format: T.RGFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false,
+  }));
   const small = [0, 1].map(() => new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, depthBuffer: false }));
   const lens = { value: new T.Vector4() };
   const depthMap = { value: colour.depthTexture as T.Texture };
@@ -42,7 +45,7 @@ export function film(renderer: T.WebGLRenderer) {
         vec2 texel=1./vec2(textureSize(depthMap,0));
         vec3 p=eyeSpace(at);
         float d=-p.z;
-        if(d>150.){gl_FragColor=vec4(1.);return;}
+        if(d>150.){gl_FragColor=vec4(1.,min(d,60000.),0.,1.);return;}
         // Take the nearer neighbour on each axis so edges keep their own normal.
         vec3 l=p-eyeSpace(at-vec2(texel.x,0.)),r=eyeSpace(at+vec2(texel.x,0.))-p;
         vec3 b=p-eyeSpace(at-vec2(0.,texel.y)),t=eyeSpace(at+vec2(0.,texel.y))-p;
@@ -60,7 +63,28 @@ export function film(renderer: T.WebGLRenderer) {
           sum+=fall*fall*max(0.,dot(v,n)-.012*d*.12-.012)/(sqrt(q)+.02);
         }
         float open=max(0.,1.-sum*2.3/float(taps));
-        gl_FragColor=vec4(mix(open,1.,smoothstep(70.,150.,d)),0.,0.,1.);
+        gl_FragColor=vec4(mix(open,1.,smoothstep(70.,150.,d)),d,0.,1.);
+      }`,
+  }));
+  // Average out the noise over four by four texels that lie on the same surface.
+  // Doing it at half size leaves only four reads for each pixel on screen.
+  const settle = new FullScreenQuad(new T.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { shadeMap: { value: shades[0].texture } },
+    vertexShader,
+    fragmentShader: `
+      uniform highp sampler2D shadeMap;
+      void main(){
+        ivec2 at=ivec2(gl_FragCoord.xy),last=textureSize(shadeMap,0)-1;
+        float d=texelFetch(shadeMap,at,0).g,sum=0.,total=0.;
+        if(d>150.){gl_FragColor=vec4(1.,d,0.,1.);return;}
+        for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
+          vec2 s=texelFetch(shadeMap,clamp(at+ivec2(i,j),ivec2(0),last),0).rg;
+          float w=1./(.02*d+abs(s.g-d));
+          sum+=w*s.r;
+          total+=w;
+        }
+        gl_FragColor=vec4(sum/total,d,0.,1.);
       }`,
   }));
   const source = { value: colour.texture as T.Texture };
@@ -88,13 +112,14 @@ export function film(renderer: T.WebGLRenderer) {
   const develop = new FullScreenQuad(new T.ShaderMaterial({
     depthTest: false, depthWrite: false,
     uniforms: {
-      picture: { value: colour.texture }, shadeMap: { value: shade.texture }, glowMap: { value: small[1].texture },
+      picture: { value: colour.texture }, shadeMap: { value: shades[1].texture }, glowMap: { value: small[1].texture },
       depthMap, lens, strength, dusk, grainSeed,
     },
     vertexShader,
     fragmentShader: `
       varying vec2 at;
-      uniform sampler2D picture,shadeMap,glowMap;
+      uniform sampler2D picture,glowMap;
+      uniform highp sampler2D shadeMap;
       uniform float strength,dusk,grainSeed;
       ${depthShader}
       // Straight through the midtones, then a long shoulder for sunlit paint and sky.
@@ -105,15 +130,21 @@ export function film(renderer: T.WebGLRenderer) {
       void main(){
         vec3 c=texture2D(picture,at).rgb;
         if(strength>0.){
-          vec2 px=1./vec2(textureSize(shadeMap,0));
-          float d=metres(at),sum=0.,total=0.;
-          for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
-            vec2 q=at+(vec2(i,j)-.5)*px;
-            float w=1./(.02*d+abs(metres(q)-d));
-            sum+=w*texture2D(shadeMap,q).r;
-            total+=w;
+          float d=metres(at),open=1.;
+          if(d<160.){
+            // Each texel holds the average around its far corner.
+            ivec2 last=textureSize(shadeMap,0)-1;
+            vec2 p=at*vec2(last+1)-1.,f=fract(p);
+            float sum=0.,total=0.;
+            for(int j=0;j<2;j++)for(int i=0;i<2;i++){
+              vec2 s=texelFetch(shadeMap,clamp(ivec2(floor(p))+ivec2(i,j),ivec2(0),last),0).rg;
+              float w=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)+.02;
+              w/=.02*d+abs(s.g-d);
+              sum+=w*s.r;
+              total+=w;
+            }
+            open=sum/total;
           }
-          float open=sum/total;
           float bright=dot(c,vec3(.25,.65,.1));
           // Sunlight reaches into corners that the open sky cannot.
           open=mix(open,1.,.45*smoothstep(.3,1.,bright));
@@ -159,19 +190,21 @@ export function film(renderer: T.WebGLRenderer) {
       if (size.x < 1 || size.y < 1) return;
       if (colour.width !== size.x || colour.height !== size.y) {
         colour.setSize(size.x, size.y);
-        shade.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
+        for (const s of shades) s.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
         for (const s of small) s.setSize(Math.ceil(size.x / 8), Math.ceil(size.y / 8));
       }
       strength.value = 1 - T.MathUtils.smoothstep(view.radius, 260, 900);
       dusk.value = Math.min(1, view.phase / 2);
       grainSeed.value = (view.seconds * 60) % 61;
+      // The renderer clears once it has drawn the shadows. Clearing here as well
+      // would write the whole multisampled target out and throw it away.
       renderer.setRenderTarget(colour);
-      renderer.clear();
       renderer.render(scene, camera);
       if (strength.value > 0) {
         const e = camera.projectionMatrix.elements;
         lens.value.set(camera.near, camera.far, 1 / e[0], 1 / e[5]);
-        pass(contact, shade);
+        pass(contact, shades[0]);
+        pass(settle, shades[1]);
         source.value = colour.texture;
         axis.value.set(1.4 / small[0].width, 0);
         pass(spread, small[0]);

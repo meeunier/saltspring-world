@@ -450,8 +450,9 @@ export function lowerGanges(
           '#include <map_fragment>',
           `#include <map_fragment>
           near=closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
+          vec2 site=surfacePos.xz;
+          footprint=mat2(dFdx(site),dFdy(site));
           if(near>0.){
-            vec2 site=surfacePos.xz;
             vec3 tone=texture2D(marks,site*.052).rgb-.5,speck=texture2D(marks,site*.31).rgb-.5;
             float stone=asphaltGrain(site,.5+tone.b*1.7);
             // Lane paint is brighter than the asphalt and wears off its stones.

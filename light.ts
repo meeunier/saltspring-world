@@ -4,6 +4,9 @@ import type { Wake } from './otter-wake';
 import { seascape } from './sea';
 import { bulbs } from './model';
 import { skies as presets, type Look } from './studio/look';
+import { leanShading } from './lighting/shading';
+
+leanShading();
 
 export function lighting(
   scene: T.Scene,
@@ -51,18 +54,24 @@ export function lighting(
       rgb+=glow*strength*(.10*pow(d,5.)+.34*pow(d,32.)+1.4*pow(d,500.)+2.*smoothstep(.99984,.99992,d));
       // A broken deck of fair-weather cumulus. Compare the depth of cloud here
       // with the depth towards the sun to light one side of each heap.
-      vec2 p=dir.xz/(max(0.,dir.y)+.075)*1.05+vec2(3.1,1.7);
-      float here=heap(p);
-      float towards=heap(p+normalize(sun.xz+vec2(.0001))*.17);
-      float bank=smoothstep(.50,.66,here+coverage)*smoothstep(.012,.13,dir.y);
-      float thick=smoothstep(.52,.86,here+coverage);
-      float lit=clamp(.62+(here-towards)*3.6-.42*thick,0.,1.);
-      vec3 base=mix(horizon*.70,zenith,.16);
-      vec3 vapour=mix(base,mix(horizon,glow,.36)*1.2,lit);
-      vapour+=glow*strength*.35*pow(d,9.)*(1.-thick);
-      // Distant heaps sink into the haze.
-      vapour=mix(horizon,vapour,smoothstep(.0,.2,dir.y)*.85+.15);
-      rgb=mix(rgb,vapour,bank*.94);
+      // Each comparison is costly, so leave out clear sky and the horizon.
+      float low=smoothstep(.012,.13,dir.y);
+      if(low>0.){
+        vec2 p=dir.xz/(max(0.,dir.y)+.075)*1.05+vec2(3.1,1.7);
+        float here=heap(p);
+        float bank=smoothstep(.50,.66,here+coverage)*low;
+        if(bank>0.){
+          float towards=heap(p+normalize(sun.xz+vec2(.0001))*.17);
+          float thick=smoothstep(.52,.86,here+coverage);
+          float lit=clamp(.62+(here-towards)*3.6-.42*thick,0.,1.);
+          vec3 base=mix(horizon*.70,zenith,.16);
+          vec3 vapour=mix(base,mix(horizon,glow,.36)*1.2,lit);
+          vapour+=glow*strength*.35*pow(d,9.)*(1.-thick);
+          // Distant heaps sink into the haze.
+          vapour=mix(horizon,vapour,smoothstep(.0,.2,dir.y)*.85+.15);
+          rgb=mix(rgb,vapour,bank*.94);
+        }
+      }
       gl_FragColor=vec4(rgb,1.);
       #include <colorspace_fragment>
     }`,

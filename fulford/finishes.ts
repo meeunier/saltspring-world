@@ -4,6 +4,7 @@ import { closeGround, closeGroundShader, reliefShader, sheenShader } from '../st
 
 // The same photographs as the Ganges streets, in the model's metre grid.
 const broad = `
+      footprint = mat2(dFdx(pt.xz),dFdy(pt.xz));
       float near = closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
       vec3 tone = vec3(texture2D(shore,pt.xz/29.).b,texture2D(shore,pt.zx/17.).g,texture2D(shore,pt.xz/23.+.4).r)-vec3(.32,.37,.25);
       vec3 speck = texture2D(shore,pt.xz/6.1).gbr-vec3(.37,.32,.25);`;
@@ -19,8 +20,8 @@ const asphalt = `${broad}
       tarSheen = near*bare;
       grain = mix(grain,0.,near);`;
 const gravel = `${broad}
-      vec3 chips = untiled(litterMap,pt.xz/1.7,.5+speck.r);
-      diffuseColor.rgb = mix(diffuseColor.rgb,vColor.rgb*(.35+1.7*dot(chips,vec3(.6,.6,.3))+.35*asphaltGrain(pt.xz*1.3,.5+tone.r)),near*.85);
+      vec3 chips = untiled(litterMap,pt.xz,1.7,.5+speck.r);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vColor.rgb*(.35+1.7*dot(chips,vec3(.6,.6,.3))+.35*2.*untiled(asphaltMap,pt.xz,2.,.5+tone.r).r),near*.85);
       groundRelief = near*chips.r*.012;
       grain = mix(grain,0.,near);`;
 const meadow = `${broad}

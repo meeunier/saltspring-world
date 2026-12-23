@@ -48,22 +48,33 @@ export const closeGroundShader = `
   uniform float closeUp;
   // Filled in by the ground colour, then read by the lighting below.
   float groundRelief=0., tarSheen=0.;
+  // How far one pixel reaches in metres. Set it before any branch.
+  mat2 footprint=mat2(0.);
   // Blend two bearings of each photograph so its repeat never lines up.
-  vec3 untiled(sampler2D photo,vec2 p,float k){
-    return mix(texture2D(photo,p).rgb,texture2D(photo,mat2(.8,.6,-.6,.8)*p*.83+.37).rgb,smoothstep(.38,.62,k));
+  vec3 untiled(sampler2D photo,vec2 p,float size,float k){
+    // Most of the ground shows one bearing. Read the other only in the blend.
+    float turned=smoothstep(.38,.62,k);
+    const mat2 turn=mat2(.8,.6,-.6,.8);
+    mat2 reach=footprint/size;
+    vec3 tone=vec3(0.);
+    p/=size;
+    if(turned<1.)tone=textureGrad(photo,p,reach[0],reach[1]).rgb*(1.-turned);
+    reach=turn*reach*.83;
+    if(turned>0.)tone+=textureGrad(photo,turn*p*.83+.37,reach[0],reach[1]).rgb*turned;
+    return tone;
   }
   // Ratio to the average tone. Exposed stones are above one, cracks below.
   float asphaltGrain(vec2 p,float k){
-    return 2.*untiled(asphaltMap,p/2.6,k).r;
+    return 2.*untiled(asphaltMap,p,2.6,k).r;
   }
   vec3 turfColour(vec2 p,vec3 broad,vec3 fine){
-    vec3 photo=untiled(lawnMap,p/2.1,.5+broad.b*1.6);
+    vec3 photo=untiled(lawnMap,p,2.1,.5+broad.b*1.6);
     vec3 green=photo*vec3(.44,.86,.36);
     vec3 dry=photo*vec3(.82,.88,.62);
     return mix(green,dry,smoothstep(-.12,.42,broad.r+.5*broad.g))*(1.+.34*broad.g+.2*fine.g);
   }
   vec3 woodsColour(vec2 p,vec3 broad,vec3 fine){
-    vec3 photo=untiled(litterMap,p/2.9,.5+broad.r*1.6);
+    vec3 photo=untiled(litterMap,p,2.9,.5+broad.r*1.6);
     return photo*mix(vec3(.30,.40,.42),vec3(.52,.56,.60),.5+broad.g)*(1.+.3*fine.g);
   }
 `;
@@ -71,10 +82,12 @@ export const closeGroundShader = `
 // Exposed grit, water stains and hairline dirt on poured concrete.
 export const concreteShader = `
   float near=closeUp*(1.-smoothstep(40.,150.,length(vViewPosition)));
+  vec2 slab=surfacePos.xz*1.4;
+  footprint=mat2(dFdx(slab),dFdy(slab));
   if(near>0.){
     vec3 stain=texture2D(marks,surfacePos.xz*.043).rgb-.5;
     vec3 speck=texture2D(marks,surfacePos.xz*.37).rgb-.5;
-    float grit=asphaltGrain(surfacePos.xz*1.4,.5+stain.b*1.7);
+    float grit=asphaltGrain(slab,.5+stain.b*1.7);
     diffuseColor.rgb*=mix(1.,(.80+.2*grit)*(1.+.34*stain.g+.22*stain.r+.14*speck.g),near);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.74,.77,.68),near*smoothstep(.05,.3,stain.r+.4*speck.b));
     groundRelief=near*grit*.0016;

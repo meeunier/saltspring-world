@@ -7,7 +7,7 @@ import { court, estateRoads, fork, pastureFence, receptionDrive } from './hastin
 import assert from 'node:assert/strict';
 import data from './ganges-osm.json' with { type: 'json' };
 import { crossings, drives, network, projection, segments } from './roads/network.ts';
-import { roadTexture } from './roads/surface.ts';
+import { roadGrid, roadShader, roadTexture, split } from './roads/surface.ts';
 import { herefordParking } from './downtown/lower-ganges.ts';
 
 const routes = [...estateRoads(data.roads), ...drives];
@@ -47,6 +47,73 @@ test('The terrain lookup includes both edges of every road along its length', ()
     );
   });
   texture.dispose();
+});
+
+// Follows the lookup in the ground shader, over whichever spans it is given.
+function paint(spans, x, z) {
+  const r = { edge: 100, kind: 0, paved: 100, junction: 100, axis: 100, crossing: 100 };
+  for (const s of spans) {
+    const [ax, az, bx, bz, from, to, kind, offset] = s;
+    const px = x - ax, pz = z - az;
+    if (kind === 0) {
+      r.junction = Math.min(r.junction, Math.hypot(px, pz) - from);
+      continue;
+    }
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / (dx * dx + dz * dz)));
+    const ox = px - t * dx, oz = pz - t * dz, away = Math.hypot(ox, oz);
+    if (kind < 0) {
+      r.crossing = Math.min(r.crossing, away - from);
+      r.junction = Math.min(r.junction, away - from - 0.65);
+      continue;
+    }
+    const d = away - (from + (to - from) * t);
+    if (kind > 1) r.paved = Math.min(r.paved, d);
+    if (d < r.edge) Object.assign(r, { edge: d, kind });
+    if (kind === 3) {
+      const l = Math.hypot(dx, dz), shift = offset * (1 - t);
+      r.axis = Math.min(r.axis, Math.hypot(ox + (dz / l) * shift, oz - (dx / l) * shift));
+    }
+  }
+  return r;
+}
+
+test('The short span lists paint the same streets as the full ones', () => {
+  const { roadIndex, roadSpans, longest } = roadGrid(roads);
+  const index = roadIndex.image.data, data = roadSpans.image.data;
+  const { cells, left, top, width } = roads;
+  let seed = 7, checked = 0, most = 0;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const near = (a, b, limit, what) => {
+    if (Math.min(a, b) < limit) assert.ok(Math.abs(a - b) < 1e-3, `${what} ${a} ${b}`);
+  };
+  cells.forEach((cell, n) => {
+    if (!cell.length) return assert.equal(index[n], 0);
+    for (let k = 0; k < 24; k++) {
+      const u = random(), v = random();
+      const x = (left + (n % width) + u) * 12, z = (top + Math.floor(n / width) + v) * 12;
+      const entry = index[index[n] + Math.floor(v * split) * split + Math.floor(u * split)];
+      const count = entry & 255, start = (entry >>> 8) * 8;
+      most = Math.max(most, count);
+      const kept = Array.from({ length: count }, (_, i) => [...data.subarray(start + i * 8, start + i * 8 + 8)]);
+      const all = paint(cell, x, z), few = paint(kept, x, z);
+      near(all.edge, few.edge, 2.5, 'edge');
+      if (all.edge > 2.5) continue;
+      checked++;
+      // Two roads that meet share an edge, where either surface may win.
+      const tie = cell.some((s) => s[6] > 0 && s[6] !== all.kind && paint([s], x, z).edge - all.edge < 1e-3);
+      if (!tie) assert.equal(few.kind, all.kind);
+      if (all.kind === 1 && all.paved - all.edge < 1.7) near(all.paved, few.paved, 100, 'street beside a lane');
+      near(all.junction, few.junction, 0.45, 'junction');
+      near(all.crossing, few.crossing, 0.6, 'crossing');
+      if (all.edge < 0) near(all.axis, few.axis, 1.2, 'centre line');
+    }
+  });
+  assert.ok(checked > 10_000);
+  assert.ok(most <= longest && longest < 256);
+  assert.match(roadShader(roads, longest), new RegExp(`i<${longest};`));
+  roadIndex.dispose();
+  roadSpans.dispose();
 });
 
 test('One Hastings gate splits into the uphill spur and the fenced drive to reception', () => {

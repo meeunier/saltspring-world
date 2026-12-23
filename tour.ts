@@ -2536,9 +2536,10 @@ async function start() {
         walk.heading.toFixed(2),
         walk.gaitPhase.toFixed(2),
       ].join();
+      let strode = false;
       if (walkPoseKey !== lastWalkPoseKey) {
         lastWalkPoseKey = walkPoseKey;
-        renderer.shadowMap.needsUpdate = true;
+        strode = true;
       }
       tide(level, seconds, phase);
       if (activeBuild) activeBuild.update(seconds, phase, reduced.matches);
@@ -2566,6 +2567,7 @@ async function start() {
         phase,
         radius: walk.cameraDistance,
         person: walk,
+        strode,
       });
       studio?.rendered();
       updateSpotPin();
