@@ -366,7 +366,7 @@ test('pedestrian walkways under canopies remain unobstructed across upgraded lan
       ],
     },
     {
-      find: (f) => f.style === 'square' && f.width === 43,
+      find: (f) => f.style === 'square' && f.width === 28,
       build: storefront,
       points: [
         [-10, 0.95],

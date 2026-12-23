@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { brush } from '../pigment.ts';
 import { pourConcrete } from '../street/ground.ts';
+import { curbside } from '../downtown/parking.ts';
 import { type Network, projection, service } from './network.ts';
 
 // Trace the outside of the combined streets, so an intersecting road
@@ -78,6 +79,7 @@ export function sidewalks(scene: T.Scene, roads: Network, ground: (x: number, z:
     indices: number[] = [],
     uv: number[] = [];
   const color = new T.Color();
+  const stall = curbside(roads);
   for (const path of contours(roads)) {
     // Arc length sampling keeps slab seams equally spaced around bends.
     const lengths = [0];
@@ -104,7 +106,7 @@ export function sidewalks(scene: T.Scene, roads: Network, ground: (x: number, z:
       const inside = p.clone().addScaledVector(normal, 1.55);
       const { x, y: z } = p;
       // Leave the hand-built junction, parking aisles and minor driveways open.
-      let gap = Math.max(-72 - x, x - 12, 415 - z, z - 491);
+      let gap = Math.min(Math.max(-72 - x, x - 12, 415 - z, z - 491), stall(x, z), stall(inside.x, inside.y));
       for (const s of roads.nearby(x, z))
         if (s[6] === service) gap = Math.min(gap, projection(s, x, z), projection(s, inside.x, inside.y));
       let ramp = Math.min(gap, x - west, west + width - 1 - x, z - north, north + height - 1 - z);

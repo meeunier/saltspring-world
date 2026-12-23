@@ -42,7 +42,11 @@ async function generateOverview(compact) {
     const { bake } = module.exports;
     return await bake(
       Uint8Array.from(readFileSync(file('../terrain.bin'))).buffer,
-      JSON.parse(readFileSync(file('../ganges-osm.json'))),
+      {
+        ...JSON.parse(readFileSync(file('../ganges-osm.json'))),
+        survey: JSON.parse(readFileSync(file('../ganges-survey.json'))),
+        stalls: JSON.parse(readFileSync(file('../ganges-parking.json'))),
+      },
       compact,
     );
   } finally {
@@ -99,6 +103,8 @@ export function overviewPlugin() {
     async load(id) {
       if (id !== source && id !== lights) return;
       this.addWatchFile(file('../ganges-osm.json'));
+      this.addWatchFile(file('../ganges-survey.json'));
+      this.addWatchFile(file('../ganges-parking.json'));
       this.addWatchFile(file('../terrain.bin'));
       this.addWatchFile(file('../island/relief.bin'));
       if (id === lights) {

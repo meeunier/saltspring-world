@@ -14,7 +14,8 @@ You may download the included models with the project to run and test Salt Sprin
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The Ganges extract and the Fulford–Ganges road data are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Contains information licensed under the [Open Government Licence – Islands Trust](https://islandstrust.bc.ca/mapping-resources/mapping/terms-and-conditions-of-use/). Terrain includes interpolated Salt Spring Island contours.
-- The dock and street illustrations use [Capital Regional District aerial photography](https://www.crd.ca/government-administration/data-documents/maps-geospatial-data) as a reference.
+- Contains information licensed under the [Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc). Tree positions, tree sizes and roof shapes in `ganges-survey.json` are measured from [LidarBC](https://www2.gov.bc.ca/gov/content/data/geographic-data-services/topographic-data/lidarbc) elevation data. The file also uses OpenStreetMap building outlines, so the Open Database License applies to it. [survey.py](survey.py) rebuilds it.
+- The dock and street illustrations, roof colours and parking stall layout use [Capital Regional District aerial photography](https://www.crd.ca/government-administration/data-documents/maps-geospatial-data) as a reference.
 
 ## Other materials
 

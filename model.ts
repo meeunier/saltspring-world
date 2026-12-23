@@ -44,6 +44,7 @@ const pose = new T.Object3D();
 // Instance colours are read only until copied into the GPU attribute.
 const palette = new Map<string, T.Color>();
 
+export const evergreens = ['#29554d', '#39674e', '#476a4d', '#284b48', '#3c6046', '#345e49', '#587451'];
 export class Model {
   private batches = new Map<T.BufferGeometry, { matrix: T.Matrix4; color: T.Color }[]>();
   private windows = new T.BoxGeometry();
@@ -119,7 +120,7 @@ export class Model {
     const gold = estate ? '#8b8a46' : '#a19349';
     const tint = broad
       ? pick([autumn, '#819152', '#74874b', gold, '#617844', '#8e6738'])
-      : pick(['#29554d', '#39674e', '#476a4d', '#284b48', '#3c6046', '#345e49', '#587451']);
+      : pick(evergreens);
     const w = h * (broad ? 0.82 + 0.07 * Math.sin(x * 7 + z) : 0.4 + random() * 0.19);
     const yaw = x * 17 + z;
     if (species) {
