@@ -107,10 +107,10 @@ row(-9, 475.3, -1.23, 10, 0, 3.6, '#e4d8bc', '#2f615a', slate, 'salt-spring-visi
 row(44.5, 493.4, north, 29, 3, 6.39, '#debe8e', '#554635', '#7b4038', 'canada-post', 'centre');
 row(59.4, 516.6, east, 18, 0, 4.4, '#d8bc91', '#98263c', slate, 'cibc');
 row(81, 504.6, 0.87, 17, 0, 4.7, '#ceb995', '#1f5788', slate, 'bmo-bank-of-montreal');
-row(-11.3, 559.4, 2.25, 7, 0, 4.2, '#c2ad99', '#7d342a', '#6e625b', 'cassette-cafe-dive-bar');
-row(-59.8, 558.1, -3.08, 14, 0, 4.3, '#ede3ce', '#272e2a', '#706c68', 'salt-spring-coffee');
+row(-11.3, 559.4, 2.25, 7, 0, 4.2, '#c2ad99', '#7d342a', slate, 'cassette-cafe-dive-bar');
+row(-59.8, 558.1, -3.08, 14, 0, 4.3, '#ede3ce', '#272e2a', slate, 'salt-spring-coffee');
 row(-78.4, 586, 1.6, 16, 0, 4, '#f0dbb9', '#246057', '#938776', 'barbs-bakery-bistro');
-row(-120, 545, 0.015, 38, 0, 4.4, '#e8dfce', '#335450', '#786b5e', 'island-savings');
+row(-120, 545, 0.015, 38, 0, 4.4, '#e8dfce', '#335450', slate, 'island-savings');
 row(-98.2, 437.7, -0.04, 6, 0, 3.6, '#ead7aa', '#23504e', '#859389', 'twang-pearl');
 row(-137.4, 437.1, 0.03, 10, 0, 4.2, '#e0d4bd', '#5a5044', slate, 'switchboard-cafe salt-spring-island-wellness-centre');
 row(-116.3, 367, -3.13, 9, 0, 4.4, '#dfd1b5', navy, '#96958e', 'axe-reel-outdoor-emporium bohemia-consignment');
@@ -174,7 +174,7 @@ row(-187.5, 410.2, -east, 7, 0, 2.9, '#a76b42', '#593e29', slate, 'the-shop-on-j
 row(-204.9, 412, -east, 6, 2.5, 2.81, '#27292b', '#c17444', navy, 'the-little-coffee-can');
 row(-212.6, 380, -east, 6, 2.51, 2.7, '#dfb544', '#86492a', slate, 'pvs-patate');
 row(-45.2, 329.4, -1.56, 13.6, 0, 3, '#22393e', '#2c393e', '#40636a', 'salt-spring-goods fishery-chips');
-row(-84.2, 638.2, 0.02, 12, 0, 3.9, '#ece8d5', '#333331', '#787575', 'outspokin-bike-shop');
+row(-84.2, 638.2, 0.02, 12, 0, 3.9, '#ece8d5', '#333331', slate, 'outspokin-bike-shop');
 // South end of town
 row(-2.4, 608.9, 0.84, 10, 0, 3.7, ivory, navy, slate, 'pizza-cavern');
 // Harbour Place has a row of shops on each side.

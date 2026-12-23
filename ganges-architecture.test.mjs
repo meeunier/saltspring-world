@@ -430,7 +430,7 @@ test('pedestrian walkways under canopies remain unobstructed across upgraded lan
   }
 });
 
-test('measured buildings leave shop walkways open and keep the camera above their roofs', async () => {
+test('measured buildings leave shop walkways open, join walls to roofs and keep the camera above them', async () => {
   const { THREE, fronts, Structures, Model, Obstacles, gradeThresholds, decodeGrid, elevation } = await bundleHarness();
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
   const town = read('./ganges-osm.json'), survey = read('./ganges-survey.json');
@@ -438,7 +438,43 @@ test('measured buildings leave shop walkways open and keep the camera above thei
   gradeThresholds(grid);
   const ground = elevation(grid.axis, grid.heights), obstacles = new Obstacles();
   const structures = new Structures(new Model(), ground, obstacles, survey.palette);
-  survey.buildings.forEach((b, i) => b.modelled || structures.build(town.buildings[i].rings, b));
+  const measured = [...survey.buildings.map((b, i) => [town.buildings[i].rings, b]), ...survey.extra.map((b) => [[b.ring], b])];
+
+  // Walls must reach the roof drawn above them.
+  const roof = [], walls = [], open = [];
+  const { triangle, wall } = structures;
+  structures.triangle = (a, b, c, ya, yb, yc, colour) => {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) > 1e-6) roof.push([a, b, c, ya, yb, yc, area]);
+    triangle.call(structures, a, b, c, ya, yb, yc, colour);
+  };
+  structures.wall = (a, b, ya, yb, colour, foot, end) => {
+    // The fascia follows the roof at both ends. A wall has a level foot.
+    if (end === undefined) walls.push([a, b, ya, yb]);
+    wall.call(structures, a, b, ya, yb, colour, foot, end);
+  };
+  const gap = (x, z, y) =>
+    Math.min(...roof.map(([a, b, c, ya, yb, yc, area]) => {
+      const v = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / area;
+      const w = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
+      return v > -0.001 && w > -0.001 && v + w < 1.001 ? Math.abs(ya + (yb - ya) * v + (yc - ya) * w - y) : Infinity;
+    }));
+  for (const [rings, b] of measured) {
+    if (b.modelled) continue;
+    roof.length = walls.length = 0;
+    structures.build(rings, b);
+    let metres = 0;
+    for (const [[x, z], [u, v], from, to] of walls)
+      for (const t of [0.1, 0.5, 0.9]) {
+        const at = [x + (u - x) * t, z + (v - z) * t, from + (to - from) * t];
+        // Beside a step in the roof either height will do.
+        const beside = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].map(([p, q]) => gap(at[0] + p, at[1] + q, at[2]));
+        if (Math.min(...beside) > 0.1) metres += Math.hypot(u - x, v - z) / 3;
+      }
+    if (metres > 1.5) open.push([...b.at.map(Math.round), Math.round(metres)].join());
+  }
+  assert.deepEqual(open, [], 'walls that miss their roof');
+
   const blocked = new Map();
   for (const f of fronts)
     for (let u = 0.5 - f.width / 2; u < f.width / 2; u += 0.5)
@@ -454,7 +490,7 @@ test('measured buildings leave shop walkways open and keep the camera above thei
   const { array } = scene.children[0].geometry.attributes.position;
   for (let i = 0; i < array.length; i += 3) {
     const [x, y, z] = array.slice(i, i + 3);
-    if (obstacles.height(x, z, 0) < y - 0.1) inside.push([x, y, z].map(Math.round).join());
+    if (obstacles.height(x, z, 0) < y - 0.001) inside.push([x, y, z].map(Math.round).join());
   }
   assert.deepEqual([...new Set(inside)], []);
 });

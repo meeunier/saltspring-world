@@ -79,7 +79,7 @@ test('every parked car is in a stall, out of the traffic lanes and shops', () =>
   assert.ok(cars.length > 180 && cars.length < 420, String(cars.length));
   assert.equal(new Set(cars.map(({ x, z }) => x + ',' + z)).size, cars.length);
   for (const { x, z } of cars) {
-    assert.ok(inStall(x, z), `${x}, ${z}`);
+    assert.ok(inStall(x, z, 0), `${x}, ${z}`);
     assert.ok(lane(x, z) > 0.4, `car in the street at ${x}, ${z}: ${lane(x, z)}`);
     assert.ok(!insideFront(x, z, 0.5), `car in a shop at ${x}, ${z}`);
   }

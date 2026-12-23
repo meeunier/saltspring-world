@@ -17,16 +17,15 @@ export type Survey = { palette: Palette; trees: number[]; buildings: Measured[];
 type Plane = (x: number, z: number) => number;
 
 const eaves = 0.45;
+// No roof comes lower than this.
+const least = () => 1.9;
 
 const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 const middle = (points: Point[]): Point => [0, 1].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length) as Point;
 const contains = (rings: Point[][], x: number, z: number) => rings.reduce((inside, ring) => inside !== within(ring, x, z), false);
 // Bring a wall in under its eaves. Short jogs in the outline keep their place.
 function inset(ring: Point[], distance: number): Point[] {
-  const points = ring.slice(0, -1).filter((p, i, all) => {
-    const q = all[(i + 1) % all.length];
-    return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05;
-  });
+  const points = ring.slice(0, -1);
   const area = points.reduce((sum, [x, z], i) => {
     const [u, v] = points[(i + 1) % points.length];
     return sum + x * v - u * z;
@@ -41,32 +40,33 @@ function inset(ring: Point[], distance: number): Point[] {
   });
   return [...result, result[0]];
 }
-function clip(polygon: Point[], keep: Plane) {
+function clip(polygon: Point[], keep: Plane, sign = 1) {
   const result: Point[] = [];
   polygon.forEach((a, i) => {
-    const b = polygon[(i + 1) % polygon.length], u = keep(...a), v = keep(...b);
+    const b = polygon[(i + 1) % polygon.length], u = sign * keep(...a), v = sign * keep(...b);
     if (u >= 0) result.push(a);
     if (u * v < 0) result.push([a[0] + ((b[0] - a[0]) * u) / (u - v), a[1] + ((b[1] - a[1]) * u) / (u - v)]);
   });
   return result.length > 2 ? result : [];
 }
 
+// The distance in from each of two facing sides.
+const facing = (reach: number, across: Plane): Plane[] => [(p, q) => reach - across(p, q), (p, q) => reach + across(p, q)];
+
 // The roof is the lowest of its planes. The sides are positive inside the block.
 function block([x, z, angle, length, width, shape, eave, ridge]: Block) {
   const c = Math.cos(angle), s = Math.sin(angle), a = length / 2, b = width / 2;
   const u: Plane = (p, q) => (p - x) * c + (q - z) * s, v: Plane = (p, q) => (q - z) * c - (p - x) * s;
   const slope = (ridge - eave) / (shape === 'shed' ? width : shape === 'hip' ? Math.min(a, b) : b);
-  const planes: Plane[] =
-    shape === 'flat' ? [() => ridge]
-    : shape === 'shed' ? [(p, q) => eave + slope * (v(p, q) + b)]
-    : [(p, q) => eave + slope * (b - v(p, q)), (p, q) => eave + slope * (b + v(p, q))];
-  if (shape === 'hip') planes.push((p, q) => eave + slope * (a - u(p, q)), (p, q) => eave + slope * (a + u(p, q)));
-  const sides: Plane[] = [(p, q) => a + 0.02 - u(p, q), (p, q) => a + 0.02 + u(p, q), (p, q) => b + 0.02 - v(p, q), (p, q) => b + 0.02 + v(p, q)];
+  // A roof climbs from both long sides, a hip from all four and a shed from one.
+  const climbs = [...facing(b, v), ...facing(a, u)].slice(shape === 'shed' ? 1 : 0, shape === 'hip' ? 4 : 2);
+  const planes = shape === 'flat' ? [() => ridge] : climbs.map((side): Plane => (p, q) => eave + slope * side(p, q));
+  const sides = [...facing(a + 0.02, u), ...facing(b + 0.02, v)];
   const at = (m: number, n: number): Point => [x + m * c - n * s, z + m * s + n * c];
   return {
     x, z, angle, length, width, shape, eave, ridge, planes, sides, at,
-    height: (p: number, q: number) => Math.max(1.9, Math.min(...planes.map((plane) => plane(p, q)))),
-    outside: (p: number, q: number) => Math.max(0, ...sides.map((side) => -side(p, q))),
+    height: (p: number, q: number) => Math.max(least(), planes.reduce((low, plane) => Math.min(low, plane(p, q)), 99)),
+    outside: (p: number, q: number) => sides.reduce((far, side) => Math.max(far, -side(p, q)), 0),
     corners: [at(-a, -b), at(a, -b), at(a, b), at(-a, b)],
   };
 }
@@ -87,9 +87,9 @@ export class Structures {
     this.vertices.push(a[0], ya, a[1], b[0], yb, b[1], c[0], yc, c[1]);
     for (let i = 0; i < 3; i++) this.colours.push(colour.r, colour.g, colour.b);
   }
-  private wall(a: Point, b: Point, bottom: number, ya: number, yb: number, colour: T.Color) {
-    this.triangle(a, b, a, bottom, bottom, ya, colour);
-    this.triangle(a, b, b, ya, bottom, yb, colour);
+  private wall(a: Point, b: Point, ya: number, yb: number, colour: T.Color, foot: number, end = foot) {
+    this.triangle(a, b, a, foot, end, ya, colour);
+    this.triangle(a, b, b, ya, end, yb, colour);
   }
 
   build(rings: Point[][], measured: Measured, detail = Infinity) {
@@ -102,8 +102,9 @@ export class Structures {
     const floor = Math.max(2.8, this.ground(x, z)), bottom = floor - 6;
     const seed = Math.abs(Math.round(x * 7 + z * 13));
     const front = fronts.find((f) => !f.depth && contains(rings, f.x - Math.sin(f.angle) * 1.5, f.z - Math.cos(f.angle) * 1.5));
-    const [roofColour, siding, trim] = ([['roofs', measured.roof], ['walls', front?.wall], ['trims', front?.trim]] as const)
-      .map(([part, known]) => new T.Color(known ?? this.palette[part][seed % this.palette[part].length]));
+    const { roofs: shingles, walls: sidings, trims } = this.palette;
+    const paint = (colours: string[], known = colours[seed % colours.length]) => new T.Color(known);
+    const roofColour = paint(shingles, measured.roof), siding = paint(sidings, front?.wall), trim = paint(trims, front?.trim);
     const roofs = parts.map(block);
 
     // From across the harbour a box and a slab are enough.
@@ -114,32 +115,34 @@ export class Structures {
       return;
     }
 
-    const nearest = (p: Point) => roofs.reduce((best, r) => (r.outside(...p) < best.outside(...p) ? r : best));
     const outline = rings.map((ring) => ring.slice(0, -1).map(([a, b]) => new T.Vector2(a, b)));
     const points = outline.flat().map((p): Point => [p.x, p.y]);
-    const over = (p: Point) => {
-      const found = roofs.filter((r) => r.outside(...p) < 0.01);
-      return found.length ? found : [nearest(p)];
-    };
     const gone = (p: Point) => replaced.some((r) => r.outside(...p) < 0.01) && roofs.every((r) => r.outside(...p) > 0.01);
-    const highest = (p: Point) => over(p).reduce((best, r) => (r.height(...p) > best.height(...p) ? r : best));
+    // The highest roof overhead, or else the nearest.
+    const rank = (r: Roof, p: Point) => (r.outside(...p) < 0.01 ? r.height(...p) : -r.outside(...p));
+    const highest = (p: Point) => roofs.reduce((best, r) => (rank(r, p) > rank(best, p) ? r : best));
     // The plane overhead, the lowest of the highest roof. None where a shop stands.
-    const overhead = (p: Point) =>
-      gone(p) ? undefined : highest(p).planes.reduce((low, plane) => (plane(...p) < low(...p) ? plane : low));
+    const overhead = (p: Point) => {
+      if (gone(p)) return;
+      const lowest = highest(p).planes.reduce((low, plane) => (plane(...p) < low(...p) ? plane : low));
+      return lowest(...p) > least() ? lowest : least;
+    };
     const lines: Plane[] = [...roofs, ...replaced].flatMap((r) => r.sides);
-    const planes = roofs.flatMap((r) => r.planes);
+    const planes: Plane[] = [least, ...roofs.flatMap((r) => r.planes)];
     planes.forEach((p, i) => planes.slice(i + 1).forEach((q) => lines.push((s, t) => p(s, t) - q(s, t))));
-    const corners = [...roofs, ...replaced].flatMap((r) => r.corners);
+    // Past the edge of every block the nearest one carries on. These lines part them.
+    const borders = roofs.flatMap((r, i) => roofs.slice(i + 1).flatMap((q) =>
+      r.sides.flatMap((e) => q.sides.map((f): Plane => (s, t) => e(s, t) - f(s, t)))));
     // Some shops stand back under the eaves. Leave their porch open.
     const porches = fronts
       .filter((f) => f.depth <= 3 && Math.hypot(f.x - x, f.z - z) < 60)
       .map((f): Plane[] => {
         const c = Math.cos(f.angle), s = Math.sin(f.angle), reach = f.width / 2 + 0.4;
         const u: Plane = (p, q) => (p - f.x) * c - (q - f.z) * s, v: Plane = (p, q) => (p - f.x) * s + (q - f.z) * c;
-        return [(p, q) => reach - u(p, q), (p, q) => reach + u(p, q), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
+        return [...facing(reach, u), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
       });
     // The building is solid to the ground except under a canopy or a porch roof.
-    let top = 0;
+    let top = floor + Math.max(...roofs.flatMap((r) => [r.eave, r.ridge]));
     const solid = (piece: Point[], open = measured.canopy) => {
       const low = open ? floor + Math.min(...piece.map((p) => highest(p).height(...p))) - 0.5 : undefined;
       for (let i = 2; i < piece.length; i++) this.obstacles.roof(piece[0], piece[i - 1], piece[i], top, low);
@@ -149,7 +152,7 @@ export class Structures {
       pieces.flatMap((piece) => {
         let inside = piece;
         const beside = sides.map((side) => {
-          const out = clip(inside, (p, q) => -side(p, q));
+          const out = clip(inside, side, -1);
           inside = clip(inside, side);
           return out;
         });
@@ -159,57 +162,68 @@ export class Structures {
     const lay = (piece: Point[], from: number) => {
       const at = middle(piece), plane = overhead(at);
       const inward = ([x, z]: Point): Point => [x + (at[0] - x) * 0.02, z + (at[1] - z) * 0.02];
-      const whole = piece.every((p) => overhead(inward(p)) === plane) && !corners.some((p) => contains([[...piece, piece[0]]], ...p));
+      // No ridge may cross the piece, and no block may start or end inside it.
+      const whole = [...roofs, ...replaced].every(({ sides }) =>
+        sides.some((side) => piece.every((p) => side(...p) < 0.01)) || sides.every((side) => piece.every((p) => side(...p) > -0.01))) &&
+        piece.every((p, i) => overhead(inward(p)) === plane && overhead(inward(middle([p, piece.at(i - 1)!]))) === plane);
+      const cutters = roofs.some((r) => r.outside(...at) < 0.01) ? lines : [...lines, ...borders];
       if (!whole)
-        for (let i = from; i < lines.length; i++) {
-          const signs = piece.map((p) => lines[i](...p));
+        for (let i = from; i < cutters.length; i++) {
+          const signs = piece.map((p) => cutters[i](...p));
           if (signs.every((v) => v > -0.01) || signs.every((v) => v < 0.01)) continue;
-          for (const half of [clip(piece, lines[i]), clip(piece, (p, q) => -lines[i](p, q))]) if (half.length) lay(half, i + 1);
+          for (const sign of [1, -1]) {
+            const half = clip(piece, cutters[i], sign);
+            if (half.length) lay(half, i + 1);
+          }
           return;
         }
       if (!plane) return;
-      const h = (p: Point) => {
-        const y = floor + Math.max(1.9, plane(...p));
-        top = Math.max(top, y);
-        return y;
-      };
-      for (let i = 2; i < piece.length; i++) {
-        const [p, q, r] = cross(piece[0], piece[i - 1], piece[i]) > 0 ? [piece[i], piece[i - 1], piece[0]] : [piece[0], piece[i - 1], piece[i]];
-        this.triangle(p, q, r, h(p), h(q), h(r), roofColour);
-      }
+      const heights = piece.map((p) => floor + plane(...p));
+      top = Math.max(top, ...heights);
+      // Every piece keeps the turn of the triangle it came from.
+      for (let i = 2; i < piece.length; i++)
+        this.triangle(piece[0], piece[i - 1], piece[i], heights[0], heights[i - 1], heights[i], roofColour);
     };
-    let rest = T.ShapeUtils.triangulateShape(outline[0], outline.slice(1)).map((ids) => ids.map((i) => points[i]));
+    let rest = T.ShapeUtils.triangulateShape(outline[0], outline.slice(1)).map((ids) => {
+      const [a, b, c] = ids.map((i) => points[i]);
+      return cross(a, b, c) > 0 ? [c, b, a] : [a, b, c];
+    });
     // A shed roof climbs past its block. Lay every piece to find the top before the solids need it.
     for (const face of rest) lay(face, 0);
     for (const { sides } of replaced) rest = carve(rest, sides, (p) => (gone(middle(p)) ? [] : [p]));
     for (const sides of porches) rest = carve(rest, sides, (p) => (solid(p, true), []));
     for (const piece of rest) solid(piece);
 
-    // Split an edge the same way, and join what turns out to be one slope.
-    const split = (a: Point, b: Point, open: Plane[] = []) => {
-      const cuts = [0, 1];
-      for (const line of [...lines, ...open]) {
+    // Split an edge the same way, and join what turns out to be one slope. A
+    // step between roofs also depends on the one a little beyond it.
+    const split = (a: Point, b: Point, open: Plane[] = [], dx = 0, dz = 0) => {
+      const cuts: [number, boolean][] = [[0, true], [1, true]];
+      [...open, ...lines, ...borders].forEach((line, i) => {
         const u = line(...a), v = line(...b);
-        if (u * v < 0) cuts.push(u / (u - v));
-      }
-      cuts.sort((p, q) => p - q);
-      const at = (t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const kept = cuts.filter((t, i) => {
-        if (!i || i === cuts.length - 1) return true;
-        if (t - cuts[i - 1] < 1e-4) return false;
-        return open.some((line) => Math.abs(line(...at(t))) < 1e-6) || overhead(at((t + cuts[i - 1]) / 2)) !== overhead(at((t + cuts[i + 1]) / 2));
+        if (u * v < 0) cuts.push([u / (u - v), i < open.length]);
       });
-      return kept.slice(1).map((t, i): [Point, Point] => [at(kept[i]), at(t)]);
+      const at = (t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      // Merge cuts in the same place before asking what lies on either side.
+      const apart = cuts.sort((p, q) => p[0] - q[0]).filter(([t, keep], i) => {
+        const next = cuts[i + 1];
+        if (!next || next[0] - t > 1e-4) return true;
+        next[1] ||= keep;
+      });
+      const above = apart.slice(1).map(([t], i) => {
+        const [x, z] = at((apart[i][0] + t) / 2);
+        return [overhead([x, z]), overhead([x + dx, z + dz])];
+      });
+      const kept = apart.filter(([, keep], i) => keep || above[i - 1].some((plane, k) => plane !== above[i][k])).map(([t]) => at(t));
+      return kept.slice(1).map((b, i): [Point, Point] => [kept[i], b]);
     };
     for (const ring of rings)
       for (let i = 1; i < ring.length; i++) {
         for (const [a, b] of split(ring[i - 1], ring[i])) {
-          const r = highest(middle([a, b]));
-          if (gone(middle([a, b]))) continue;
-          const p = floor + r.height(...a), q = floor + r.height(...b), lip = r.shape === 'flat' ? 0.38 : 0.02;
+          const at = middle([a, b]);
+          if (gone(at)) continue;
+          const r = highest(at), p = floor + r.height(...a), q = floor + r.height(...b), lip = r.shape === 'flat' ? 0.38 : 0.02;
           // A flat roof hides behind a parapet. A pitched one shows its fascia.
-          this.triangle(a, b, a, p - 0.27, q - 0.27, p + lip, trim);
-          this.triangle(a, b, b, p + lip, q - 0.27, q + lip, trim);
+          this.wall(a, b, p + lip, q + lip, trim, p - 0.27, q - 0.27);
         }
       }
     // The wall of a courtyard stands back from it, not in it.
@@ -229,47 +243,45 @@ export class Structures {
           const at = middle([a, b]);
           if (gone(at) || porches.some((sides) => sides.every((side) => side(...at) > 0))) continue;
           const r = highest(at);
-          this.wall(a, b, bottom, floor + r.height(...a), floor + r.height(...b), siding);
+          this.wall(a, b, floor + r.height(...a), floor + r.height(...b), siding, bottom);
         }
-        if (Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, roofs);
+        if (Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, highest);
       }
     // Where a tall block meets a low one, its wall carries on above the lower
     // roof, as far as the walls outside.
     if (roofs.length > 1)
       for (const r of roofs)
         r.corners.forEach((corner, i) => {
-          const next = r.corners[(i + 1) % 4];
+          const next = r.corners[(i + 1) % 4], [x, z] = r.corners.at(i - 1)!;
+          const l = Math.hypot(corner[0] - x, corner[1] - z) * 10, dx = (corner[0] - x) / l, dz = (corner[1] - z) / l;
           const ends = walls.flatMap((wall) => wall.slice(1).flatMap((b, j): Plane[] =>
             cross(corner, next, wall[j]) * cross(corner, next, b) < 0 ? [(p, q) => cross(wall[j], b, [p, q])] : []));
-          for (const [a, b] of split(corner, next, ends)) {
+          for (const [a, b] of split(corner, next, ends, dx, dz)) {
             const at = middle([a, b]);
-            if (!contains(walls, ...at)) continue;
-            const reach: Point = [at[0] + (at[0] - r.x) * 0.02, at[1] + (at[1] - r.z) * 0.02];
-            const low = Math.max(...roofs.filter((o) => o !== r).map((o) => (o.outside(...reach) < 0.05 ? o.height(...reach) : 0)));
-            if (r.height(...at) - low > 0.12) this.wall(a, b, floor + 1.7, floor + r.height(...a), floor + r.height(...b), siding);
+            if (highest(at) !== r || !contains(walls, ...at)) continue;
+            const beyond: Point = [at[0] + dx, at[1] + dz];
+            if (r.height(...at) - highest(beyond).height(...beyond) > 0.12) this.wall(a, b, floor + r.height(...a), floor + r.height(...b), siding, floor + 1.7);
           }
         });
     // Fans and vents on the big flat roofs.
     const [main] = roofs;
     if (main.shape === 'flat' && main.length * main.width > 150)
       for (let i = 0; i < 5; i++) {
-        const u = (((seed + i * 37) % 70) / 100 - 0.35) * main.length, v = (((seed * 3 + i * 53) % 70) / 100 - 0.35) * main.width;
-        const p = main.at(u, v);
+        const p = main.at((((seed * i) % 7) - 3) * 0.1 * main.length, (((seed + i * 3) % 7) - 3) * 0.1 * main.width);
         if (contains(walls, ...p))
           this.details.box(p[0], floor + main.ridge + 0.4, p[1], 1.2 + (i % 3) * 0.5, 0.8, 1.3, i % 2 ? '#a9aaa5' : '#82878a', -main.angle);
       }
   }
 
-  private windows(a: Point, b: Point, floor: number, roofs: Roof[]) {
+  private windows(a: Point, b: Point, floor: number, highest: (p: Point) => Roof) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz), yaw = -Math.atan2(dz, dx);
     const count = Math.floor(length / 3.65);
     for (let j = 0; j < count; j++) {
       const t = (j + 0.5) / count, x = a[0] + dx * t, z = a[1] + dz * t;
       if (insideFront(x, z, 1.4)) continue;
-      const top = Math.min(...roofs.filter((r) => r.outside(x, z) < 0.6).map((r) => r.height(x, z)));
-      if (!Number.isFinite(top)) continue;
+      const top = highest([x, z]).height(x, z);
       for (let level = 1.45; level < top - 0.7; level += 2.85)
-        if (z >= 100 && z <= 720 && x > -270 && x < 210) this.details.add(sash, x, floor + level, z, 1.7, 1.22, 0.19, '#e9e0ce', yaw);
+        if (z > 100 && x > -270 && x < 210) this.details.add(sash, x, floor + level, z, 1.7, 1.22, 0.19, '#e9e0ce', yaw);
         else this.details.light(x, floor + level, z, 1.6, 1.06, 0.16, '#fff0c5', yaw);
     }
   }

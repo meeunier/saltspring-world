@@ -61,7 +61,7 @@ const gap = ({ corners, x: cx, z: cz }: Stall, x: number, z: number) => {
     return Math.hypot(x - a - t * dx, z - b - t * dz);
   }));
 };
-export const inStall = (x: number, z: number, margin = 0) => stalls.some((s) => gap(s, x, z) < margin);
+export const inStall = (x: number, z: number, margin: number) => stalls.some((s) => gap(s, x, z) < margin);
 
 // Stalls that open straight off a street, where the curb gives way to paint.
 export function curbside(streets: Network) {
@@ -111,16 +111,10 @@ export function stallPaint(scene: T.Object3D, ground: (x: number, z: number) => 
       for (let k = 0; k < 6; k++) tile.colour.push(tint.r, tint.g, tint.b);
     }
   }
-  const drawn = new Set<string>();
   for (const { corners: [a, b, c, d], kind } of stalls) {
     if (kind === 'open') continue;
-    for (const [p, q] of [[a, d], [b, c]]) {
-      // Neighbouring stalls share a line.
-      const id = p.map((n) => n.toFixed(1)) + ':' + q.map((n) => n.toFixed(1));
-      if (drawn.has(id)) continue;
-      drawn.add(id);
-      line(p, q, '#d8d4c5');
-    }
+    line(a, d, '#d8d4c5');
+    line(b, c, '#d8d4c5');
   }
   for (const [colour, [a, b, c, d]] of hatches) {
     const count = Math.max(3, Math.round(Math.hypot(d[0] - a[0], d[1] - a[1]) / 0.9));
