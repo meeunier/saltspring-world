@@ -105,8 +105,6 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   for (const r of roads) if (r.kind === 'path') line(r.path, '#b3a586', 3.5);
   for (const r of roads) if (r.kind === 'path') line(r.path, '#c1b397', 1.6);
   estatePaths(ctx);
-  lot([[-191, -138], [-172, -130], [-159, -155], [-161, -172],
-    [-169, -184], [-179, -182], [-183, -160]], '#878684');
   let slice = performance.now();
   const handBuilt = ({ at: [x, z], modelled }: Measured) =>
     modelled || estateClearing(x, z) || hotelFootprint(x, z) || ground(x, z) < 0;

@@ -95,17 +95,16 @@ export class Structures {
   build(rings: Point[][], measured: Measured, detail = Infinity) {
     const [x, z] = measured.at;
     // Hand-built shops stand in for the blocks they cover.
-    const stands = ([a, b]: Block) => !fronts.some((f) => f.depth > 3 && insideFront(a, b, 0, f));
-    const parts = measured.parts.filter(stands);
-    if (!parts.length) return;
-    const replaced = measured.parts.filter((part) => !stands(part)).map(block);
+    const roofs: Roof[] = [], replaced: Roof[] = [];
+    for (const part of measured.parts)
+      (fronts.some((f) => f.depth > 3 && insideFront(part[0], part[1], 0, f)) ? replaced : roofs).push(block(part));
+    if (!roofs.length) return;
     const floor = Math.max(2.8, this.ground(x, z)), bottom = floor - 6;
     const seed = Math.abs(Math.round(x * 7 + z * 13));
     const front = fronts.find((f) => !f.depth && contains(rings, f.x - Math.sin(f.angle) * 1.5, f.z - Math.cos(f.angle) * 1.5));
     const { roofs: shingles, walls: sidings, trims } = this.palette;
     const paint = (colours: string[], known = colours[seed % colours.length]) => new T.Color(known);
     const roofColour = paint(shingles, measured.roof), siding = paint(sidings, front?.wall), trim = paint(trims, front?.trim);
-    const roofs = parts.map(block);
 
     // From across the harbour a box and a slab are enough.
     if (Math.hypot(x - 95, z - 420) > detail) {
@@ -117,22 +116,31 @@ export class Structures {
 
     const outline = rings.map((ring) => ring.slice(0, -1).map(([a, b]) => new T.Vector2(a, b)));
     const points = outline.flat().map((p): Point => [p.x, p.y]);
-    const gone = (p: Point) => replaced.some((r) => r.outside(...p) < 0.01) && roofs.every((r) => r.outside(...p) > 0.01);
+    // The outline can reach past the block a shop replaces. That margin goes too.
+    const away = (list: Roof[], p: Point) => Math.min(...list.map((r) => r.outside(...p)));
+    const gone = (p: Point) => away(roofs, p) > Math.max(0.01, away(replaced, p));
     // The highest roof overhead, or else the nearest.
-    const rank = (r: Roof, p: Point) => (r.outside(...p) < 0.01 ? r.height(...p) : -r.outside(...p));
-    const highest = (p: Point) => roofs.reduce((best, r) => (rank(r, p) > rank(best, p) ? r : best));
+    const highest = (p: Point) => {
+      const ranks = roofs.map((r) => {
+        const far = r.outside(...p);
+        return far < 0.01 ? r.height(...p) : -far;
+      });
+      return roofs[ranks.indexOf(Math.max(...ranks))];
+    };
     // The plane overhead, the lowest of the highest roof. None where a shop stands.
     const overhead = (p: Point) => {
       if (gone(p)) return;
       const lowest = highest(p).planes.reduce((low, plane) => (plane(...p) < low(...p) ? plane : low));
       return lowest(...p) > least() ? lowest : least;
     };
-    const lines: Plane[] = [...roofs, ...replaced].flatMap((r) => r.sides);
+    const blocks = [...roofs, ...replaced];
+    const lines: Plane[] = blocks.flatMap((r) => r.sides);
     const planes: Plane[] = [least, ...roofs.flatMap((r) => r.planes)];
     planes.forEach((p, i) => planes.slice(i + 1).forEach((q) => lines.push((s, t) => p(s, t) - q(s, t))));
     // Past the edge of every block the nearest one carries on. These lines part them.
-    const borders = roofs.flatMap((r, i) => roofs.slice(i + 1).flatMap((q) =>
+    const borders = blocks.flatMap((r, i) => blocks.slice(i + 1).flatMap((q) =>
       r.sides.flatMap((e) => q.sides.map((f): Plane => (s, t) => e(s, t) - f(s, t)))));
+    const every = [...lines, ...borders];
     // Some shops stand back under the eaves. Leave their porch open.
     const porches = fronts
       .filter((f) => f.depth <= 3 && Math.hypot(f.x - x, f.z - z) < 60)
@@ -141,6 +149,8 @@ export class Structures {
         const u: Plane = (p, q) => (p - f.x) * c - (q - f.z) * s, v: Plane = (p, q) => (p - f.x) * s + (q - f.z) * c;
         return [...facing(reach, u), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
       });
+    // No wall stands where a shop does, or on its porch.
+    const bare = (p: Point) => gone(p) || porches.some((sides) => sides.every((side) => side(...p) > 0));
     // The building is solid to the ground except under a canopy or a porch roof.
     let top = floor + Math.max(...roofs.flatMap((r) => [r.eave, r.ridge]));
     const solid = (piece: Point[], open = measured.canopy) => {
@@ -163,10 +173,10 @@ export class Structures {
       const at = middle(piece), plane = overhead(at);
       const inward = ([x, z]: Point): Point => [x + (at[0] - x) * 0.02, z + (at[1] - z) * 0.02];
       // No ridge may cross the piece, and no block may start or end inside it.
-      const whole = [...roofs, ...replaced].every(({ sides }) =>
+      const whole = blocks.every(({ sides }) =>
         sides.some((side) => piece.every((p) => side(...p) < 0.01)) || sides.every((side) => piece.every((p) => side(...p) > -0.01))) &&
         piece.every((p, i) => overhead(inward(p)) === plane && overhead(inward(middle([p, piece.at(i - 1)!]))) === plane);
-      const cutters = roofs.some((r) => r.outside(...at) < 0.01) ? lines : [...lines, ...borders];
+      const cutters = roofs.some((r) => r.outside(...at) < 0.01) ? lines : every;
       if (!whole)
         for (let i = from; i < cutters.length; i++) {
           const signs = piece.map((p) => cutters[i](...p));
@@ -190,7 +200,8 @@ export class Structures {
     });
     // A shed roof climbs past its block. Lay every piece to find the top before the solids need it.
     for (const face of rest) lay(face, 0);
-    for (const { sides } of replaced) rest = carve(rest, sides, (p) => (gone(middle(p)) ? [] : [p]));
+    for (const { sides } of replaced) rest = carve(rest, sides, (p) => [p]);
+    rest = rest.filter((p) => !gone(middle(p)));
     for (const sides of porches) rest = carve(rest, sides, (p) => (solid(p, true), []));
     for (const piece of rest) solid(piece);
 
@@ -198,9 +209,9 @@ export class Structures {
     // step between roofs also depends on the one a little beyond it.
     const split = (a: Point, b: Point, open: Plane[] = [], dx = 0, dz = 0) => {
       const cuts: [number, boolean][] = [[0, true], [1, true]];
-      [...open, ...lines, ...borders].forEach((line, i) => {
-        const u = line(...a), v = line(...b);
-        if (u * v < 0) cuts.push([u / (u - v), i < open.length]);
+      [...open, ...every].forEach((line, i) => {
+        const u = line(...a), t = u / (u - line(...b));
+        if (t > 1e-4 && t < 1 - 1e-4) cuts.push([t, i < open.length]);
       });
       const at = (t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       // Merge cuts in the same place before asking what lies on either side.
@@ -211,7 +222,7 @@ export class Structures {
       });
       const above = apart.slice(1).map(([t], i) => {
         const [x, z] = at((apart[i][0] + t) / 2);
-        return [overhead([x, z]), overhead([x + dx, z + dz])];
+        return [overhead([x, z]), dx || dz ? overhead([x + dx, z + dz]) : least];
       });
       const kept = apart.filter(([, keep], i) => keep || above[i - 1].some((plane, k) => plane !== above[i][k])).map(([t]) => at(t));
       return kept.slice(1).map((b, i): [Point, Point] => [kept[i], b]);
@@ -241,11 +252,11 @@ export class Structures {
       for (let i = 1; i < wall.length; i++) {
         for (const [a, b] of split(wall[i - 1], wall[i], porches.flat())) {
           const at = middle([a, b]);
-          if (gone(at) || porches.some((sides) => sides.every((side) => side(...at) > 0))) continue;
+          if (bare(at)) continue;
           const r = highest(at);
           this.wall(a, b, floor + r.height(...a), floor + r.height(...b), siding, bottom);
         }
-        if (Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, highest);
+        if (Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, (p) => (bare(p) ? 0 : highest(p).height(...p)));
       }
     // Where a tall block meets a low one, its wall carries on above the lower
     // roof, as far as the walls outside.
@@ -273,13 +284,13 @@ export class Structures {
       }
   }
 
-  private windows(a: Point, b: Point, floor: number, highest: (p: Point) => Roof) {
+  private windows(a: Point, b: Point, floor: number, height: (p: Point) => number) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz), yaw = -Math.atan2(dz, dx);
     const count = Math.floor(length / 3.65);
     for (let j = 0; j < count; j++) {
       const t = (j + 0.5) / count, x = a[0] + dx * t, z = a[1] + dz * t;
       if (insideFront(x, z, 1.4)) continue;
-      const top = highest([x, z]).height(x, z);
+      const top = height([x, z]);
       for (let level = 1.45; level < top - 0.7; level += 2.85)
         if (z > 100 && x > -270 && x < 210) this.details.add(sash, x, floor + level, z, 1.7, 1.22, 0.19, '#e9e0ce', yaw);
         else this.details.light(x, floor + level, z, 1.6, 1.06, 0.16, '#fff0c5', yaw);
