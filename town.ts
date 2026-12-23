@@ -1,7 +1,7 @@
 import { readMap } from './network/read.ts';
 import { finishes } from './gpu/bindings.ts';
 import { yieldToInput } from './refine';
-import { crossings, drives, network, type Road } from './roads/network';
+import { crossings, drives, network, projection, type Road } from './roads/network';
 import { roadGrid, roadShader, roadTexture } from './roads/surface';
 import { closeGround, closeGroundShader, reliefShader, sheenShader } from './street/ground';
 import { harbourHouse } from './downtown/harbour-house';
@@ -11,7 +11,7 @@ import { Structures, type Measured, type Survey } from './downtown/structures';
 import type { Obstacles } from './obstacles';
 import { car } from './downtown/car';
 import { marinersLoft } from './downtown/loft';
-import { finishSashes, sash, shadeShops } from './downtown/background';
+import { finishSashes, shadeShops } from './downtown/background';
 import { downtown } from './downtown/buildings';
 import { coastGuard } from './waterfront/wharf';
 import { turf } from './turf';
@@ -47,7 +47,6 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   ctx.translate(680, 830);
   ctx.lineJoin = ctx.lineCap = 'round';
   const buildings = new Model();
-  const structures = new Structures(buildings, ground, obstacles);
   function path(points: Point[]) {
     ctx.beginPath();
     points.forEach(([x, z]) => ctx.lineTo(x, z));
@@ -99,6 +98,8 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   for (const [colour, area] of surfaces) lot(area, colour);
   const roads = town.roads;
   const streets = network([...estateRoads(roads), ...drives], crossings);
+  const structures = new Structures(buildings, ground, obstacles, town.survey.palette, (x, z) =>
+    streets.nearby(x, z).some((s) => s[6] > 0 && projection(s, x, z) < 0));
   // Footpaths retain their original paint. Vehicle lanes use metre-scale
   // distances on the terrain, independent of the village canvas resolution.
   for (const r of roads) if (r.kind === 'path') line(r.path, '#b3a586', 3.5);

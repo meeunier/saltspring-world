@@ -63,8 +63,8 @@ export async function buildLandscape(
     distant = new Model();
   const yardAt = (x: number, z: number) => x > -143 && x < -52 && z < -118 && z > -241;
   const rampAt = (x: number, z: number) => x > -59 && x < -40 && z > -175 && z < -130;
-  const inStreet = (x: number, z: number) =>
-    roads.nearby(x, z).some((s) => s[6] > 0 && projection(s, x, z) < (s[6] > 1 ? 0.6 : 0.2));
+  const inStreet = (x: number, z: number, reach = 0) =>
+    roads.nearby(x, z).some((s) => s[6] > 0 && projection(s, x, z) < (s[6] > 1 ? 0.6 : 0.2) + reach);
   // Lots and buildings that reach past the measured area.
   const outlying = [...(dataSet.parking ?? []), ...dataSet.buildings.map((b) => b.rings[0])]
     .filter((ring) => ring.some(([x, z]) => !surveyed(x, z)));
@@ -96,7 +96,7 @@ export async function buildLandscape(
       const s = (2 + random() * 4.6) * (Math.hypot(x - 23, z - 388) < 16 ? 0.45 : 1);
       const colour = pick(['#a6917d', '#8f8470', '#776f63', '#c6ae8b']);
       const a = x + Math.sin(x * 37 + z) * 1.9, b = z + Math.cos(z * 11 - x) * 1.8;
-      if (!inStall(a, b, s * 0.6) && !inStreet(a, b)) nearby.rock(
+      if (!inStall(a, b, s * 0.6) && !inStreet(a, b, s * 0.6)) nearby.rock(
         a,
         h - 0.2,
         b,
@@ -128,7 +128,7 @@ export async function buildLandscape(
     ground,
     (x, z) =>
       yardAt(x, z) || rampAt(x, z) || estateClearing(x, z) || jacksonLawn(x, z) || hotelCourt(x, z) ||
-      insideFront(x, z, 1.2) || inStall(x, z) || inStreet(x, z),
+      insideFront(x, z, 1.2) || inStall(x, z, 0.5) || inStreet(x, z),
     shadeTree,
   );
   // Share vertex buffers across tiles so the camera can skip hills outside the view.

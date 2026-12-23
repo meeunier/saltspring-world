@@ -219,10 +219,9 @@ def datum(ring):
 
 old = root / "ganges-survey.json"
 # Roof colours are judged by eye against an orthophoto. Carry them across.
-colours = {}
-if old.exists():
-    previous = json.loads(old.read_text())
-    colours = {tuple(b["at"]): b["roof"] for b in previous["buildings"] + previous["extra"] if "roof" in b}
+previous = json.loads(old.read_text())
+palette = previous["palette"]
+colours = {tuple(b["at"]): b["roof"] for b in previous["buildings"] + previous["extra"] if "roof" in b}
 
 
 # Hand-built in the map already: both wharf buildings, the inn, the shops with
@@ -355,6 +354,6 @@ print(len(trees), "crowns,", len(kept), "kept,", sum(village(x, z) for x, z, *_ 
 data = dict(
     attribution="Contains information licensed under the Open Government Licence - British Columbia (LidarBC, 2024). "
                 "Building outlines © OpenStreetMap contributors, ODbL 1.0.",
-    license=["https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc", "https://opendatacommons.org/licenses/odbl/1-0/"],
-    source=base, trees=flat, buildings=buildings, extra=extra)
+    license=["https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc", "https://opendatacommons.org/licenses/odbl/1-0/"],
+    source=base, palette=palette, trees=flat, buildings=buildings, extra=extra)
 old.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

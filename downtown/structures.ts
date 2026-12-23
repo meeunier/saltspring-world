@@ -11,13 +11,11 @@ import { fronts, insideFront } from './layout';
 type Shape = 'flat' | 'gable' | 'hip' | 'shed';
 type Block = [x: number, z: number, angle: number, length: number, width: number, shape: Shape, eave: number, ridge: number];
 export type Measured = { at: Point; parts: Block[]; roof?: string; canopy?: boolean; modelled?: boolean };
-export type Survey = { trees: number[]; buildings: Measured[]; extra: (Measured & { ring: Point[] })[] };
+// The survey has no wall colours, and not every roof has one. These stand in.
+type Palette = Record<'roofs' | 'walls' | 'trims', string[]>;
+export type Survey = { palette: Palette; trees: number[]; buildings: Measured[]; extra: (Measured & { ring: Point[] })[] };
 type Plane = (x: number, z: number) => number;
 
-// Roofs without a colour in the survey draw from the common ones.
-const shingles = ['#4a4d51', '#8a8c8c', '#837a70', '#6c5c51', '#5d6871', '#8a8c8c', '#998a77', '#4a4d51', '#478570', '#bcbebb'];
-const sidings = ['#e9dfca', '#dcd6c8', '#ebe7de', '#b9beb9', '#b79a7e', '#c9bfab', '#8f9a94', '#a9b3b6', '#d8c49c', '#7d6a58'];
-const trims = ['#f3ead8', '#ece9e1', '#3d4a4c', '#5b4535', '#f3ead8'];
 const eaves = 0.45;
 
 const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -81,6 +79,8 @@ export class Structures {
     private details: Model,
     private ground: (x: number, z: number) => number,
     private obstacles: Obstacles,
+    private palette: Palette,
+    private inLane: (x: number, z: number) => boolean = () => false,
   ) {}
 
   private triangle(a: Point, b: Point, c: Point, ya: number, yb: number, yc: number, colour: T.Color) {
@@ -102,18 +102,15 @@ export class Structures {
     const floor = Math.max(2.8, this.ground(x, z)), bottom = floor - 6;
     const seed = Math.abs(Math.round(x * 7 + z * 13));
     const front = fronts.find((f) => !f.depth && contains(rings, f.x - Math.sin(f.angle) * 1.5, f.z - Math.cos(f.angle) * 1.5));
-    const roofColour = new T.Color(measured.roof ?? shingles[seed % shingles.length]);
-    const siding = new T.Color(front?.wall ?? sidings[seed % sidings.length]);
-    const trim = new T.Color(front?.trim ?? trims[seed % trims.length]);
+    const [roofColour, siding, trim] = ([['roofs', measured.roof], ['walls', front?.wall], ['trims', front?.trim]] as const)
+      .map(([part, known]) => new T.Color(known ?? this.palette[part][seed % this.palette[part].length]));
     const roofs = parts.map(block);
 
     // From across the harbour a box and a slab are enough.
     if (Math.hypot(x - 95, z - 420) > detail) {
-      for (const r of roofs.slice(0, 1)) {
-        const top = floor + (r.eave + r.ridge) / 2;
-        this.details.box(r.x, (bottom + top) / 2, r.z, r.length - 0.9, top - bottom, r.width - 0.9, '#' + siding.getHexString(), -r.angle);
-        this.details.box(r.x, top, r.z, r.length, 0.9, r.width, '#' + roofColour.getHexString(), -r.angle);
-      }
+      const [r] = roofs, top = floor + (r.eave + r.ridge) / 2;
+      this.details.box(r.x, (bottom + top) / 2, r.z, r.length - 0.9, top - bottom, r.width - 0.9, '#' + siding.getHexString(), -r.angle);
+      this.details.box(r.x, top, r.z, r.length, 0.9, r.width, '#' + roofColour.getHexString(), -r.angle);
       return;
     }
 
@@ -133,6 +130,20 @@ export class Structures {
     const planes = roofs.flatMap((r) => r.planes);
     planes.forEach((p, i) => planes.slice(i + 1).forEach((q) => lines.push((s, t) => p(s, t) - q(s, t))));
     const corners = [...roofs, ...replaced].flatMap((r) => r.corners);
+    // Some shops stand back under the eaves. Leave their porch open.
+    const porches = fronts
+      .filter((f) => f.depth <= 3 && Math.hypot(f.x - x, f.z - z) < 60)
+      .map((f): Plane[] => {
+        const c = Math.cos(f.angle), s = Math.sin(f.angle), reach = f.width / 2 + 0.4;
+        const u: Plane = (p, q) => (p - f.x) * c - (q - f.z) * s, v: Plane = (p, q) => (p - f.x) * s + (q - f.z) * c;
+        return [(p, q) => reach - u(p, q), (p, q) => reach + u(p, q), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
+      });
+    // The building is solid to the ground except under a canopy or a porch roof.
+    const solid = (piece: Point[], h: (p: Point) => number, open = measured.canopy) => {
+      const heights = piece.map(h);
+      for (let i = 2; i < piece.length; i++)
+        this.obstacles.roof(piece[0], piece[i - 1], piece[i], Math.max(...heights), open ? Math.min(...heights) - 0.5 : undefined);
+    };
     // Cut a piece of the outline only where the roof above it changes.
     const lay = (piece: Point[], from: number) => {
       const at = middle(piece), plane = overhead(at);
@@ -151,22 +162,23 @@ export class Structures {
         const [p, q, r] = cross(piece[0], piece[i - 1], piece[i]) > 0 ? [piece[i], piece[i - 1], piece[0]] : [piece[0], piece[i - 1], piece[i]];
         this.triangle(p, q, r, h(p), h(q), h(r), roofColour);
       }
+      let rest = [piece];
+      for (const sides of porches)
+        rest = rest.flatMap((part) => {
+          const beside = sides.map((side) => {
+            const out = clip(part, (p, q) => -side(p, q));
+            part = clip(part, side);
+            return out;
+          });
+          solid(part, h, true);
+          return beside;
+        });
+      for (const part of rest) solid(part, h);
     };
-    const top = floor + Math.max(...roofs.map((r) => r.ridge));
     for (const ids of T.ShapeUtils.triangulateShape(outline[0], outline.slice(1))) {
-      const [a, b, c] = ids.map((i) => points[i]);
-      this.obstacles.roof(a, b, c, top, measured.canopy ? floor + Math.min(...roofs.map((r) => r.eave)) - 0.5 : undefined);
-      lay([a, b, c], 0);
+      lay(ids.map((i) => points[i]), 0);
     }
 
-    // Some shops stand back under the eaves. Leave their porch open.
-    const porches = fronts
-      .filter((f) => f.depth <= 3 && Math.hypot(f.x - x, f.z - z) < 60)
-      .map((f): Plane[] => {
-        const c = Math.cos(f.angle), s = Math.sin(f.angle), reach = f.width / 2 + 0.4;
-        const u: Plane = (p, q) => (p - f.x) * c - (q - f.z) * s, v: Plane = (p, q) => (p - f.x) * s + (q - f.z) * c;
-        return [(p, q) => reach - u(p, q), (p, q) => reach + u(p, q), (p, q) => v(p, q) - 0.3, (p, q) => 4 - v(p, q)];
-      });
     // Split an edge the same way, and join what turns out to be one slope.
     const split = (a: Point, b: Point, open: Plane[] = []) => {
       const cuts = [0, 1];
@@ -195,23 +207,24 @@ export class Structures {
           this.triangle(a, b, b, p + lip, q - 0.27, q + lip, trim);
         }
       }
-    const walls = rings.map((ring) => inset(ring, eaves));
+    // The wall of a courtyard stands back from it, not in it.
+    const walls = rings.map((ring, i) => inset(ring, i ? -eaves : eaves));
     // Cars pass under a covered entrance, so it stands on posts.
     if (measured.canopy) {
       for (const [a, b] of walls[0].slice(1)) {
-        const height = floor + highest([a, b]).height(a, b) - bottom;
+        if (this.inLane(a, b)) continue;
+        const height = floor + highest([a, b]).height(a, b) - bottom - 0.3;
         this.details.box(a, bottom + height / 2, b, 0.5, height, 0.5, '#' + trim.getHexString());
       }
       return;
     }
     for (const wall of walls)
       for (let i = 1; i < wall.length; i++) {
-        const near = porches.filter((sides) => sides.every((side) => side(...wall[i - 1]) > 0 || side(...wall[i]) > 0));
-        const pieces = split(wall[i - 1], wall[i], near.flat());
+        const pieces = split(wall[i - 1], wall[i], porches.flat());
         for (let j = 1; j < pieces.length; j++) {
           const [a, b] = [pieces[j - 1], pieces[j]];
           const at = middle([a, b]);
-          if (gone(at) || near.some((sides) => sides.every((side) => side(...at) > 0))) continue;
+          if (gone(at) || porches.some((sides) => sides.every((side) => side(...at) > 0))) continue;
           const r = highest(at);
           this.wall(a, b, bottom, floor + r.height(...a), floor + r.height(...b), siding);
         }

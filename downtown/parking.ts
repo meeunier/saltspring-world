@@ -81,9 +81,12 @@ export function parkedCars(streets: Network) {
   return stalls.flatMap((s) => {
     const chance = hash(s.x, s.z);
     if (s.closed || chance > (s.kind === 'open' ? 0.24 : 0.52) || insideFront(s.x, s.z, 1.5)) return [];
-    const reach = s.kind === 'parallel' ? 0 : 2.2;
-    const x = s.x - Math.cos(s.yaw) * reach, z = s.z + Math.sin(s.yaw) * reach;
-    if (streets.nearby(x, z).some((l) => l[6] > 0 && projection(l, x, z) < (l[6] > 1 ? -0.6 : -1.7))) return [];
+    // Check both corners of the tail.
+    const reach = s.kind === 'parallel' ? 0 : 2.4, c = Math.cos(s.yaw), v = Math.sin(s.yaw);
+    for (const side of [-0.9, 0.9]) {
+      const x = s.x - c * reach + v * side, z = s.z + v * reach + c * side;
+      if (streets.nearby(x, z).some((l) => l[6] > 0 && projection(l, x, z) < (l[6] > 1 ? -0.1 : -1.7))) return [];
+    }
     return [{ x: s.x, z: s.z, yaw: s.yaw, colour: paints[Math.floor(hash(s.z, s.x) * paints.length)] }];
   });
 }
@@ -137,7 +140,6 @@ export function stallPaint(scene: T.Object3D, ground: (x: number, z: number) => 
     geometry.computeBoundingSphere();
     const mesh = new T.Mesh(geometry, material);
     mesh.receiveShadow = true;
-    mesh.name = 'stalls';
     // The lines are thinner than a pixel from across the harbour.
     const lod = new T.LOD();
     lod.position.copy(geometry.boundingSphere!.center);

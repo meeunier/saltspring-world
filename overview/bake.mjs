@@ -89,7 +89,7 @@ export async function bake(raw, town, compact) {
     if (mesh === harbour.floats) afloat = true;
     if (mesh.isLOD) return visit(mesh.levels[0].object, afloat);
     for (const child of mesh.children) visit(child, afloat);
-    if (!mesh.isMesh || mesh.material === land.surface || mesh.name === 'stalls') return;
+    if (!mesh.isMesh || mesh.material === land.surface) return;
     const geometry = mesh.geometry;
     if (!mesh.isInstancedMesh) {
       if (!geometry.attributes.color || geometry.index) return;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compileFunction } from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,10 @@ async function bundleHarness() {
               export { Signs } from './downtown/signs';
               export { Model, random } from './model';
               export { Obstacles } from './obstacles';
+              export { Structures } from './downtown/structures';
+              export { gradeThresholds } from './downtown/thresholds';
+              export { decodeGrid } from './terrain/grid';
+              export { elevation } from './elevation';
             `;
           }
         },
@@ -423,4 +428,25 @@ test('pedestrian walkways under canopies remain unobstructed across upgraded lan
       );
     }
   }
+});
+
+test('the measured building behind a shop leaves its walkway open', async () => {
+  const { fronts, Structures, Model, Obstacles, gradeThresholds, decodeGrid, elevation } = await bundleHarness();
+  const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+  const town = read('./ganges-osm.json'), survey = read('./ganges-survey.json');
+  const grid = decodeGrid(Uint8Array.from(readFileSync(new URL('./terrain.bin', import.meta.url))).buffer);
+  gradeThresholds(grid);
+  const ground = elevation(grid.axis, grid.heights), obstacles = new Obstacles();
+  const structures = new Structures(new Model(), ground, obstacles, survey.palette);
+  survey.buildings.forEach((b, i) => b.modelled || structures.build(town.buildings[i].rings, b));
+  const blocked = new Map();
+  for (const f of fronts)
+    for (let u = 0.5 - f.width / 2; u < f.width / 2; u += 0.5)
+      for (const v of [0.95, 1.5, 2, 3]) {
+        const x = f.x + u * Math.cos(f.angle) + v * Math.sin(f.angle), z = f.z - u * Math.sin(f.angle) + v * Math.cos(f.angle);
+        const hit = obstacles.resolvePedestrian(x, z, ground(x, z), 0.42, 1.75);
+        const push = Math.hypot(hit.x - x, hit.z - z);
+        if (push > 0.15) blocked.set(f.name, Math.max(push, blocked.get(f.name) ?? 0));
+      }
+  assert.deepEqual([...blocked], []);
 });

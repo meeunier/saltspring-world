@@ -129,5 +129,7 @@
   "study/shore.webp": "500d3e103151fab66fad6c8d4bdd223ecbe025691284172fb51a3c039cda372e",
   "study/stand.webp": "ee04c84eeade0fe7f57209f095ca7cfb515644db362fa3c506933b0e0f6bde3a",
   "study/sword.webp": "2c77853f2e7713f5a165b1f165d2d27e5b35d96513d77cddfcd3de8fd4acb827",
-  "terrain.bin": "8d4e9a72860887be489659bc040df0e391c3e6761c58c0f994a874b31875b2ed"
+  "terrain.bin": "8d4e9a72860887be489659bc040df0e391c3e6761c58c0f994a874b31875b2ed",
+  "ganges-parking.json": "a7181efec4c34e480931624ddf276ab2b4300defd5b39500bcba6b99dd71a50b",
+  "ganges-survey.json": "66d1d51f54c7b0ea553f7820ee3abd48b5c4eabde817850e81152ec2194d38c6"
 }
