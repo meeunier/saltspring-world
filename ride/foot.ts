@@ -11,9 +11,16 @@ const stride = 1.48;
 // Walk towards wherever the visitor is looking, sideways and backwards too.
 export function createStroll() {
   let vx = 0, vz = 0;
-  const gait = { phase: 0, blend: 0, turn: 0, idle: 0 };
+  const gait = { phase: 0, blend: 0, turn: 0, idle: 0, still: false };
   return {
     gait,
+    // A new place or a new pair of legs should not keep the old stride.
+    reset(speed = 0, heading = 0) {
+      vx = Math.sin(heading) * speed;
+      vz = Math.cos(heading) * speed;
+      gait.blend = speed / top;
+      gait.turn = 0;
+    },
     // Seen from behind, the walker turns to face the way they go. In first
     // person the body stays under the eyes.
     walk(b: Bike, input: Pedals, facing: number, eyes: boolean, ground: Ground, dt: number, reduced = false) {
@@ -43,6 +50,7 @@ export function createStroll() {
       gait.phase = (gait.phase + (moved / (stride * Math.max(1, gait.blend))) * turned * (along < -moved / 2 ? -1 : 1) + turned) % turned;
       gait.blend = ease(gait.blend, dt ? Math.min(1.35, moved / dt / top) : 0, 10, dt);
       gait.turn = ease(gait.turn, dt ? Math.max(-4, Math.min(4, wrap(b.heading - before) / dt)) : 0, 10, dt);
+      gait.still = reduced;
       if (!reduced) gait.idle += dt;
       return b;
     },

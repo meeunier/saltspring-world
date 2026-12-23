@@ -142,6 +142,7 @@ export async function createRide(host: Host) {
     town = where;
     ground = vehicle === 'cruiser' ? afloat : grounds[where]!;
     if (vehicle === 'cruiser') cruiser?.moored();
+    walker?.reset();
     bike = parked(pose.x, pose.z, pose.heading, ground, machines[vehicle]);
     chaseYaw = pose.heading;
     yaw = pitch = 0;
@@ -173,7 +174,8 @@ export async function createRide(host: Host) {
   }
   function setView(over: boolean) {
     cockpit = over;
-    chaseYaw = bike.heading;
+    // On foot, keep looking the same way.
+    chaseYaw = vehicle === 'foot' ? wrap(chaseYaw + yaw) : bike.heading;
     yaw = pitch = 0;
     try { localStorage.setItem(viewKey, over ? 'cockpit' : 'chase'); } catch { /* Keep the session choice. */ }
     describe();
@@ -202,7 +204,9 @@ export async function createRide(host: Host) {
     machine.saddle.add(rider.figure);
     rider.show(true);
     rider.helmet.visible = kind === 'bonneville';
-    bike.speed = Math.min(bike.speed, machines[kind].top);
+    // Someone stepping back in first person can be faster than a bike in reverse.
+    bike.speed = Math.max(-1.5, Math.min(bike.speed, machines[kind].top));
+    walker?.reset();
     bike.wheelie = bike.crank = 0;
     distance = garage[kind].distance;
     describe();
@@ -283,6 +287,8 @@ export async function createRide(host: Host) {
   let tapped: PointerEvent | undefined, held: PointerEvent | undefined;
   scene.addEventListener('pointerdown', (event) => {
     if (!active || event.button || held || event.pointerType === 'mouse') return;
+    // With nothing to lift or sound, a double-tap is the map's zoom.
+    if (!garage[vehicle].lift && !garage[vehicle].sound) return;
     const twice = tapped && event.timeStamp - tapped.timeStamp < 320 && Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) < 28;
     tapped = twice ? undefined : event;
     if (twice) { held = event; lift(); }
@@ -368,6 +374,7 @@ export async function createRide(host: Host) {
     if (!jump.moved && jump.ready && jump.clock > FADE + 0.35) {
       put(arrivals[jump.to], jump.to);
       bike.speed = Math.min(6, machines[vehicle].top);
+      walker?.reset(bike.speed, bike.heading);
       jump.moved = true;
       jump.clock = 0;
     } else if (jump.moved && jump.clock > 0.5) {

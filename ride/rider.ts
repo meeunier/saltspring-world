@@ -138,13 +138,13 @@ export function createRider(kit: Kit) {
     });
   }
   // On foot, the walker's own gait moves the joints that sit() left bent.
-  function stride({ phase, blend, turn, idle }: { phase: number; blend: number; turn: number; idle: number }) {
+  function stride({ phase, blend, turn, idle, still }: { phase: number; blend: number; turn: number; idle: number; still: boolean }) {
     for (const joint of Object.values(joints)) joint.rotation.set(0, 0, 0, 'XYZ');
     joints.leftShoulder.rotation.z = 0.085;
     joints.rightShoulder.rotation.z = -0.085;
     // Standing up, the shirt hangs loose over the belt.
     for (const part of jeans) part.scale.set(0.93, 1, 0.8);
-    pedestrian.update({ x: 0, y: 0, z: 0, heading: 0, gaitPhase: phase, strideBlend: blend, turnRate: turn, idleTime: idle });
+    pedestrian.update({ x: 0, y: 0, z: 0, heading: 0, gaitPhase: phase, strideBlend: blend, turnRate: turn, idleTime: idle }, still);
   }
   const show = (whole: boolean) => { for (const part of upper) part.visible = whole; };
   return { figure, joints, helmet, grips, sit, stride, show, blow: outfit.blow };

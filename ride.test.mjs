@@ -86,7 +86,7 @@ test('every vehicle reaches its own top speed, turns in a street and never passe
 });
 
 test('on foot, the controls follow the view, walls hold and the road out of town still leads to Fulford', () => {
-  const { walk, gait } = createStroll();
+  const { walk, gait, reset } = createStroll();
   const go = (b, input, facing, eyes, seconds, ground = flat) => { for (let t = 0; t < seconds; t += 1 / 60) walk(b, { forward: 0, right: 0, ...input }, facing, eyes, ground, 1 / 60); return b; };
   // Looking along +X, right is +Z. Seen from behind, the walker turns that way.
   const b = go(parked(0, 0, 0, flat), { forward: 1 }, Math.PI / 2, false, 3);
@@ -102,6 +102,14 @@ test('on foot, the controls follow the view, walls hold and the road out of town
   const wall = { ...flat, move: (_x, _z, toX, toZ) => ({ x: toX, z: Math.min(toZ, 5), blocked: toZ > 5 }) };
   const held = go(parked(0, 0, 0, wall), { forward: 1, sprint: true }, 0, false, 5, wall);
   assert.ok(held.z === 5 && held.speed < 0.01 && gait.blend < 0.01);
+  // A jump to another place carries no speed along, unless the arrival asks for it.
+  go(parked(0, 0, 0, flat), { forward: 1, sprint: true }, 0, false, 2);
+  reset();
+  assert.equal(go(parked(0, 0, 0, flat), {}, 0, false, 1).z, 0);
+  reset(2, Math.PI / 2);
+  const arrived = go(parked(0, 0, Math.PI / 2, flat), { forward: 0.6 }, Math.PI / 2, false, 0.1);
+  assert.ok(arrived.x > 0.1 && Math.abs(arrived.heading - Math.PI / 2) < 1e-6);
+  reset();
   const out = go(parked(-172, 850, 0, flat), { forward: 1 }, 0, false, 8);
   assert.equal(leaving('ganges', out, out.speed), 'fulford');
 });
