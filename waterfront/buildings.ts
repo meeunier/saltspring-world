@@ -1,14 +1,19 @@
 import { officeSite, iceSite } from './office';
 import { parasol } from '../study/canvas';
 import * as T from 'three';
-import { Front, timber, pine, cedar, red, wine, iron, white, silver, sphere } from './front';
+import { Front, cedar, red, wine, iron, white, silver, sphere } from './front';
+
+// Outdoor timber near the water weathers to a grey brown.
+const timber = '#94816f', pine = '#a6927e', frame = '#75655a', trim = '#3b6690', painted = '#d2d5d1';
+const weathered = { base: frame, tones: [timber, '#a08b77', '#8a7868', pine], posts: '#5f5349', edge: '#7d6d60', cap: '#a08b77' };
 import { roadside } from './roadside';
 
 function pub(scene: T.Scene) {
   const m = new Front(scene, 'Moby’s Pub', -79.2, 4.92, -173.6, 0.747);
+  m.boards = weathered;
   const roof = '#4a4c49';
   // Long western roof plane, offset ridge and lower dining room wing.
-  m.box(0, -1.42, 0, 17, 2.82, 15, cedar);
+  m.box(0, -1.42, 0, 17, 2.82, 15, '#4b3b34');
   m.box(0, 1.52, 0, 17, 3.05, 15, red);
   for (let i = 0; i < 92; i++) {
     const x = -8.5 + ((i + 0.5) * 17) / 92;
@@ -55,10 +60,10 @@ function pub(scene: T.Scene) {
   m.deck(-4.1, 9.18, 8.96, 3.36);
   m.deck(-9.91, 9.02, 2.73, 1.125);
   for (let j = 0; j < 63; j++)
-    m.box(-8.49 + 0.141 * j, 0.54, 10.8, 0.134, 1.045, 0.103, j % 2 ? '#987456' : '#ae8763');
+    m.box(-8.49 + 0.141 * j, 0.54, 10.8, 0.134, 1.045, 0.103, j % 2 ? '#8a7868' : '#9d8975');
   m.box(-4.1, 1.094, 10.8, 9.14, 0.112, 0.212, pine);
   for (const x of [-8.54, -4.1, 0.32]) {
-    m.box(x, 0.44, 10.8, 0.21, 5.34, 0.21, cedar);
+    m.box(x, 0.44, 10.8, 0.21, 5.34, 0.21, frame);
     m.box(x, 3.04, 9.2, 0.16, 0.18, 3.38, iron);
     m.planter(x, 1.7, 10.91, 0.32);
     m.post(x, 2.63, 10.91, 0.018, 0.81, iron);
@@ -75,7 +80,7 @@ function pub(scene: T.Scene) {
   }
   for (let i = 0; i < 18; i++)
     m.add(sphere, -8.37 + i * 0.496, 2.867, 10.877, 0.081, 0.102, 0.081, '#ffffdf');
-  m.box(4.18, -0.15, 8.48, 7.63, 0.29, 1.99, cedar);
+  m.box(4.18, -0.15, 8.48, 7.63, 0.29, 1.99, frame);
   for (let i = 0; i < 7; i++) m.post(0.54 + i * 1.2, 0.502, 9.41, 0.065, 1.02, red);
   for (const h of [0.35, 1]) m.box(4.16, h, 9.41, 7.4, 0.064, 0.063, red);
   m.add(sphere, 8.84, -0.4, 9.03, 4.15, 0.99, 0.98, '#a0b69a');
@@ -125,7 +130,7 @@ function pub(scene: T.Scene) {
       front.box(x + k * 0.555, 5.829, -1.044, 1.331, 0.171, 2.808, roof, 0, 0, -k * 0.526);
   }
 
-  front.box(0, -0.46, 0.41, 15.9, 0.92, 0.99, wine);
+  front.box(0, -0.46, 0.41, 15.9, 0.92, 0.99, '#4b3b34');
   for (let j = 0; j < 50; j++) {
     const x = j * 0.132 - 3.25,
       h = 5.998 - Math.abs(x) * 0.733;
@@ -156,18 +161,17 @@ function pub(scene: T.Scene) {
     c.bezierCurveTo(581, 110, 502, 83, 480, 136);
     c.fill();
   });
-  front.box(0, -0.15, 2.12, 7.12, 0.28, 1.79, cedar);
+  // Charcoal posts carry the porch, as at the car park entrance.
+  for (const x of [-3.06, 3.06]) front.box(x, 1.5, 1.44, 0.2, 3, 0.2, '#39434a');
+  front.box(0, -0.15, 2.12, 7.12, 0.28, 1.79, timber);
   for (let i = 0; i < 5; i++)
     front.box(0, -0.172 - i * 0.168, 3.16 + i * 0.312, 7.1, 0.195, 0.33, i % 2 ? pine : timber);
-  for (const x of [-3.54, 3.54]) {
-    front.box(x, 0.553, 3.738, 0.088, 0.083, 1.86, red, 0, 0.488);
-    front.post(x, 0.503, 2.941, 0.072, 1.046, red);
-    front.post(x, -0.221, 4.47, 0.072, 1.03, red);
-  }
   front.box(-2.89, 2.762, 1.84, 0.167, 0.172, 0.974, iron);
-  for (const x of [-7.25, -6.48, -5.66]) {
-    front.box(x, 0.635, 0.311, 0.54, 0.595, 0.307, '#aaa9a3');
-    front.post(x, -0.085, 0.261, 0.051, 1.337, silver);
+  // Community newspaper boxes.
+  for (const [x, colour] of [[-7.25, trim], [-6.48, '#c78a2c'], [-5.66, '#41685a']] as const) {
+    front.box(x, -0.24, 1.2, 0.5, 0.82, 0.42, colour);
+    front.box(x, -0.08, 1.42, 0.4, 0.36, 0.02, '#2b3135');
+    front.box(x, -0.78, 1.2, 0.36, 0.28, 0.32, iron);
   }
   front.finish();
 }
@@ -176,6 +180,7 @@ function pub(scene: T.Scene) {
 // Z is positive towards the water. The landward walkway is outside the fence.
 function lowerDeck(scene: T.Scene) {
   const m = new Front(scene, 'Moby’s lower patio', -97.22, 4.065, -149.18, 0.675);
+  m.boards = weathered;
   const ft = 0.3048,
     w = 40 * ft,
     depth = (15 + 8 / 12 + 11 + 4 / 12) * ft;
@@ -183,7 +188,7 @@ function lowerDeck(scene: T.Scene) {
   m.deck(6.342, 1.74, 7.86, 3.48);
   m.deck(11.76, 5.88, 0.864, 4.716);
   m.deck(11.279, 8.71, 1.824, 0.96);
-  m.deck(8.04, -0.865, 16.06, 1.73);
+  m.deck(8.635, -0.865, 14.87, 1.73);
   m.deck(12.39, 1.76, 4.34, 3.54);
   m.deck(16.875, -0.864, 1.716, 2.33);
   m.rail(5.18, depth, 10.36);
@@ -193,15 +198,15 @@ function lowerDeck(scene: T.Scene) {
     [w, 4.76, 4.36],
     [2.411, 0.13, 3.31],
   ]) {
-    for (let j = 0; j < 4; j++) m.post(x, 0.52, z + (j * d) / 3, 0.126, 1.07, cedar);
+    for (let j = 0; j < 4; j++) m.post(x, 0.52, z + (j * d) / 3, 0.126, 1.07, frame);
     for (const y of [0.31, 1.028]) m.box(x, y, z + d / 2, 0.105, 0.092, d, pine);
   }
   for (let i = 0; i < 57; i++)
-    m.box(2.451 + i * 0.138, 0.763, 0.018, 0.13, 1.524, 0.083, i % 2 ? '#8b705c' : '#98765b');
-  m.box(6.322, 1.54, 0.02, 7.96, 0.076, 0.142, cedar);
+    m.box(2.451 + i * 0.138, 0.763, 0.018, 0.13, 1.524, 0.083, ['#6d645b', '#7c7167', '#645b53'][(i * 5) % 3]);
+  m.box(6.322, 1.54, 0.02, 7.96, 0.076, 0.142, frame);
   for (let i = 0; i < 81; i++)
-    m.box(2.466 + i * 0.168, 0.912, -1.695, 0.162, 1.825, 0.075, i % 2 ? '#94735b' : '#876a54');
-  for (let i = 0; i < 8; i++) m.box(2.405 + i * 1.94, 0.922, -1.635, 0.127, 1.96, 0.127, cedar);
+    m.box(2.466 + i * 0.168, 0.912, -1.695, 0.162, 1.825, 0.075, ['#6d645b', '#7c7167', '#645b53', '#877b70'][(i * 7) % 4]);
+  for (let i = 0; i < 8; i++) m.box(2.405 + i * 1.94, 0.922, -1.635, 0.127, 1.96, 0.127, '#b9b4aa');
   // Eleven six-seat picnic tables. The reference aerial shows red sun umbrellas.
   const umbrella = parasol(1.398, 0.521, 8);
   for (const [row, xs] of [
@@ -213,8 +218,8 @@ function lowerDeck(scene: T.Scene) {
       for (const k of [-1, 1]) {
         m.box(x + k * 0.601, 0.431, row, 0.294, 0.081, 1.72, timber);
         for (const l of [-1, 1])
-          m.box(x + k * 0.346, 0.35, row + l * 0.55, 0.085, 0.88, 0.115, cedar, 0, 0, k * 0.51);
-        m.box(x, 0.379, row + k * 0.55, 1.491, 0.114, 0.098, cedar);
+          m.box(x + k * 0.346, 0.35, row + l * 0.55, 0.085, 0.88, 0.115, frame, 0, 0, k * 0.51);
+        m.box(x, 0.379, row + k * 0.55, 1.491, 0.114, 0.098, frame);
       }
       for (let i = -2; i <= 2; i++) m.box(x + i * 0.151, 0.761, row, 0.142, 0.081, 1.69, timber);
       if (row === 0.88 && x === 6.23) continue;
@@ -236,12 +241,12 @@ function lowerDeck(scene: T.Scene) {
       m.light(0.201 + u * 11.749, h - 0.135, 8, 0.084, 0.089, 0.084, '#ffdfa0');
     }
   }
-  for (let i = 0; i < 5; i++) m.box(16.29 + i * 0.303, 0.083 + i * 0.17, -0.92, 0.326, 0.184, 2.35, cedar);
-  m.box(18.45, 0.78, -1.154, 1.87, 0.198, 2.794, cedar);
+  for (let i = 0; i < 5; i++) m.box(16.29 + i * 0.303, 0.083 + i * 0.17, -0.92, 0.326, 0.184, 2.35, timber);
+  m.box(18.45, 0.78, -1.154, 1.87, 0.198, 2.794, timber);
   // Return from the fence to the head of the truss.
-  m.deck(0.513, 1.734, 3.629, 3.487);
+  m.deck(1.515, 1.734, 1.63, 3.487);
   // A short landing joins the stair to the return deck.
-  m.box(18.799, 0.759, 0.152, 2.968, 0.215, 1.404, cedar);
+  m.box(18.799, 0.759, 0.152, 2.968, 0.215, 1.404, timber);
   m.finish();
 }
 
@@ -249,26 +254,30 @@ function marinaOffice(scene: T.Scene) {
   const { x, y, z, yaw, width, depth } = officeSite;
   const office = new Front(scene, 'Salt Spring Marina office', x, y, z, yaw);
   const face = depth / 2;
-  // Retain the existing roof footprint. The counter looks towards the truss.
-  office.box(0, 1.1, 0, width, 2.34, depth, '#ccc6b7');
-  office.box(0, 2.346, 0, 3.989, 0.17, 4.277, '#7bb9c8', 0, 0, -0.045);
+  // Retain the existing roof footprint. The counter looks towards the truss
+  // and the narrow side with the main sign faces the water.
+  office.box(0, 1.1, 0, width, 2.34, depth, painted);
+  office.box(0, 2.346, 0, 3.989, 0.12, 4.277, '#59646a', 0, 0, -0.045);
   for (const side of [-1, 1]) {
-    office.box(0, 1.13, side * (face + 0.02), width, 2.26, 0.04, '#e6e5da');
-    office.box(side * 1.86, 1.13, 0, 0.055, 2.26, depth, '#e6e5da');
-    office.box(side * 1.86, 0.11, 0, 0.074, 0.22, depth, iron);
-    office.box(0, 0.11, side * (face + 0.04), width, 0.22, 0.064, iron);
+    office.box(0, 1.13, side * (face + 0.02), width, 2.26, 0.04, painted);
+    office.box(side * 1.86, 1.13, 0, 0.055, 2.26, depth, painted);
+    office.box(0, 2.33, side * 2.15, 4.02, 0.2, 0.06, trim, 0, 0, -0.045);
+    office.box(side * 2.01, 2.33 - side * 0.09, 0, 0.06, 0.2, 4.3, trim);
+    for (const end of [-1, 1]) office.box(side * 1.85, 1.12, end * 1.99, 0.17, 2.24, 0.17, trim);
   }
-  office.glass(-0.588, 1.394, face + 0.085, 1.876, 0.844, iron, 2);
-  office.box(-0.582, 0.912, face + 0.337, 2.07, 0.092, 0.6, cedar);
-  office.glass(1.101, 1.088, face + 0.088, 0.89, 2.01, iron, 1);
-  office.box(1.453, 1.044, face + 0.317, 0.071, 0.312, 0.096, silver);
-  office.board(-0.588, 2.064, face + 0.105, 1.84, 0.33, 'MARINA OFFICE');
-  office.lamp(0.48, 1.938, face + 0.128);
+  // Warm strip lights sit in the gap above the awning.
+  for (const x of [-0.9, 0.9]) office.light(x, 2.17, face + 0.05, 1.3, 0.05, 0.03, '#ffe6b8');
+  office.glass(0.4, 1.46, face + 0.03, 2.1, 0.86, painted, 3);
+  office.box(0.4, 0.99, face + 0.3, 2.34, 0.05, 0.56, '#c6c8c4');
+  office.box(-1.9, 1.72, 1.05, 0.05, 1, 0.9, '#e6e5da');
+  office.box(-1.922, 1.72, 1.05, 0.03, 0.86, 0.76, '#253844');
+  office.box(-1.93, 1.72, 1.05, 0.04, 0.04, 0.8, '#e6e5da');
+  office.box(1.9, 1.02, -0.9, 0.06, 2.02, 0.92, '#e6e5da');
+  office.box(1.94, 1, -0.58, 0.07, 0.12, 0.05, silver);
   office.finish();
 
   const ice = new Front(scene, 'Marina ice machine', iceSite.x, y, iceSite.z, iceSite.yaw);
   ice.box(0, 0.637, 0, 1.27, 1.28, 1.024, white);
-  ice.board(0, 0.802, 0.552, 1.07, 0.465, 'ICE', white, red);
   ice.box(0, 0.15, 0, 1.285, 0.245, 1.031, silver);
   ice.finish();
 }

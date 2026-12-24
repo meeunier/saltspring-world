@@ -24,7 +24,7 @@ boatDither(paint);
 
 // The overview is required for the first frame. Keep a JS decoder available
 // for browsers where WebAssembly is disabled or blocked by policy.
-async function decoder() {
+export async function meshopt() {
   try {
     const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
     if (MeshoptDecoder.supported) {
@@ -40,8 +40,8 @@ async function decoder() {
 }
 
 export async function loadModels(url: string, signal?: AbortSignal) {
-  const meshopt = await decoder();
-  const { scene } = await boatLoader(signal).setMeshoptDecoder(meshopt).loadAsync(url);
+  const decoder = await meshopt();
+  const { scene } = await boatLoader(signal).setMeshoptDecoder(decoder).loadAsync(url);
   scene.updateMatrixWorld();
   const models = new Map<string, T.BufferGeometry>();
   scene.traverse((part) => {

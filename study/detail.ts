@@ -80,15 +80,17 @@ async function geometry(url: string) {
   return g;
 }
 
-function facade(baked: T.Texture, wood: T.Texture, sky: T.Texture, phase: { value: number }) {
+// In the yard, trees and buildings fill the low part of a window's reflection.
+function facade(baked: T.Texture, wood: T.Texture, sky: T.Texture, phase: { value: number }, yard: number) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
-  finishes.set(m, { type: 'facade', baked, wood, sky, phase });
+  finishes.set(m, { type: 'facade', baked, wood, sky, phase, yard });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       indirect: { value: baked },
       materials: { value: wood },
       horizon: { value: sky },
       hour: phase,
+      yard: { value: yard },
     });
     const shared = 'varying vec4 coords; varying float kind;\n';
     s.vertexShader =
@@ -102,7 +104,7 @@ function facade(baked: T.Texture, wood: T.Texture, sky: T.Texture, phase: { valu
       );
     s.fragmentShader =
       shared +
-      'uniform sampler2D indirect, materials, horizon; uniform float hour;\n' +
+      'uniform sampler2D indirect, materials, horizon; uniform float hour, yard;\n' +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -161,9 +163,10 @@ function facade(baked: T.Texture, wood: T.Texture, sky: T.Texture, phase: { valu
        vec3 tint=mix(vec3(.78,.94,1.1),vec3(1.25,.65,.36),min(1.,hour));
        tint=mix(tint,vec3(.09,.16,.25),max(0.,hour-1.));
        vec3 glass=pow(reflection,vec3(2.2))*tint*(.56+.34*fresnel);
+       glass*=1.-yard*(1.-smoothstep(.02,.5,ray.y));
        float shade=1.-smoothstep(.0,.125,min(st.x,1.-st.x));
        float folds=.7+.24*sin(st.x*119.)+.06*sin(st.x*223.);
-       float inside=smoothstep(.28,1.8,hour);
+       float inside=max(yard*.2,smoothstep(.28,1.8,hour));
        vec2 back=st+.22*eye.xy;
        float lamps=exp(-16.*length(vec2(fract(back.x*2.)-.5,back.y-.62)));
        float falloff=.38+.62*smoothstep(.04,.68,back.y);
@@ -221,7 +224,7 @@ export function buildings(
         texture(new URL(`./${id}.webp`, import.meta.url).href, true),
         shared,
       ]);
-      model = new T.Mesh(g, facade(light, surface, sky, phase));
+      model = new T.Mesh(g, facade(light, surface, sky, phase, /pub|shops/.test(id) ? .92 : 0));
       model.name = id + ' close detail';
       model.visible = false;
       model.receiveShadow = model.castShadow = true;

@@ -12,6 +12,7 @@ import {
   harbourPilings,
 } from './boats/harbour-floats.ts';
 import { marinaFloats, rubRailWidth } from './boats/salt-spring.ts';
+import { dockFittings, shedFloat } from './marina/sites.ts';
 import { tenders, dinghyDock, yaw as dinghyYaw } from './boats/tenders.ts';
 import { ketch } from './boats/ketch.ts';
 import { cruiser, cruiserYaw } from './boats/cruiser.ts';
@@ -93,6 +94,7 @@ function orthogonalAngleDiff(a, b) {
 
 const allFloats = [
   ...marinaFloats.map((f, i) => segmentBox('ssm#' + i, f, rubRailWidth / 2)),
+  segmentBox('dock shed', shedFloat, 0.05),
   ...harbourFloats.map((f, i) => segmentBox('harbour#' + i, f, deckOverhang)),
 ];
 
@@ -114,18 +116,7 @@ const otterObstacles = otterBerths.map((b) => {
 });
 
 const allPilings = [
-  ...marinaFloats.flatMap(([a, b, width]) => {
-    const dx = b[0] - a[0],
-      dz = b[1] - a[1],
-      length = Math.hypot(dx, dz);
-    const out = [];
-    for (let i = 0; i < length; i += 15) {
-      const t = i / length,
-        side = width / 2 + 0.25;
-      out.push([a[0] + dx * t + (dz * side) / length, a[1] + dz * t - (dx * side) / length, 0.285]);
-    }
-    return out;
-  }),
+  ...dockFittings(marinaFloats).piles.map(({ x, z }) => [x, z, 0.292]),
   ...harbourPilings,
 ];
 

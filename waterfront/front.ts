@@ -4,8 +4,8 @@ import { Model } from '../model';
 export const timber = '#a4754d',
   pine = '#d2a576',
   cedar = '#805439',
-  red = '#9b2e29',
-  wine = '#632324',
+  red = '#8c2730',
+  wine = '#5a2025',
   white = '#fcf6e2',
   iron = '#283337',
   silver = '#c4cdca',
@@ -16,6 +16,8 @@ const cone = new T.CylinderGeometry(0.5, 0.39, 1, 12);
 // Each building has its own level datum and local +Z points out of the front door.
 export class Front extends Model {
   root = new T.Group();
+  // Outdoor boards near the water weather to grey brown.
+  boards = { base: cedar, tones: [timber, '#b58760', '#aa805a', '#b98d65'], posts: '#634936', edge: timber, cap: pine };
   constructor(scene: T.Object3D, name: string, x: number, y: number, z: number, yaw = 0) {
     super();
     this.root.name = name;
@@ -100,7 +102,8 @@ export class Front extends Model {
     this.post(x, y - 0.14, z + 0.27, 0.24, 0.05, iron);
   }
   deck(x: number, z: number, w: number, d: number) {
-    this.box(x, -0.195, z, w, 0.273, d, cedar);
+    const { base, tones, posts, edge } = this.boards;
+    this.box(x, -0.195, z, w, 0.273, d, base);
     const n = Math.ceil(w / 0.174);
     for (let i = 0; i < n; i++)
       this.box(
@@ -110,16 +113,17 @@ export class Front extends Model {
         w / n - 0.008,
         0.08,
         d,
-        [timber, '#b58760', '#aa805a', '#b98d65'][i % 4],
+        tones[i % 4],
       );
     for (let i = 0; i <= w; i += 2)
-      this.post(x - w / 2 + 0.1 + i, -2.64, z + d / 2 - 0.18, 0.27, 5.1, '#634936');
-    this.box(x, -0.235, z + d / 2, w, 0.39, 0.11, timber);
+      this.post(x - w / 2 + 0.1 + i, -2.64, z + d / 2 - 0.18, 0.27, 5.1, posts);
+    this.box(x, -0.235, z + d / 2, w, 0.39, 0.11, edge);
   }
   rail(x: number, z: number, w: number) {
+    const { base, cap } = this.boards;
     const n = Math.ceil(w / 1.9);
-    for (let i = 0; i <= n; i++) this.box(x - w / 2 + (w * i) / n, 0.57, z, 0.13, 1.19, 0.13, cedar);
-    this.box(x, 1.121, z, w + 0.2, 0.093, 0.18, pine);
+    for (let i = 0; i <= n; i++) this.box(x - w / 2 + (w * i) / n, 0.57, z, 0.13, 1.19, 0.13, base);
+    this.box(x, 1.121, z, w + 0.2, 0.093, 0.18, cap);
     for (const y of [0.2, 0.41, 0.62, 0.83]) this.box(x, y, z, w, 0.021, 0.024, silver);
   }
 }

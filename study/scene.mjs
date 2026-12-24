@@ -80,7 +80,7 @@ Front.prototype.finish = function () {
       break;
     case 'Moby’s Pub':
       for (const x of [0.2, 4.16]) {
-        b(x, 1.99, 7.84, 0.232, 4.22, 0.31, '#8d2828');
+        b(x, 1.99, 7.84, 0.232, 4.22, 0.31, '#39434a');
         b(x, 3.73, 7.83, 0.331, 0.21, 0.345, iron);
       }
       b(5.41, 5.02, 7.97, 0.198, 2.51, 0.188, lead, 0, 0, -0.39);
@@ -100,7 +100,7 @@ Front.prototype.finish = function () {
           0.116,
           0.886,
           0.036,
-          ['#a48262', '#82674f', '#b79d7e', '#9a7961'][i % 4],
+          ['#94816f', '#7b6c5f', '#a6927e', '#8a7868'][i % 4],
         );
       for (const y of [0.063, 1.02]) b(-4.1, y, 10.91, 9, 0.091, 0.114, '#5a4639');
       for (const x of [-6.61, -3.75, -0.97]) {
@@ -141,18 +141,57 @@ Front.prototype.finish = function () {
         }
       break;
     case 'Salt Spring Marina office':
+      // Batten strips, a dark drip line at the ground and standing roof seams.
       for (const s of [-1, 1]) {
-        for (let i = -14; i <= 14; i++) b(i * 0.124, 1.13, s * 2.027, 0.024, 2.26, 0.035, cream);
-        for (let i = -15; i <= 15; i++) b(s * 1.898, 1.13, i * 0.124, 0.035, 2.26, 0.024, cream);
-        for (const t of [-1, 1]) b(t * 1.834, 1.126, s * 1.99, 0.132, 2.26, 0.138, cream);
-        b(0, 2.327, s * 2.144, 4.014, 0.147, 0.061, '#488997', 0, 0, -0.045);
+        for (let i = -6; i <= 6; i++) if (s < 0 || Math.abs(i * 0.27 - 0.4) > 1.2) b(i * 0.27, 1.12, s * 2.033, 0.045, 2.2, 0.03, '#d2d5d1');
+        else b(i * 0.27, 0.48, 2.033, 0.045, 0.94, 0.03, '#d2d5d1');
+        for (let i = -6; i <= 6; i++) b(s * 1.898, 1.12, i * 0.29, 0.03, 2.2, 0.045, '#d2d5d1');
+        b(0, 0.05, s * 2.03, 3.7, 0.1, 0.05, '#6d6a62');
+        b(s * 1.88, 0.05, 0, 0.05, 0.1, 3.97, '#6d6a62');
       }
-      for (let i = -6; i <= 6; i++) b(i * 0.296, 2.438 - i * 0.296 * 0.045, 0, 0.026, 0.03, 4.278, '#669eac');
-      for (const x of [-1.29, 0.17]) {
-        b(x, 0.712, 2.332, 0.072, 0.079, 0.602, iron, 0, -0.52);
-        b(x, 0.724, 2.103, 0.074, 0.329, 0.072, iron);
+      for (let i = -6; i <= 6; i++) b(i * 0.32, 2.42 - i * 0.32 * 0.045, 0, 0.026, 0.035, 4.278, '#59646a');
+      for (const x of [-0.6, 1.4]) b(x, 0.84, 2.24, 0.05, 0.3, 0.05, '#c4cdca', 0, 0.7);
+      for (const x of [-0.68, 1.48]) b(x, 1.46, 2.08, 0.07, 1.08, 0.12, '#e6e5da');
+      b(0.4, 1.96, 2.08, 2.3, 0.07, 0.12, '#e6e5da');
+      for (const [x, h, w] of [[0.95, 0.2, 0.32], [0.62, 0.13, 0.14], [-0.2, 0.17, 0.2]]) b(x, 1.09 + h / 2, 2.14, w, h, 0.04, '#e6e5da');
+      break;
+    case '122 Upper Ganges': {
+      // Corrugated steel. Ribs run up every wall that faces the marina.
+      const rib = '#aeb6ba', height = (x) => 6.62 - 0.452 * Math.abs(x);
+      for (let i = 0; i < 80; i++) {
+        const z = -0.2 - i * 0.24;
+        if (Math.abs(z + 8.2) > 0.65 && Math.abs(z + 11.4) > 0.65) b(6.695, 1.85, z, 0.045, 3.68, 0.075, rib);
+        else for (const [y, h] of [[0.93, 1.86], [3.23, 0.98]]) b(6.695, y, z, 0.045, h, 0.075, rib);
+      }
+      for (let i = -27; i <= 27; i++) {
+        const x = i * 0.24, h = height(x), door = x > -3.65 && x < 1.85, side = Math.abs(x - 4.4) < 0.62;
+        const from = door ? 4.42 : side ? 2.42 : 0.02;
+        b(x, (from + h) / 2, -19.39, 0.075, h - from, 0.045, rib);
+        if (door) b(x, 2.36, -19.515, 0.075, 3.7, 0.04, rib);
+      }
+      for (const x of [-3.1, -0.9, 1.3]) {
+        b(x, 4.28, -19.6, 0.09, 0.34, 0.05, iron);
+        b(x, 4.37, -19.61, 0.16, 0.12, 0.05, lead);
+      }
+      b(1.55, 1.35, -19.56, 0.06, 0.34, 0.05, iron);
+      b(4.76, 1.25, -19.55, 0.05, 0.13, 0.06, lead);
+      b(0, 5.55, -19.44, 1.3, 0.06, 0.05, '#3b6690');
+      b(6.71, 0.08, -9.67, 0.05, 0.16, 19.3, '#8d8a80');
+      for (const x of [-6.75, 6.75]) b(x + Math.sign(x) * 0.36, 3.6, -9.65, 0.13, 0.11, 20.2, '#c4cdca');
+      for (const z of [-0.35, -19]) b(6.9, 1.8, z, 0.08, 3.5, 0.08, '#c4cdca');
+      break;
+    }
+    case '126 Upper Ganges – east':
+    case '126 Upper Ganges – south': {
+      const south = this.root.name.endsWith('south');
+      for (let x = south ? 2.9 : -4.4; x < (south ? 9.9 : 4.45); x += 0.24) {
+        const open = south ? Math.abs(x - 8.6) < 0.86 || Math.abs(x - 5.1) < 0.86 : [-3.375, -1.125, 3.375].some((u) => Math.abs(x - u) < 0.67);
+        if (!south && Math.abs(x - 1.125) < 0.58) continue;
+        if (!open) b(x, 1.55, 0.08, 0.045, 3, 0.03, '#3b6690');
+        else for (const [y, h] of [[0.5, 0.96], [2.76, 0.56]]) b(x, y, 0.08, 0.045, h, 0.03, '#3b6690');
       }
       break;
+    }
     case 'Marina ice machine':
       for (const y of [1.09, 1.24]) b(0, y, 0.512, 1.25, 0.045, 0.058, '#a7aeaa');
       for (const x of [-0.276, 0.276]) {

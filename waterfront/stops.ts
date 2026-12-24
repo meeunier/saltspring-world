@@ -171,10 +171,11 @@ export const shoreStops: ShoreStop[] = [
     x: -87.21,
     y: 5.91,
     z: -158.4,
-    angle: -0.048,
+    // Stand at the bend, on the shore side of the security gate.
+    angle: -0.2,
     tilt: 0.012,
     width: 37.2,
-    min: 34.1,
+    min: 29,
   },
   {
     label: 'Aerial',
@@ -219,7 +220,7 @@ export function shorePose(stop: ShoreStop, aspect: number, height = innerHeight)
       return { x, y, z, angle: 0.63, tilt: 0.19, r: Math.max(56, 26 / (0.804 * aspect)) };
     pitch = Math.max(tilt, 0.39);
   }
-  if (stop.hash === 'from-the-gangway' && compact) return { x, y, z, angle, tilt: 0.035, r: 51 };
+  if (stop.hash === 'from-the-gangway' && compact) return { x: x + 5, y, z, angle: 0.14, tilt: 0.035, r: 51 };
   if (stop === shoreStops[0] && compact) pitch = 1.06;
   if (stop.label === 'Adventures' && r > 20) pitch = 0.421;
   if (stop.label === 'FedEx' && r > 16) pitch = 0.58;

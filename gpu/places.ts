@@ -72,13 +72,13 @@ export function windows(u: T.ShaderMaterial['uniforms']) {
 }
 
 const panes = wgslFn(`
-fn sashPane(st:vec2f,v:vec3f,hour:f32,bounce:vec3f,reflection:vec3f,fresnel:f32)->vec3f{
+fn sashPane(st:vec2f,v:vec3f,hour:f32,bounce:vec3f,reflection:vec3f,fresnel:f32,up:f32,yard:f32)->vec3f{
   var tint=mix(vec3f(.78,.94,1.1),vec3f(1.25,.65,.36),min(1.,hour));
   tint=mix(tint,vec3f(.09,.16,.25),max(0.,hour-1.));
-  let glass=pow(reflection,vec3f(2.2))*tint*(.56+.34*fresnel);
+  let glass=pow(reflection,vec3f(2.2))*tint*(.56+.34*fresnel)*(1.-yard*(1.-smoothstep(.02,.5,up)));
   let shade=1.-smoothstep(0.,.125,min(st.x,1.-st.x));
   let folds=.7+.24*sin(st.x*119.)+.06*sin(st.x*223.);
-  let inside=smoothstep(.28,1.8,hour);
+  let inside=max(yard*.2,smoothstep(.28,1.8,hour));
   let back=st+.22*v.xy;
   let lamps=exp(-16.*length(vec2f(fract(back.x*2.)-.5,back.y-.62)));
   let falloff=.38+.62*smoothstep(.04,.68,back.y);
@@ -134,6 +134,8 @@ export function facade(mat: T.MeshStandardNodeMaterial, spec: Extract<Finish, { 
     bounce,
     reflection,
     fresnel,
+    reflect(eye.negate(), normalWorld).y,
+    float(spec.yard),
   ) as T.Node<'vec3'>;
   const indirect = mix(vec3(0.22), vec3(1.47, 1.4, 1.32), bounce);
   mat.outputNode = vec4(
