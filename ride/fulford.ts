@@ -14,12 +14,23 @@ const step = 0.42, head = 1.75;
 type Vehicle = [string, number, number, number, number, string];
 type Plant = [string, number, number, number, number];
 
+// The Mercantile lot above Morningside Road, from fulford/coast.py.
+function lot(x: number, z: number) {
+  const u = (t: number) => Math.min(1, Math.max(0, t));
+  const a = (x - 106) * 0.777 + (z - 134) * 0.629, o = (x - 106) * 0.629 - (z - 134) * 0.777;
+  const west = u((a + 45 - 9 * u((o - 14) / 10) - 7 * u((o - 38) / 4)) / 8);
+  const drive = u((a + 8) / 1.6) * u((6.2 - a) / 1.6);
+  const bank = u((o - 5.7 - 1.3 * u((-23 - a) / 4)) / 1.6) * (1 - drive) + u((o - 4.6) / 11) * drive;
+  const top = 1.25 * west * bank * u((15 - a) / 7) * u((66 - o) / 10) * u((140 - x) / 8);
+  return Math.max(top, 0.7 * u((o - 5.2) / 1.1) * u((13 - o) / 4) * u((a - 10) / 3) * u((26.5 - a) / 2));
+}
+
 // The approach grade from fulford/coast.py, which also covers the climb out of
 // the village that the island contours leave to the model.
 function grade(x: number, z: number) {
   const ramp = Math.max(0, Math.min((64 - z) * 0.21, 7.6, (55 + z) * 0.22));
   const bank = Math.max(0, Math.min((x - 52) / 24, 1, (144 - x) / 10));
-  return 3 + Math.max(0, x - 144, -z - 55) * 0.27 + ramp * bank;
+  return 3 + Math.max(0, x - 144, -z - 55) * 0.27 + ramp * bank + lot(x, z);
 }
 
 export type VillageGround = Ground & {
@@ -62,8 +73,8 @@ export async function fulfordGround(
   village.updateWorldMatrix(true, true);
   inverse.copy(village.matrixWorld).invert();
   village.traverse((mesh) => {
-    // Trees and parked cars are instanced. Their records are read below.
-    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges/i.test(mesh.name)) return;
+    // Trees and parked cars are instanced. Their records are read below. Signs hang on walls and rails.
+    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges|signs|willow/i.test(mesh.name)) return;
     meshes.push({ mesh, matrix: local.multiplyMatrices(inverse, mesh.matrixWorld).clone() });
   });
   // Someone is usually riding meanwhile, so work in short slices.
