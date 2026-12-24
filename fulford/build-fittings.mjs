@@ -39,7 +39,7 @@ k.into('signs', () => {
   frame(87.45, 3, 128.05, 0.681, () => {
     k.sign('surf', 3.35, 4.22, -2.61, 0.3, north);
     k.sign('surf', 3.35, 4.22, -2.54, 0.3);
-    k.sign('parking', 4.6, 1.25, -2.35, 0.42, north);
+    k.sign('parking', 4.80, 1.25, -1.84, 0.42, north - 0.080);
   });
   // Seen by anyone walking up the lane.
   frame(132.6, 3, 150.6, 0.681, () => {
@@ -79,7 +79,7 @@ k.into('willow', () => k.at(119.02, 4.16, 131.42, 0, () => {
   }
 }));
 
-const file = fileURLToPath(new URL('./fittings.glb', import.meta.url));
+const file = fileURLToPath(new URL('./signs-willow.glb', import.meta.url));
 const result = await k.write(file, {
   signs: { image: 'signs', rough: 0.62, cutout: 0.45 },
   willow: { image: 'signs', rough: 0.85, cutout: 0.35, twoSided: true },

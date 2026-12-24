@@ -153,6 +153,8 @@ test('Fulford cars come down the hill, turn around by the shops and leave', asyn
     .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
   scene.position.set(east, 0, south);
   const ground = await villageGround(scene, new Obstacles()), clear = (x, z) => ground.room(x, z, 0.95);
+  const parked = JSON.parse(scene.getObjectByName('Village_streetscape').userData.vehicles)
+    .map(([, x, , z, yaw]) => ({ x: east + x, z: south + z, heading: yaw + Math.PI / 2 }));
   const roads = lanes(fulfordRoads);
   for (const path of [...roads, ...roads.flatMap((l) => l.turns)])
     for (const [x, z] of path.points) assert.ok(clear(x, z), `Blocked at ${(x - east).toFixed()}, ${(z - south).toFixed()}`);
@@ -167,6 +169,11 @@ test('Fulford cars come down the hill, turn around by the shops and leave', asyn
       for (const c of sim.cars) {
         longest = Math.max(longest, c.idle);
         if (c.route[0].length < 60 && c.route.at(-1).length > 500) turned.add(c.id);
+        for (const p of parked) {
+          if (Math.hypot(c.x - p.x, c.z - p.z) > 6) continue;
+          const apart = Math.min(...outline(c).flatMap(([x, z]) => outline(p).map(([u, v]) => Math.hypot(x - u, z - v))));
+          assert.ok(apart > 1.95, `${apart.toFixed(2)} m from the car parked at ${(p.x - east).toFixed()}, ${(p.z - south).toFixed()}`);
+        }
       }
       for (let i = 0; i < sim.cars.length; i++)
         for (let j = 0; j < i; j++) {

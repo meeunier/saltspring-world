@@ -291,7 +291,7 @@ def build():
             poly([(x,z,3.012) for x,z in ring],'#57585a')
     # Parallel bays by the eastern and southern edges of the paved forecourt.
     for x,z,angle,style,color in [(107.6,94.7,.6,'sedan','#556976'),(110.5,91.5,.66,'suv','#af4833'),
-                                  (95.5,111,.6,'pickup','#f4ebd1'),(93.4,107.6,.6,'sedan','#255d5a'),
+                                  (95.5,111,.6,'pickup','#f4ebd1'),(96.1,107.8,.6,'sedan','#255d5a'),
                                   (116,95,.51,'suv','#9aa29b'),(124,104,.54,'sedan','#654545')]:
         build_vehicle(x,z,elevation(x,z)+.02,angle,style,color)
         box(x+2.8*cos(angle),z+2.8*sin(angle),elevation(x,z)+.115,.18,2.1,.18,'#978b73',angle)
@@ -356,7 +356,7 @@ def build():
                         return (a+.22*k,b,y-3.1-.32*k-(1.8+k)*t*(1-t))
                     for j in range(10):
                         beam(service(j/10),service((j+1)/10),.027,'#393929')
-    for x,z in [(75,99),(97.9,114.6),(87,85),(118.6,136.2),(81,120.5),(60,92)]:
+    for x,z in [(75,99),(97.9,114.6),(87,85),lane(10.6,9.9),(81,120.5),(60,92)]:
         h=elevation(x,z)
         box(x,z,h+.29,1.4,1.4,.56,'#68543e')
         for y in (.09,.30,.51):

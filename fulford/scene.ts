@@ -43,7 +43,7 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
   async function fittings() {
     asked = true;
     try {
-      const { scene } = await loader.loadAsync(new URL('./fittings.glb', import.meta.url).href);
+      const { scene } = await loader.loadAsync(new URL('./signs-willow.glb', import.meta.url).href);
       scene.traverse((part) => {
         if (part instanceof T.Mesh) part.castShadow = part.receiveShadow = true;
       });

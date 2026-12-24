@@ -395,7 +395,7 @@ willow = lane(8.5, 10.2)
 # Fictional parked cars. Colours and body styles do not follow the photographs.
 CARS = [(-33, 5.8, 'sedan', '#a9adad', pi), (-27.2, 5.75, 'suv', '#2e4155', pi), (-21.4, 4.6, 'wagon', '#8a3b35', pi), (-15.6, 4.6, 'hatchback', '#c9c4b4', pi),
         (10.4, 4.5, 'pickup', '#3c4348', pi), (17.2, 4.45, 'hatchback', '#4d6b7c', pi), (23.6, 4.5, 'suv', '#d9d7cf', pi),
-        (-.4, -4.6, 'hatchback', '#6d8f52', 0), (5.2, -4.55, 'suv', '#454a4e', 0)]
+        (.5, -4.95, 'hatchback', '#6d8f52', 0), (5.9, -4.55, 'suv', '#454a4e', 0)]
 
 
 def build():

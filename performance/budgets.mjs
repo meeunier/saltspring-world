@@ -10,8 +10,7 @@ const exceptions = new Map(Object.entries({
   '/fulford.glb': { bytes: 6_250_000, triangles: 262_000 },
   '/assets/Ketch-world.glb': { bytes: 4_133_740, triangles: 114_480, maxSide: 4096 },
   '/assets/Pilothouse-world.glb': { bytes: 1_677_700 },
-  // Every small fitting around the marina and Moby's, in one file. Fulford's own
-  // file has the same built name and is far below these limits.
+  // Every small fitting around the marina and Moby's, in one file.
   '/assets/fittings.glb': { bytes: 1_400_000, triangles: 90_000 },
   '/assets/rescue-launch-map.glb': { bytes: 1_777_152, triangles: 65_949 },
   '/assets/george.glb': { bytes: 13_898_304, triangles: 300_000, maxSide: 4096, pixels: 37_748_736 },
