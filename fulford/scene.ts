@@ -10,7 +10,8 @@ import { Model } from '../model';
 import { plantHarbour } from './grove';
 
 export async function loadFulford(refresh: () => void, ground: (x: number, z: number) => number) {
-  const { scene: village } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(MODEL_URL);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const { scene: village } = await loader.loadAsync(MODEL_URL);
   village.position.set(east, 0, south);
   // The actual island contours replace the circular skyline of the standalone model.
   village.getObjectByName('Distant_ridges')?.removeFromParent();
@@ -37,6 +38,22 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
   // The aerial stop still resolves individual vehicles in the compact queue.
   const cars = parking(lot, refresh, 320);
   const local = new T.Vector3();
+  // Signs and willow branches, from build-fittings.mjs, load when someone comes near.
+  let asked = false;
+  async function fittings() {
+    asked = true;
+    try {
+      const { scene } = await loader.loadAsync(new URL('./fittings.glb', import.meta.url).href);
+      scene.traverse((part) => {
+        if (part instanceof T.Mesh) part.castShadow = part.receiveShadow = true;
+      });
+      scene.name = 'fittings';
+      village.add(scene);
+      refresh();
+    } catch (error) {
+      console.warn('Fulford fittings did not load', error);
+    }
+  }
   return {
     village,
     approach,
@@ -48,6 +65,7 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
         finishes(local);
         grove(local);
         cars(eye);
+        if (!asked && local.length() < 420) fittings();
       }
     },
   };

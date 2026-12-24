@@ -1292,12 +1292,12 @@ def _build_rock_salt():
     # deep barn crimson board-and-batten, slate-blue-grey casings & water table,
     # cream-white fascia on east gable, natural varnished cedar doors & porch timbers,
     # weathered charcoal-brown dimensional shingles.
-    RED = '#841b22'
-    RED_BOARDS = ('#861c23', '#7e1920', '#8d2027', '#79171e')
-    RED_BATTENS = ('#6a141b', '#72171e', '#621218')
+    RED = '#8d2d30'
+    RED_BOARDS = ('#8f2e31', '#872a2d', '#963336', '#832a2c')
+    RED_BATTENS = ('#742427', '#7b272a', '#6c2124')
     RED_RAIL = '#8c2228'
-    SLATE_TRIM = '#5d7282'
-    SLATE_LIT = '#6f8596'
+    SLATE_TRIM = '#59656f'
+    SLATE_LIT = '#6b7781'
     CREAM_TRIM = '#e5dfd3'
     CEDAR = '#945e32'
     CEDAR_DARK = '#684020'
@@ -1361,7 +1361,7 @@ def _build_rock_salt():
         eave_over=0.52, rake_over=0.54,
         ridge_along='z', shingle_cols=SHINGLE_COURSES, shingle_step=0.46,
         cap_col='#33312e', flashing_col='#2c3236', gutter_col='#3c4a54',
-        rafter_col=CEDAR_DARK, rafter_step=0.78, barge_inner_col=CREAM_TRIM,
+        rafter_col=CEDAR_DARK, rafter_step=0.78, barge_inner_col=SLATE_LIT,
     )
     # Front gable vertical battens flanking clerestory windows
     gable_cuts = [(-2.22, -1.32, 3.35, 4.30), (-0.95, 0.95, 3.35, 5.65), (1.32, 2.22, 3.35, 4.30)]
@@ -1386,25 +1386,21 @@ def _build_rock_salt():
     )
 
     # Upper front gable clerestory cathedral composition (reference photograph): recessed dark back + surface('glass')
-    # Central tall pointed gothic-arched window
-    cathedral_back = [
-        (0.84, -6.805, 3.44), (-0.84, -6.805, 3.44),
-        (-0.84, -6.805, 4.76), (0.0, -6.805, 5.56), (0.84, -6.805, 4.76),
-    ]
-    cathedral_glass = [
-        (0.82, -6.855, 3.46), (-0.82, -6.855, 3.46),
-        (-0.82, -6.855, 4.74), (0.0, -6.855, 5.52), (0.82, -6.855, 4.74),
-    ]
-    f.poly(cathedral_back, '#1a242c')
+    # A round-headed window behind the welded sign grid.
+    arch = [(1.16*math.cos(a), 4.34+1.12*math.sin(a)) for a in (math.pi*i/16 for i in range(17))]
+    outline = [(1.16, 3.42), *arch, (-1.16, 3.42)]
+    f.poly([(x, -6.805, y) for x, y in outline], '#1a242c')
     with surface('glass'):
-        f.poly(cathedral_glass, GLASS)
+        f.poly([(x, -6.85, y) for x, y in outline], GLASS)
     with surface('wood'):
-        f.beam((-0.90, -6.88, 3.42), (0.90, -6.88, 3.42), 0.11, SLATE_TRIM)
-        f.beam((-0.88, -6.88, 3.42), (-0.88, -6.88, 4.78), 0.10, SLATE_TRIM)
-        f.beam((0.88, -6.88, 3.42), (0.88, -6.88, 4.78), 0.10, SLATE_TRIM)
-        f.beam((-0.88, -6.88, 4.78), (0.0, -6.88, 5.58), 0.10, SLATE_TRIM)
-        f.beam((0.88, -6.88, 4.78), (0.0, -6.88, 5.58), 0.10, SLATE_TRIM)
-        f.beam((0.0, -6.87, 3.44), (0.0, -6.87, 5.54), 0.06, SLATE_LIT)
+        for (x0, y0), (x1, y1) in zip(outline, outline[1:]+outline[:1]):
+            f.beam((x0*1.03, -6.88, y0), (x1*1.03, -6.88, y1), 0.13, SLATE_TRIM)
+        f.box(0, -6.9, 5.52, .2, .13, .22, SLATE_LIT)
+    # Black mesh, open enough to see the glass behind it.
+    for i in range(20): f.box(-1.42+i*.1495, -7.02, 4.18, .011, .011, 1.24, '#16191a')
+    for i in range(9): f.box(0, -7.03, 3.58+i*.15, 2.86, .011, .011, '#16191a')
+    for x in (-1.3, 1.3):
+        for y in (3.7, 4.65): f.beam((x, -7.02, y), (x, -6.82, y), .03, '#16191a')
     # Flanking upper gable sidelight windows (set slightly proud in deep frame over gable wall)
     for sx in (-1.78, 1.78):
         f.quad_z(sx - 0.36, sx + 0.36, -6.81, 3.46, 4.22, '#1a242c', ns=-1)
@@ -1416,14 +1412,11 @@ def _build_rock_salt():
             f.box_base(sx - 0.38, -6.885, 3.44, 0.08, 0.08, 0.80, SLATE_TRIM)
             f.box_base(sx + 0.38, -6.885, 3.44, 0.08, 0.08, 0.80, SLATE_TRIM)
 
-    # Lettering on the arched glazing and a small red diamond below.
-    f.sign('Rock Salt', 0, -6.965, 4.39, 1.59, 0.39, '#f3e7cc', da=math.pi)
-    f.sign('RESTAURANT & CAFE', 0, -6.965, 3.86, 1.58, 0.13, '#fff1db', da=math.pi)
-    for y in (3.63, 4.06):
-        f.box(0, -6.94, y, 0.13, 0.045, 0.13, '#bd2534')
-    f.box(0, -7.02, 5.59, .28, .37, .09, '#332e2b')
-    f.box(0, -7.04, 5.53, .20, .25, .05, '#ffdf9a')
-
+    # A found-metal bird keeps watch from the peak. The lettering is in the fittings.
+    f.box(0, -6.86, 5.86, .16, .1, .3, '#8f8b80')
+    f.cone(0, -6.98, 5.98, .075, .075, .13, '#b3ada0', 10)
+    for i in range(5): f.beam((0, -6.94, 6.1), (-.16+.08*i, -6.96, 6.3-.02*abs(i-2)), .02, '#a59f92')
+    f.box(-.17, -7.0, 6.0, .13, .16, .1, '#c9a24b')
     # Delicate warm cafe string lights clipped cleanly along front gable rakes (reference photograph)
     for side in (-1, 1):
         f.beam((side * 4.92, -7.28, 2.90), (0.0, -7.28, 6.50), 0.014, '#242628')
@@ -1433,6 +1426,27 @@ def _build_rock_salt():
             bh = 2.90 + (6.48 - 2.90) * t - 0.04
             f.cone(bx, -7.29, bh, 0.030, 0.018, 0.045, '#f6de90', sides=6)
 
+    # The lower west wing. Its wall is set back under a shallow continuation of the roof.
+    f.box_base(-7.15, -4.95, -1.2, 5.3, 2.3, 1.72, '#8b8a80')
+    f.box_base(-7.15, -4.95, .5, 5.2, 2.2, 2.5, RED)
+    _board_batten_z(f, -9.72, -4.6, -6.05, .56, 2.98, .3, RED_BOARDS, RED_BATTENS, (), ns=-1, seed=151)
+    _board_batten_x(f, -9.75, -6.0, -3.9, .56, 2.9, .3, RED_BOARDS, RED_BATTENS, (), ns=-1, seed=152)
+    with surface('wood'):
+        f.box(-7.2, -6.12, .53, 5.3, .16, .07, SLATE_TRIM)
+        f.box(-9.72, -6.04, 1.75, .14, .14, 2.45, SLATE_TRIM)
+        f.beam((-4.5, -7.22, 3.12), (-10.2, -7.22, 2.86), .2, SLATE_TRIM)
+        f.beam((-10.2, -7.22, 2.86), (-10.2, -3.7, 3.16), .17, SLATE_TRIM)
+        f.poly([(-4.5, -7.2, 3.03), (-10.15, -7.2, 2.77), (-10.15, -6.0, 2.9), (-4.5, -6.0, 3.16)], '#c9b9a3')
+        for x in (-6.6, -8.6): f.box(x, -6.12, .86, .34, .08, .34, RED_BATTENS[0])
+    with surface('roof'):
+        f.poly([(-4.4, -7.28, 3.22), (-4.4, -3.6, 3.62), (-10.25, -3.6, 3.36), (-10.25, -7.28, 2.96)], SHINGLE)
+        for i in range(1, 9):
+            z, y = -7.28+i*.41, .0447*i
+            f.beam((-4.4, z, 3.235+y), (-10.25, z, 2.975+y), .035, _pick(SHINGLE_COURSES, 153, i))
+    # Raised walk in front of the cafe, with a worn yellow kerb.
+    f.box_base(-2.9, -8.05, -.1, 14.4, 2.3, .2, '#5d6062')
+    for i in range(18):
+        f.box_base(-9.7+i*.8, -9.24, -.1, .79, .15, .215, _pick(('#d1a324', '#c2952a', '#dbb03a', '#a98a3c'), 155, i))
     # Rear SSE harbourfront gable facade (lz = +6.60, ns = +1)
     _recessed_window_z(
         f, -2.10, 6.60, 0.92, 2.76, 1.76, CREAM_TRIM, GLASS,
@@ -1498,13 +1512,12 @@ def _build_rock_salt():
     for px in (-9.7, -7.8):
         for pz in (-4.4, -1.6, 1.2, 4.0, 5.7):
             f.cone(px, pz, -1.3, 0.11, 0.10, 1.26, CEDAR_DARK, sides=6)
-    _railing(f, (-9.85, -4.6, 0.06), (-9.85, 5.85, 0.06), 1.02, 1.75, RED_RAIL, CEDAR, baluster_step=0.28)
+    _railing(f, (-9.85, -3.8, 0.06), (-9.85, 5.85, 0.06), 1.02, 1.75, RED_RAIL, CEDAR, baluster_step=0.28)
     _railing(f, (-9.85, 5.85, 0.06), (-4.5, 6.45, 0.06), 1.02, 1.80, RED_RAIL, CEDAR, baluster_step=0.28)
-    _railing(f, (-9.85, -4.6, 0.06), (-7.6, -4.6, 0.06), 1.02, 1.60, RED_RAIL, CEDAR, baluster_step=0.28)
     _bistro_table(f, -8.75, -2.5, 0.08, top_col='#cdc4ae', frame_col='#384046', chairs=2, umbrella_col='#2e5c78')
     _bistro_table(f, -8.75, 0.6, 0.08, top_col='#cdc4ae', frame_col='#384046', chairs=2, umbrella_col='#96362c')
     _bistro_table(f, -8.75, 3.6, 0.08, top_col='#cdc4ae', frame_col='#384046', chairs=2, umbrella_col='#2e5c78')
-    _planter(f, -9.35, -3.9, 0.08, 0.95, 0.44, 0.42, CEDAR, CEDAR_DARK, flowers=('#e05c38', '#efc438'), seed=113)
+    _planter(f, -9.3, -3.2, 0.08, 0.95, 0.44, 0.42, CEDAR, CEDAR_DARK, flowers=('#e05c38', '#efc438'), seed=113)
     _planter(f, -6.2, 5.8, 0.08, 1.45, 0.46, 0.44, CEDAR, CEDAR_DARK, flowers=('#d94638', '#f0c840'), seed=115)
 
     # --- C. CENTER-EAST WING (CORNER ENTRY PORCH, CAFE & MORNINGSIDE FACADE) ---
@@ -1552,7 +1565,7 @@ def _build_rock_salt():
     # Steep protruding corner entry timber gable porch (lx ~ +6.0, lz = -4.3 to -6.15, seen in reference photograph & junction photograph)
     _gable_roof(
         f, 4.45, 7.55, -6.15, -3.45, 2.75, 4.86,
-        wall_col=CEDAR_DARK, roof_col=SHINGLE, trim_col=CREAM_TRIM,
+        wall_col=CEDAR_DARK, roof_col=SHINGLE, trim_col=SLATE_TRIM,
         eave_over=0.34, rake_over=0.38,
         ridge_along='z', shingle_cols=SHINGLE_COURSES, shingle_step=0.42,
         cap_col='#33312e', flashing_col='#2b3034', gutter_col='#3e4a54',
@@ -1560,7 +1573,7 @@ def _build_rock_salt():
         rafter_col=CEDAR_DARK, rafter_step=0.58,
     )
     # Horizontal natural cedar tongue-and-groove gable infill boards inside porch gable (reference photograph)
-    _clapboard_gable_z(f, 4.55, 7.45, -6.15, 2.76, 4.80, 0.20, CEDAR_TNG, ns=-1, seed=129)
+    _clapboard_gable_z(f, 4.55, 7.45, -6.15, 2.76, 4.80, 0.20, (CEDAR_DARK, '#5a3820', '#72492a'), ns=-1, seed=129)
     # Concrete porch entry pad + heavy rough-sawn natural cedar posts, tie beam, king post & braces
     f.box_base(6.0, -5.25, -0.02, 3.25, 2.05, 0.10, '#969896')
     for px in (4.56, 7.44):
@@ -1596,16 +1609,16 @@ def _build_rock_salt():
     f.box_base(8.15, -4.98, 0.98, 0.38, 0.04, 0.075, '#41151c')
     f.box_base(8.15, -5.01, 1.06, 0.42, 0.095, 0.045, '#983129')
     f.box_base(8.15, -4.98, 0.67, 0.22, 0.03, 0.20, '#e2e0d4')
-    # Grey community mailbank with sloped rain hood & compartment doors
-    f.box_base(9.18, -4.65, 0.0, 1.42, 0.44, 1.22, '#92979c')
-    f.box_base(9.18, -4.67, 1.22, 1.48, 0.50, 0.08, '#787e84')
-    for i in range(4):
-        for j in range(5):
-            mx, my = 8.66 + i * 0.34, 0.14 + j * 0.204
-            f.box_base(mx, -4.88, my, 0.31, 0.025, 0.182, '#b0b4b0')
-            f.box_base(mx + 0.10, -4.90, my + 0.07, 0.026, 0.022, 0.03, '#394244')
-            f.box_base(mx - 0.07, -4.90, my + 0.125, 0.10, 0.02, 0.024, '#616a71')
-
+    # Two community mailboxes on concrete feet, with red caps.
+    for x in (9.05, 9.75):
+        f.box_base(x, -4.78, 0, .74, .62, .2, '#96958d')
+        f.box_base(x, -4.72, .2, .66, .5, 1.46, '#d9dbd8')
+        f.box_base(x, -4.72, 1.66, .69, .54, .06, '#c4c7c4')
+        f.box(x, -4.985, 1.59, .62, .02, .1, '#b62a2c')
+        for i in range(2):
+            for j in range(9):
+                f.box(x-.15+i*.3, -4.985, .3+j*.135, .27, .022, .12, '#c9ccc9' if (i+j) % 7 else '#b9bcba')
+                f.box(x-.06+i*.3, -5.0, .3+j*.135, .02, .012, .028, '#4e5355')
     # East Morningside-facing gable (lx = +12.50, ns = +1)
     # Arched semicircular white-trimmed gable attic fanlight with radial mullions
     f.poly([
@@ -1678,8 +1691,8 @@ def _build_rock_salt():
     PO_NAVY = '#28364c'
     PO_BOARDS = ('#29374e', '#243146', '#2e3d56', '#222e42')
     PO_BATTENS = ('#1e293c', '#243044')
-    PO_YELLOW = '#dcb64e'
-    PO_YELLOW_LIT = '#ead078'
+    PO_YELLOW = '#d3ab78'
+    PO_YELLOW_LIT = '#dfbf92'
     PO_ROOF = '#4f4a42'
     po.box_base(0.0, 0.0, -0.4, 7.2, 6.0, 0.4, '#5a5c5c')
     po.box_base(0.0, 0.0, 0.0, 7.16, 5.52, 2.85, PO_NAVY)
@@ -1699,11 +1712,13 @@ def _build_rock_salt():
                 po.box_base(cx, cz, 0.0, 0.17, 0.17, 2.88, PO_YELLOW)
         po.box_base(0.0, -3.04, 0.0, 7.24, 0.10, 0.16, PO_YELLOW)
 
+    # The street gable is boarded like the walls below it.
+    _board_batten_gable_z(po, -3.5, 3.5, -3.0, 2.85, 5.0, .32, PO_BATTENS, (), ns=-1, seed=145)
     _gable_roof(
-        po, -3.6, 3.6, -3.0, 3.0, 2.85, 4.78,
+        po, -3.6, 3.6, -3.0, 3.0, 2.85, 5.05,
         wall_col=PO_NAVY, roof_col=PO_ROOF, trim_col=PO_YELLOW,
         eave_over=0.40, rake_over=0.38,
-        ridge_along='x', shingle_cols=('#423e38', '#565048'), shingle_step=0.52,
+        ridge_along='z', shingle_cols=('#423e38', '#565048'), shingle_step=0.52,
         cap_col='#383430', flashing_col='#2c3034', gutter_col=PO_YELLOW_LIT,
         rafter_col='#6e542e', rafter_step=0.78,
     )
@@ -1764,8 +1779,7 @@ def _build_rock_salt():
             walk.box(x-.11,z,2.48,.16,.18,.065,'#302b24')
             walk.box(x+.09,z,1.65,.035,.28,.38,'#e2dace',da=-.4)
     walk.festoon((77,112.9,2.5),(80.3,120.5,2.5),14)
-    for i in range(4):
-        x,z = 77.8+i*.63,112.9+i*1.47
+    for x,z in ((78.9,115.2),):
         walk.cone(x,z,0,.095,.064,.96,'#d74122')
         walk.cone(x,z,.68,.08,.074,.15,'#eee6d8')
         walk.cone(x,z,0,.18,.17,.065,'#333234')
@@ -1805,7 +1819,8 @@ def _build_mercantile():
     # Local frame centred at (107.8, 106.9), angle 2.088 rad (+119.6 deg)
     # Local +z = WNW (outward from front porch toward parking lot)
     # Local +x = SSW (left-to-right across the front porch when facing store)
-    f = Frame(107.8, 106.9, GROUND_H, 2.088)
+    # The store stands on the raised lot from coast.py.
+    f = Frame(107.8, 106.9, GROUND_H + 1.25, 2.088)
 
     # --- A. MAIN STORE BODY (11.9m wide x 10.2m enclosed depth, lz in [-6.1, +4.1]) ---
     wall_t = 0.24

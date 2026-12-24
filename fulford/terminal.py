@@ -71,6 +71,7 @@ COL_SIGN_RED = '#c9322c'
 COL_SIGNAL_GREEN = '#38a856'
 COL_LAMP_GLOW = '#fff2c6'
 COL_WOOD_BENCH = '#9a7149'
+WHARF_PLANKS = ('#6f6353', '#5d5449', '#7b6f5c', '#514a42', '#686050', '#77705a', '#5a5046')
 
 # ---------------------------------------------------------------------------
 # Calibrated 11-lane ground frame (EPSG:3157 -> local x, z)
@@ -546,7 +547,7 @@ def _build_pavement():
                  H_PAVE + 0.005, COL_ASPHALT_DARK)
 
     # South wharf paved access spur stopping cleanly at timber trestle abutment
-    _ribbon_poly([(41.5, 113.8), (36.0, 128.1)], 5.0, H_PAVE + 0.003,
+    _ribbon_poly([(41.5, 113.8), (37.6, 123.9)], 5.0, H_PAVE + 0.003,
                  COL_ASPHALT_DARK, h_bottom=H_LAND - 0.04, side_color=COL_CONCRETE_DARK)
 
     # Paved footpath connecting NE terminal crosswalk cleanly to North Pier root
@@ -1357,7 +1358,7 @@ def _build_small_boat(cx, cz, angle, length, beam_w, hull_color,
                    0.62, COL_RUBBER)
 
 
-def _deck(p0,p1,width,level):
+def _deck(p0,p1,width,level,shades=None):
     """Individual transverse timbers on a recessed dark subdeck."""
     x,z=p0
     dx,dz=p1[0]-x,p1[1]-z
@@ -1366,7 +1367,7 @@ def _deck(p0,p1,width,level):
     count=round(length/.285)
     pitch=length/count
     _strip(p0,p1,width-.05,level-.18,.11,COL_PILING_CAP)
-    shades=['#99866d','#95816b','#8d806d','#ac9578','#988675','#927b62','#8b7d67']
+    shades=shades or ['#99866d','#95816b','#8d806d','#ac9578','#988675','#927b62','#8b7d67']
     with surface('wood'):
         for i in range(count):
             u=(i+.5)*pitch
@@ -1378,34 +1379,9 @@ def _deck(p0,p1,width,level):
 
 
 def _wharf_fittings(x,z,a,h):
-    """Shed joinery, mooring fittings and the tidal bands on the exposed piles."""
+    """Bands on the exposed piles, bracing and the landing ladder."""
     def board(u,v,y,w,d,t,col):
         _box_local(x,z,a,u,v,h+y,w,d,t,col)
-    with surface('wood'):
-        for side in (-1,1):
-            for i in range(24):
-                u=-11.1+i*.20
-                board(u,-2.8+1.61*side,.06,.19,.04,2.39,['#936448','#845839','#865e40'][i%3])
-            for i in range(16):
-                board(-8.8+2.41*side,-4.3+i*.2,.06,.04,.19,2.39,'#885e3f')
-            for u in (-11.2,-6.4):
-                board(u,-2.8+1.6*side,0,.12,.15,2.52,'#ddcea9')
-            board(-8.8,-2.8+1.64*side,2.38,4.96,.12,.14,'#e5d8b7')
-        for i in range(10):
-            board(-10.6+i*.144,-1.13,.04,.14,.11,2.12,'#30535a')
-        for u in (-10.72,-9.18):
-            board(u,-1.06,.03,.12,.14,2.2,'#ddc49c')
-        board(-9.95,-1.06,2.16,1.7,.14,.14,'#dcc59e')
-        for y in (.27,1.86):
-            board(-10.,-1.05,y,1.32,.09,.11,'#527372')
-        board(-7.78,-1.13,1.,1.58,.1,1.03,'#dbccae')
-        board(-7.78,-1.06,1.07,1.44,.07,.89,'#384d55')
-        for u in (-8.02,-7.54): board(u,-1.,1.07,.04,.08,.89,'#d7c8aa')
-        board(-7.78,-1.,1.46,1.44,.08,.055,'#d7c8aa')
-        board(-7.78,-1.,.95,1.71,.22,.08,'#e0d3b5')
-    with surface('glass'):
-        poly([(*_local_pt(x,z,a,u,-1.02),h+y) for u,y in
-              [(-8.48,1.08),(-7.08,1.08),(-7.08,1.95),(-8.48,1.95)]],'#516976')
     with surface('steel'):
         for u in (-10.5,-5.,.5,6.,11.2):
             px,pz=_local_pt(x,z,a,u,5.92)
@@ -1414,13 +1390,6 @@ def _wharf_fittings(x,z,a,h):
             cone(px,pz,h+.75,.22,.19,.05,'#aa936d',12)
             cone(px,pz,-.4,.22,.218,1.15,'#36453b',12)
             board(u,6.16,-2.14,.30,.13,2.38,'#292926')
-        for u in (-8.5,0.,9.):
-            px,pz=_local_pt(x,z,a,u,5.05)
-            board(u,5.05,0,.64,.54,.08,'#554d3f')
-            cone(px,pz,h+.44,.25,.238,.09,COL_BARRIER_YELLOW,12)
-            for du in (-.24,.24):
-                for dv in (-.19,.19):
-                    board(u+du,5.05+dv,.08,.055,.055,.05,COL_STEEL_LIGHT)
     # Bracing on the seaward face, landing ladder and galvanized rungs.
     for u in (-11.1,-7.4,-3.7,0,3.7,7.4):
         for start,end in ((u,u+3.7),(u+3.7,u)):
@@ -1557,7 +1526,7 @@ def _build_south_wharf():
     tang = math.atan2(tdz, tdx)
     tnx, tnz = -math.sin(tang), math.cos(tang)
 
-    _deck(t0,t1,5.4,H_WHARF_DECK)
+    _deck(t0,t1,5.4,H_WHARF_DECK,WHARF_PLANKS)
     # Trestle piling bents
     for k in range(5):
         t = k / 4.0
@@ -1568,24 +1537,13 @@ def _build_south_wharf():
         for lat in (-2.2, 0.0, 2.2):
             cone(bx + tnx * lat, bz + tnz * lat, -1.8, 0.20, 0.18,
                  H_WHARF_DECK + 1.45, COL_PILING, sides=8)
-    # White timber bullrails & safety railing on trestle sides
-    for side in (-1, 1):
-        lat = side * 2.55
-        _strip((t0[0] + tnx * lat, t0[1] + tnz * lat),
-               (t1[0] + tnx * lat, t1[1] + tnz * lat),
-               0.24, H_WHARF_DECK, 0.26, COL_BULLRAIL_WHITE)
-        _railing_run([(t0[0] + tnx * lat, t0[1] + tnz * lat),
-                      (t1[0] + tnx * lat, t1[1] + tnz * lat)],
-                     H_WHARF_DECK + 0.24, height=0.82, post_spacing=2.4,
-                     color=COL_TIMBER_RAIL, mid_rail=True)
-
     # B. Main Government Wharf Head (OSM 390002060)
     # Rectangular heavy timber wharf centered around (27.6, 144.8), 24.5 m x 11.4 m
     wcx, wcz = 27.6, 144.8
     wang = math.atan2(155.43 - 144.11, 35.74 - 14.00)  # ~27.5 deg ESE
     wL, wW = 24.5, 11.4
 
-    _deck(_local_pt(wcx,wcz,wang,-wL/2,0),_local_pt(wcx,wcz,wang,wL/2,0),wW,H_WHARF_DECK)
+    _deck(_local_pt(wcx,wcz,wang,-wL/2,0),_local_pt(wcx,wcz,wang,wL/2,0),wW,H_WHARF_DECK,WHARF_PLANKS)
     _wharf_fittings(wcx,wcz,wang,H_WHARF_DECK)
 
     # Heavy creosote piling grid under wharf head (7 x 4 grid)
@@ -1599,32 +1557,11 @@ def _build_south_wharf():
             px, pz = _local_pt(wcx, wcz, wang, u, iv)
             cone(px, pz, -2.5, 0.22, 0.20, H_WHARF_DECK + 2.15, COL_PILING, sides=8)
 
-    # White painted heavy timber bullrails around wharf perimeter
-    _box_local(wcx, wcz, wang, 0.0, wW * 0.5 - 0.16, H_WHARF_DECK, wL, 0.30, 0.28, COL_BULLRAIL_WHITE)
-    _box_local(wcx, wcz, wang, wL * 0.5 - 0.16, 0.0, H_WHARF_DECK, 0.30, wW, 0.28, COL_BULLRAIL_WHITE)
-    _box_local(wcx, wcz, wang, -wL * 0.5 + 0.16, 0.0, H_WHARF_DECK, 0.30, wW, 0.28, COL_BULLRAIL_WHITE)
     # Fender pilings sticking up slightly above deck along seaward face
     for iu in (-10.5, -5.0, 0.5, 6.0, 11.2):
         px, pz = _local_pt(wcx, wcz, wang, iu, wW * 0.5 + 0.22)
         cone(px, pz, -2.5, 0.22, 0.20, H_WHARF_DECK + 3.25, COL_PILING, sides=8)
-    # Cast-iron mooring bollards on wharf edges
-    for iu in (-8.5, 0.0, 9.0):
-        px, pz = _local_pt(wcx, wcz, wang, iu, wW * 0.5 - 0.65)
-        cone(px, pz, H_WHARF_DECK, 0.22, 0.18, 0.45, COL_BARRIER_YELLOW, sides=8)
-
-    # Small weathered cedar Wharf Storage Shed on NW corner of wharf head (seen in aerial!)
-    _box_local(wcx, wcz, wang, -8.8, -2.8, H_WHARF_DECK, 4.8, 3.2, 2.5, COL_TIMBER_RAIL)
-    shx, shz = _local_pt(wcx, wcz, wang, -8.8, -2.8)
-    _build_gabled_roof(shx, shz, wang, 4.8, 3.2, H_WHARF_DECK + 2.5, 0.95, 0.32,
-                       COL_ROOF_SLATE, COL_TIMBER_RAIL)
-
-    # Two wharf light poles + parked utility truck on east corner of wharf
-    for u, v in ((-10.8, 4.4), (10.8, 4.4)):
-        lx, lz = _local_pt(wcx, wcz, wang, u, v)
-        beam((lx, lz, H_WHARF_DECK), (lx, lz, H_WHARF_DECK + 5.2), 0.11, COL_GALV)
-        box(lx, lz, H_WHARF_DECK + 5.25, 0.45, 0.32, 0.14, COL_LAMP_GLOW, wang)
-    tx, tz = _local_pt(wcx, wcz, wang, 8.2, 1.5)
-    build_vehicle(tx, tz, H_WHARF_DECK, wang + math.pi, 'pickup', '#e8e7e0')
+    # The office, crane, railings and mooring cleats are in waterside.py.
 
     # C. Hinged Gangway Ramp descending from wharf head to South Float (OSM 390002146)
     g0 = (14.8, 142.7)
@@ -1634,14 +1571,13 @@ def _build_south_wharf():
     gnx, gnz = -gdz / glen, gdx / glen
     _sloped_deck(g0, H_WHARF_DECK, g1, H_FLOAT_DECK + 0.08, 1.55, 0.16,
                  COL_GALV, COL_STEEL_DARK)
+    # Red side panels. Every bar runs the full length, so both ends follow the tide.
     for side in (-1, 1):
         lat = side * 0.76
-        beam((g0[0] + gnx * lat, g0[1] + gnz * lat, H_WHARF_DECK + 1.02),
-             (g1[0] + gnx * lat, g1[1] + gnz * lat, H_FLOAT_DECK + 1.05),
-             0.06, COL_STEEL_LIGHT)
-        beam((g0[0] + gnx * lat, g0[1] + gnz * lat, H_WHARF_DECK + 0.52),
-             (g1[0] + gnx * lat, g1[1] + gnz * lat, H_FLOAT_DECK + 0.55),
-             0.045, COL_STEEL)
+        for rise, thick in ((1.02, 0.075), (0.86, 0.022), (0.7, 0.022), (0.54, 0.045), (0.38, 0.022), (0.22, 0.045)):
+            beam((g0[0] + gnx * lat, g0[1] + gnz * lat, H_WHARF_DECK + rise),
+                 (g1[0] + gnx * lat, g1[1] + gnz * lat, H_FLOAT_DECK + rise + 0.03),
+                 thick, '#a52b29')
 
     # D. South Floating Dock (OSM 1134374990): (-8.6, 129.4) <-> (13.1, 140.8)
     sf0 = (13.1, 140.8)

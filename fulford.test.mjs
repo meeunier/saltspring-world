@@ -243,7 +243,7 @@ test('public/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', asy
   const streets = gltf.scene.getObjectByName('Village_streetscape').userData;
   const planting = JSON.parse(streets.planting);
   const spots = JSON.parse(streets.vehicles);
-  assert.equal(spots.length, 27);
+  assert.equal(spots.length, 36);
   assert.equal(new Set(spots.map(([, x, , z]) => x + ',' + z)).size, spots.length);
   assert.equal(gltf.scene.getObjectByName('Finish_parking'), undefined);
   const detailed = new URL('./downtown/parked.glb', import.meta.url);
@@ -316,13 +316,42 @@ test('public/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', asy
   assert.ok(box.max.y > WORLD_ORIGIN.seaLevel, 'scene geometry should extend above sea level');
 });
 
+test('Fulford signs hang clear of the walls and boards behind them', async () => {
+  await MeshoptDecoder.ready;
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const root = (await io.read('fulford/fittings.glb')).getRoot();
+  assert.deepEqual(root.listNodes().map((n) => n.getName()).sort(), ['signs', 'willow']);
+  const raw = readFileSync('public/fulford.glb');
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
+  scene.updateMatrixWorld(true);
+  const backing = [];
+  scene.traverse((o) => { if (o instanceof T.Mesh && !/rock|ridges|meadow/i.test(o.name)) backing.push(o); });
+  const node = root.listNodes().find((n) => n.getName() === 'signs');
+  const [position, normal] = ['POSITION', 'NORMAL'].map((k) => node.getMesh().listPrimitives()[0].getAttribute(k));
+  const [scale] = node.getScale(), origin = new T.Vector3(...node.getTranslation());
+  // A plane has four corners. A ray from just in front must not meet anything in the
+  // first few centimetres, or the panel would be inside a wall.
+  for (let i = 0; i < position.getCount(); i += 4) {
+    const centre = new T.Vector3();
+    for (let j = 0; j < 4; j++) centre.add(new T.Vector3(...position.getElement(i + j, [])));
+    centre.multiplyScalar(scale / 4).add(origin);
+    const out = new T.Vector3(...normal.getElement(i, [])).normalize();
+    const ray = new T.Raycaster(centre.clone().addScaledVector(out, 0.04), out.clone().negate(), 0, 0.039);
+    const hits = ray.intersectObjects(backing);
+    assert.equal(hits.length, 0, `sign ${i / 4} is covered at ${centre.toArray().map((v) => v.toFixed(2))}`);
+  }
+});
+
 test('the Mercantile stop keeps the full porch fascia in frame on portrait phones', () => {
   const { position, target, fov } = getFulfordStop('mercantile');
   // Outer corners of the 13.2 m flashing in shops.py, in the store's local frame.
   const corners = [-6.65, 6.55].map((x) =>
     new T.Vector3(x, 2.87, 6.51)
       .applyAxisAngle(new T.Vector3(0, 1, 0), -2.088)
-      .add(new T.Vector3(107.8, 3, 106.9)),
+      .add(new T.Vector3(107.8, 4.25, 106.9)),
   );
   for (const [width, height] of [
     [390, 844],

@@ -8,7 +8,7 @@ import json
 import subprocess
 import tempfile
 import bpy
-import coast, terminal, shops
+import coast, terminal, shops, waterside, morningside
 from model import finish, finish_surfaces
 from daylight import bake
 
@@ -18,6 +18,8 @@ coast.backdrop()
 terminal.build()
 finish('Fulford ferry landing')
 shops.build()
+waterside.build()
+morningside.build()
 finish('Village shops')
 finish_surfaces()
 bpy.data.objects['Village streetscape']['planting'] = json.dumps(coast.planting, separators=(',',':'))

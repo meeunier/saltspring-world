@@ -10,11 +10,13 @@ shore = [(-420,-68),(-252,-58),(-135,-65),(-102,-50),(-70,-47),
          (-36,-38),(-5,-32),(16,-20),(29,-5),(38,13),(39,32),(46,45),
          (52,65),(35,73),(17,68),(11,66),(0,70),(-10,78),(-18,82),
          (-22,94),(-17,101),(-3,111),(21,124),(29,125),(39,120),
-         (45,124),(43,129),(50,133),(66,138),(72,144),(90,149),
+         (44.4,118.6),(51.9,121.8),(57,130),(66,138),(72,144),(90,149),
          (114,166),(154,195),(223,225),(282,291),(345,452)]
 avenue = [(23,114),(38,112),(52,106),(65,100),(71,91),(94,64),(112,42),(118,27.81),
           (121,20),(126,4),(128,-20.46),(125,-41),(119,-55),(113,-70),(81,-132),
           (49,-141),(22,-130),(-3,-118),(-48,-105),(-188,-116),(-310,-115)]
+# Orchard Road climbs away from the lane past the barn.
+orchard = [(135,156),(141.5,144),(151.5,129),(160,116.2),(175,93.8),(196,62)]
 morning = [(65,100),(85,117),(106,134),(127,151),(135,156),(156,169),(195,190)]
 cream = '#f8e8b8'
 
@@ -28,12 +30,38 @@ def dist(x,z,path):
     return best
 
 
+def lane(along,off):
+    # Metres along Morningside Road from (106,134), and off to its uphill side.
+    return 106+along*.777+off*.629, 134+along*.629-off*.777
+
+
+def setback(along):
+    # The street is wider opposite the post office.
+    return 1.3*min(1,max(0,(-23-along)/4))
+
+
+def lot(x,z):
+    """Height of the Mercantile lot above Morningside Road. ride/fulford.ts repeats this.
+
+    A steep grass bank stands behind the parked cars. The lot runs down to the
+    main road in the west and to a driveway beside the willow.
+    """
+    def u(t): return min(1,max(0,t))
+    a,o = (x-106)*.777+(z-134)*.629,(x-106)*.629-(z-134)*.777
+    west = u((a+45-9*u((o-14)/10)-7*u((o-38)/4))/8)
+    drive = u((a+8)/1.6)*u((6.2-a)/1.6)
+    bank = u((o-5.7-setback(a))/1.6)*(1-drive)+u((o-4.6)/11)*drive
+    top = 1.25*west*bank*u((15-a)/7)*u((66-o)/10)*u((140-x)/8)
+    # A lower bank carries the board fence.
+    return max(top,.7*u((o-5.2)/1.1)*u((13-o)/4)*u((a-10)/3)*u((26.5-a)/2))
+
+
 def elevation(x,z):
     # Estimated approach grade. Keep the terminal, shop foundations and
     # shoreline horizontal and taper the slope into the forest at the edges.
     ramp = max(0,min((64-z)*.21,7.6,(55+z)*.22))
     bank = max(0,min((x-52)/24,1,(144-x)/10))
-    return 3 + max(0, x-144, -z-55)*.27 + ramp*bank
+    return 3 + max(0, x-144, -z-55)*.27 + ramp*bank + lot(x,z)
 
 
 def green(x,z):
@@ -43,7 +71,7 @@ def green(x,z):
         return False
     if z>59 and x<132 and z<147: return False
     if z>42 and 99<x<145 and z<86: return False
-    if any(hypot(x-u,z-v)<10 for u,v in [(121,151),(133,51),(132,-64),(95,-44),(-125,-81)]):
+    if any(hypot(x-u,z-v)<10 for u,v in [(133,51),(132,-64),(95,-44),(-125,-81)]):
         return False
     return dist(x,z,avenue)>7 and dist(x,z,morning)>7 and dist(x,z,shore)>2
 
@@ -57,6 +85,17 @@ def plant(kind,x,z,base,height):
     planting.append([kind, round(x*10), round(base*10), round(z*10), round(height*10)])
 
 
+# Open ground around the buildings in morningside.py, in metres.
+clearings = [(87.4,128,6.5),(83,135.7,8),(114,152.5,6.5),(148.8,118.2,9.5),(139.6,128.6,8),
+             (133,139,7),(99,118,7),(104,113,7),(114,128,6),(48,124,8),(127,141,6),(77,129,5)]
+
+
+def clear(record):
+    _,x,_,z,_ = record
+    x,z = x/10,z/10
+    return dist(x,z,orchard)<4 or any(hypot(x-u,z-v)<r for u,v,r in clearings)
+
+
 def tree(x,z,size):
     plant('fir' if rng.random()<.89 else 'maple',x,z,elevation(x,z)-.33,size)
 
@@ -67,12 +106,27 @@ def blob(x,z,h,w,t,color):
                  z+sin(i*tau/6)*r*rng.uniform(.75,1.1),y+rng.uniform(-.13,.13)*t) for i in range(6)]
     # Cap riprap under the two pier abutments below the supporting timbers.
     if on_bridge(x,z): h=min(h,2.68-1.18*t)
+    # The same under the planks in front of the shed on piles.
+    if -11.5<(x-47.3)*.924+(z-124.1)*.382<4 and abs((z-124.1)*.924-(x-47.3)*.382)<6.4: h=min(h,2.35-1.18*t)
     low,mid,top=ring(h-t,.46*w),ring(h,w),ring(h+t,.43*w)
     faces=[]
     for i in range(6):
         j=(i+1)%6
         faces.extend([(i,i+6,j+6,j),(i+6,i+12,j+12,j+6)])
     solid(low+mid+top, [*faces,range(17,11,-1),range(6)], color)
+
+
+def split(ring,axis,cut):
+    below,above=[],[]
+    for a,b in zip(ring,ring[1:]+ring[:1]):
+        if a[axis]<=cut: below.append(a)
+        if a[axis]>=cut: above.append(a)
+        if (a[axis]-cut)*(b[axis]-cut)<0:
+            t=(cut-a[axis])/(b[axis]-a[axis])
+            joint=tuple(p+(q-p)*t for p,q in zip(a,b))
+            below.append(joint)
+            above.append(joint)
+    return below,above
 
 
 def road(path,width):
@@ -93,28 +147,49 @@ def road(path,width):
         return x+l*dx,z+l*dz
     def strip(i,left,right,height,col):
         ring=[point(i,left),point(i,right),point(i+1,right),point(i+1,left)]
-        for cut in [-55,-20.46,27.81,64,10000]:
-            if not ring: break
-            below,above=[],[]
-            for (x,z),(u,v) in zip(ring,ring[1:]+ring[:1]):
-                if z<=cut: below.append((x,z))
-                if z>=cut: above.append((x,z))
-                if (z-cut)*(v-cut)<0:
-                    joint=(x+(u-x)*(cut-z)/(v-z),cut)
-                    below.append(joint)
-                    above.append(joint)
-            if len(below)>=3:
-                poly([(x,z,elevation(x,z)+height) for x,z in below],col)
-            ring=above
+        # The approach creases run east to west, and the hillside starts at x=144.
+        for axis,cut in [(1,-55),(1,-20.46),(1,27.81),(1,64),(1,10000)]:
+            below,ring=split(ring,axis,cut)
+            for part in split(below,0,144):
+                if len(part)>=3:
+                    poly([(x,z,elevation(x,z)+height) for x,z in part],col)
     r=width/2
     for i in range(len(path)-1):
-        with surface('gravel'):
-            strip(i,-r-1,r+1,.016,'#958b72')
+        # Morningside Road is paved to its edges and has no painted lines.
+        if path is not morning:
+            with surface('gravel'):
+                strip(i,-r-1,r+1,.016,'#958b72')
         with surface('asphalt'):
             strip(i,-r,r,.05,'#62615e')
-        if i<(2 if path is morning else 4): continue
+        if path is not avenue or i<4: continue
         for l,c in [(-r+.38,'#d2cabb'),(0,'#c49c48'),(r-.38,'#d2cabb')]:
             strip(i,l,l+.11,.069,c)
+
+
+def raised_lot():
+    # Fine steps across the bank, coarse ones over the level ground.
+    alongs = [-45,-42,-39,-36,-33,-30,-27,-25,-23,-21,-18,-15,-12,-10,-8,-7.2,-6.4,-4,-2,0,2.3,4.6,5.4,6.2,8,10,11.5,13,15,18,21,24.5,25.5,26.5]
+    offs = [4.6,5.2,5.7,6.5,7.3,8.2,9,11,13,14,16,18,20,22,24,27,31,35,38,40,42,46,51,56,61,66]
+    paved = [(70,95),(85,80),(102,66),(124,82),(137,143),(104,130)]
+    def inside(x,z):
+        return sum((b>z)!=(d>z) and x>a+(z-b)*(c-a)/(d-b) for (a,b),(c,d) in zip(paved,paved[1:]+paved[:1]))%2
+    for a,b in zip(alongs,alongs[1:]):
+        for o,p in zip(offs,offs[1:]):
+            ring = [lane(k,q+(setback(k) if q<12 else 0)) for k,q in ((a,o),(a,p),(b,p),(b,o))]
+            if not any(lot(*q)>0 for q in ring): continue
+            mid,off = (a+b)/2,(o+p)/2
+            tar = inside(*lane(mid,off)) and mid<4.6 and (off>8.2 or -6.4<mid)
+            points = [(x,z,elevation(x,z)+.015) for x,z in ring]
+            with surface('asphalt' if tar else 'meadow'):
+                color = '#57585a' if tar else rng.choice(['#667a3c','#5c7138','#708246'])
+                poly([points[0],points[1],points[2]],color)
+                poly([points[0],points[2],points[3]],color)
+    # Long grass on the face of the bank.
+    for _ in range(420):
+        a,o = rng.uniform(-41,25),rng.uniform(5.8,8.1)
+        if -8<a<6.2: continue
+        x,z = lane(a,o+setback(a))
+        if lot(x,z)>.1: plant('grass',x,z,elevation(x,z)-.04,rng.uniform(.18,.46))
 
 
 def on_bridge(x,z):
@@ -203,22 +278,30 @@ def build():
     poly([(345,452,57.27),(600,460,126.12),(614,635,-.7),(253,486,-.7)],'#395842')
     road(avenue,8.6)
     road(morning,6.5)
+    road(orchard,4.6)
     # Graded shop forecourts and footpath around the bend.
-    for ring in [[(70,95),(85,80),(102,66),(124,82),(137,143),(104,130)],
-                 [(37,117),(66,97),(74,107),(65,131),(47,127)]]:
+    raised_lot()
+    # Pavement under the cars parked on both sides of the lane.
+    with surface('asphalt'):
+        for ring in [[(-50,2),(-50,7),(-27,7),(-23,5.7),(-8,5.7),(26,5.6),(28,3)],[(-5,-3),(10,-3),(9,-5.8),(-4,-5.8)]]:
+            poly([(*lane(a,o),3.014) for a,o in ring],'#57585a')
+    for ring in [[(70,95),(85,80),(102,66),(124,82),(124,112),(113,135),(104,130)],
+                 [(37,117),(66,97),(74,107),(65,131),(58.5,128.5),(52.6,121),(45,118)]]:
         with surface('asphalt'):
             poly([(x,z,3.012) for x,z in ring],'#57585a')
     # Parallel bays by the eastern and southern edges of the paved forecourt.
-    for x,z,angle,style,color in [(103,92,.43,'sedan','#556976'),(106,87,.54,'suv','#af4833'),
-                                  (94,111,.42,'pickup','#f4ebd1'),(90,114,.7,'sedan','#255d5a'),
+    for x,z,angle,style,color in [(107.6,94.7,.6,'sedan','#556976'),(110.5,91.5,.66,'suv','#af4833'),
+                                  (95.5,111,.6,'pickup','#f4ebd1'),(93.4,107.6,.6,'sedan','#255d5a'),
                                   (116,95,.51,'suv','#9aa29b'),(124,104,.54,'sedan','#654545')]:
-        build_vehicle(x,z,3.02,angle,style,color)
-        box(x+2.8*cos(angle),z+2.8*sin(angle),3.115,.18,2.1,.18,'#978b73',angle)
+        build_vehicle(x,z,elevation(x,z)+.02,angle,style,color)
+        box(x+2.8*cos(angle),z+2.8*sin(angle),elevation(x,z)+.115,.18,2.1,.18,'#978b73',angle)
+    # Log curbs along the top of the bank, where the lot ends.
     for i in range(7):
-        x,z=79+i*2.4,109+i*2
-        beam((x,z,3.12),(x+1.88,z+1.58,3.12),.19,'#8b7355')
+        ends=[(x,z,elevation(x,z)+.13) for x,z in (lane(k,8.6+setback(k)) for k in (-34+i*2.7,-31.7+i*2.7))]
+        beam(*ends,.19,'#8b7355')
         for t in (.15,.85):
-            cone(x+t*1.88,z+t*1.58,3.02,.125,.12,.39,'#755942')
+            x,z,h=(p+(q-p)*t for p,q in zip(*ends))
+            cone(x,z,h-.12,.125,.12,.39,'#755942')
     finish('Tidal rock and village roads')
     # Distant timber on the north and east slopes has a much simpler silhouette.
     for _ in range(6400):
@@ -235,7 +318,7 @@ def build():
         if green(x,z):
             plant('shrub',x,z,elevation(x,z),rng.uniform(.65,2.3))
     for x,z,h in [(9,70,11),(48,66,13),(54,72,9),(67,78,12),(82,70,11),
-                 (90,58,14),(121,86,12),(125,91,10),(79,141,7),(113,150,12)]:
+                 (90,58,14),(121,86,12),(125,91,10),(77.6,131.5,9),(113,150,12)]:
         plant('arbutus' if x in (9,67,79,121) else 'douglas',x,z,elevation(x,z)-.1,h)
     # Shrubby road verges with grass, golden seed heads and red-flowering currant.
     for _ in range(1100):
@@ -273,14 +356,15 @@ def build():
                         return (a+.22*k,b,y-3.1-.32*k-(1.8+k)*t*(1-t))
                     for j in range(10):
                         beam(service(j/10),service((j+1)/10),.027,'#393929')
-    for x,z in [(75,99),(98,120),(87,85),(117,142),(81,122),(60,92)]:
-        box(x,z,3.29,1.4,1.4,.56,'#68543e')
-        for y in (3.09,3.30,3.51):
-            box(x,z,y,1.44,1.44,.045,'#917357')
+    for x,z in [(75,99),(97.9,114.6),(87,85),(118.6,136.2),(81,120.5),(60,92)]:
+        h=elevation(x,z)
+        box(x,z,h+.29,1.4,1.4,.56,'#68543e')
+        for y in (.09,.30,.51):
+            box(x,z,h+y,1.44,1.44,.045,'#917357')
         for i in range(10):
             u,v=x+rng.uniform(-.54,.54),z+rng.uniform(-.54,.54)
-            plant('shrub',u,v,3.45,rng.uniform(.35,.6))
-            plant('bloom',u,v,3.75,rng.uniform(.21,.56))
+            plant('shrub',u,v,h+.45,rng.uniform(.35,.6))
+            plant('bloom',u,v,h+.75,rng.uniform(.21,.56))
     # Shrubs between the forest and shoulder. Keep pedestrian sight lines clear.
     for _ in range(270):
         x,z=rng.choice([(rng.uniform(70,114),rng.uniform(131,159)),
@@ -289,7 +373,7 @@ def build():
         if dist(x,z,morning)<5 or dist(x,z,shore)<3 or z>.6*x+92:continue
         if any(hypot(x-u,z-v)<7 for u,v in [(86,134),(121,151),(133,118)]):continue
         if rng.random()<.08:tree(x,z,rng.uniform(6,12))
-        else:plant('shrub',x,z,2.92,rng.uniform(1.2,3.7))
+        else:plant('shrub',x,z,elevation(x,z)-.08,rng.uniform(1.2,3.7))
     for _ in range(280):
         x,z=rng.uniform(39,100),rng.uniform(30,96)
         if x<52 and z>61 or x<55 and z>66 or dist(x,z,avenue)<5:continue
@@ -303,9 +387,10 @@ def build():
         plant('shrub',x,z,elevation(x,z)-.12,rng.uniform(.75,3.6))
     for _ in range(46):
         x,z=rng.uniform(96.2,99),rng.uniform(72,76)
-        plant('shrub',x,z,2.92,rng.uniform(.4,1.35))
-        plant('bloom',x,z,3.46,rng.uniform(.2,.42))
+        plant('shrub',x,z,elevation(x,z)-.08,rng.uniform(.4,1.35))
+        plant('bloom',x,z,elevation(x,z)+.46,rng.uniform(.2,.42))
     shore_detail()
+    planting[:] = [record for record in planting if record[0]=='arbutus' or not clear(record)]
     finish('Village streetscape')
 
 
@@ -350,8 +435,8 @@ def backdrop():
                 w=size*.29
                 poly([(x-dx*w,z-dz*w,h-5),(x,z,h+size),(x+dx*w,z+dz*w,h-5)],rng.choice(colors))
     finish("Distant ridges")
-    for x,z,w,d,a,c in [(133,118,11,7,.44,'#b78659'),(86,134,10,6,1.94,'#705e60'),
-                         (121,151,10,6,-1.05,'#b59260'),(133,51,8,7,.25,'#917664'),
+    for x,z,w,d,a,c in [(132.4,119.6,11,6.2,.58,'#b78659'),
+                         (133,51,8,7,.25,'#917664'),
                          (132,-64,10,7,-.46,'#b26f48'),(95,-44,15,12,.65,'#a58061'),
                          (-125,-81,19,11,.08,'#b5a585')]:
         cottage(x,z,w,d,a,c)

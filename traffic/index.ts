@@ -22,13 +22,13 @@ const garage: [Vehicle, string][] = [
 ];
 const ceiling = 330;
 
-// The road down the hill and around the shops, from fulford/coast.py. A house
-// closes the way beyond, so cars turn around in the open lot beside the road.
+// The road down the hill and around the shops, from fulford/coast.py. The
+// lane beyond is lined with parked cars, so traffic turns in the lot by the willow.
 const harbour = (kind: string, path: Point[]): Road => ({ kind, path: path.map(([x, z]) => [east + x, south + z]) });
 export const fulfordRoads = [
   harbour('tertiary', [[-236, -115.5], [-165, -114], [-48, -105], [-3, -118], [22, -130], [49, -141], [81, -132], [113, -70], [119, -55], [125, -41], [128, -20],
-    [126, 4], [118, 28], [112, 42], [94, 64], [80, 80.5], [71.5, 91], [69.8, 95.5], [70, 99.5], [72.6, 104], [77.6, 108.5], [81.8, 111.9], [86.9, 117], [92, 122], [101.5, 130.3]]),
-  harbour('loop', [[101.5, 130.3], [107, 134], [113, 136.2], [118.5, 134.5], [121, 129.5], [119.5, 124], [114.5, 121.5], [109.5, 122.8], [106, 126], [101.5, 130.3]]),
+    [126, 4], [118, 28], [112, 42], [94, 64], [80, 80.5], [71.5, 91], [69.8, 95.5], [70, 99.5], [72.6, 104], [77.6, 108.5], [81.8, 111.9], [86.9, 117], [91.6, 122.6], [101.5, 130.3]]),
+  harbour('loop', [[101.5, 130.3], [104.2, 133.7], [106.9, 135.1], [109.7, 134.2], [111.7, 131.9], [112.1, 128.8], [110.4, 126.3], [107.5, 125.7], [104.7, 127.4], [101.5, 130.3]]),
 ];
 
 function glow(size: number, falloff: (u: number, v: number) => number) {

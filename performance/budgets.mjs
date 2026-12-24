@@ -6,10 +6,12 @@ const limits = {
 };
 const defaults = { bytes: 1_000_000, triangles: 50_000, primitives: 42, maxSide: 2048, pixels: 4_194_304 };
 const exceptions = new Map(Object.entries({
-  '/fulford.glb': { bytes: 5_160_840, triangles: 233_456 },
+  // The village, its wharf and Morningside Road.
+  '/fulford.glb': { bytes: 6_250_000, triangles: 262_000 },
   '/assets/Ketch-world.glb': { bytes: 4_133_740, triangles: 114_480, maxSide: 4096 },
   '/assets/Pilothouse-world.glb': { bytes: 1_677_700 },
-  // Every small fitting around the marina and Moby's, in one file.
+  // Every small fitting around the marina and Moby's, in one file. Fulford's own
+  // file has the same built name and is far below these limits.
   '/assets/fittings.glb': { bytes: 1_400_000, triangles: 90_000 },
   '/assets/rescue-launch-map.glb': { bytes: 1_777_152, triangles: 65_949 },
   '/assets/george.glb': { bytes: 13_898_304, triangles: 300_000, maxSide: 4096, pixels: 37_748_736 },
