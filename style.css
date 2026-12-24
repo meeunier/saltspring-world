@@ -226,18 +226,10 @@ ui-segmented-control-item[data-checked] { color: white; }
 }
 #open-directory svg { flex: none; width: 20px; height: 20px; }
 #open-directory i { font-style: normal; }
-#dock #create-ai {
-  width: auto;
-  padding: 0 16px;
-  background: var(--color-primary);
-  color: white;
-}
-@media (hover: hover) { #dock #create-ai:hover { background: var(--color-primary-hover); } }
 /* A place view swaps the contents of the bar, never its size. */
 #dock > div { flex: 1; min-width: 0; }
-#dock:has(> div:not([hidden])) > :is(#open-directory, #create-ai, #ride),
-body:is(.roaming, :has(#build-card:not([hidden]))) #dock > :not(#more-button),
-body:has(#spot-card:not([hidden])) #create-ai { display: none; }
+#dock:has(> div:not([hidden])) > :is(#open-directory, #ride),
+body:is(.roaming, :has(#build-card:not([hidden]))) #dock > :not(#more-button) { display: none; }
 body:is(.roaming, :has(#build-card:not([hidden]))) #dock { width: 56px; }
 /* The dots turn into a cross while the panel is open. */
 #more-button path {
@@ -328,10 +320,9 @@ ui-segmented-control:has(:focus-visible)::before { transition: none; }
   line-height: 1.2;
   white-space: nowrap;
 }
-/* Find and Build are in the dock until a place or a preview takes it over. */
+/* Find is in the dock until a place or a preview takes it over. */
 body:not(.roaming):has(#shore-nav[hidden]):has(#fuel-nav[hidden]):has(#build-card[hidden]) .away { display: none; }
 .roaming #island { display: none; }
-.full { position: absolute; clip-path: inset(50%); }
 /* "Share" gives way to "Copied". The status sits over the button, not inside
    it, so it is announced and stays out of the button's name. */
 .share { display: grid; }
@@ -1163,25 +1154,6 @@ body.touch-walk #walk-pad { display: block; }
   min-height: 44px;
   font-size: 1.25rem;
   color: #5c1f16;
-}
-#help-panel .chat-setting {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
-  min-height: 52px;
-  border-bottom: 1px solid #15364c22;
-}
-#help-panel #chat-app {
-  position: static;
-  opacity: 1;
-  color: var(--color-primary);
-  font: 500 16px var(--font-sans);
-  width: auto;
-  min-height: 44px;
-  appearance: auto;
-  background: transparent;
-  border: none;
 }
 
 #camera-steps {

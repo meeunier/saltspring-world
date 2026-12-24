@@ -77,7 +77,6 @@
       <small class="walk-hint">WASD to walk · Drag to look</small>
       <nav id="dock" aria-label="Map controls">
         <button id="open-directory" class="find" aria-label="Find a place" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6" /></svg><span>Find<i> a place</i></span></button>
-        <button id="create-ai" data-open-chat><span>Build in ChatGPT</span></button>
         <button id="ride" aria-label="Ride" title="Ride"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0m14 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0M5 16l4-8h7l3 8M9 8l4 8 3-8-1-3h3M7 6h4" /></svg></button>
         <div id="shore-nav" hidden>
           <button id="leave-shore" title="Back to marina" aria-label="Back to marina">
@@ -131,7 +130,6 @@
         <label class="tide">Tide <input id="tide" type="range" min="0" max="100" value="55" /></label>
         <div class="actions">
           <button class="find away"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6" /></svg><span>Find</span></button>
-          <button class="away" data-open-chat><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg><span class="full">Build in ChatGPT</span><span aria-hidden="true">Build</span></button>
           <button id="island"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></svg><span>Island</span></button>
           <div class="share"><output id="view-share-status"></output><button id="share-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg><span>Share</span></button></div>
           <button id="help-button" popovertarget="help-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 7.5a4.5 4.5 0 0 1 8.9.8c0 3.4-4.5 3.5-4.5 6.4M12 19.5h.01" /></svg><span>Help</span></button>
@@ -150,9 +148,6 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
         </a>
         <a class="about-link" href="/make.html">How to add something to the island</a>
-        <label class="chat-setting">Chat app
-          <select id="chat-app"><option>ChatGPT</option><option>Claude</option><option>Grok</option></select>
-        </label>
         <dl>
           <dt>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -161,14 +156,7 @@
             </svg>
             Pin a spot
           </dt>
-          <dd>Right-click or press and hold the map. You can share the pin or add something there.</dd>
-          <dt>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12v9M12 12 4 7.5" />
-            </svg>
-            Build in chat
-          </dt>
-          <dd>Press and hold a spot, then tap Build. Send the prepared message so your chat knows where to put your idea. Describe it in your own words. Tap the link in the reply to see your version. Only people with the link can see your changes.</dd>
+          <dd>Right-click or press and hold the map. You can share the pin or report a correction.</dd>
           <dt>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3v12m0-12-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
@@ -228,14 +216,13 @@
           </div>
           <button id="spot-dismiss" type="button" class="icon-action" aria-label="Remove pin" title="Remove pin"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
-        <div style="margin-top:8px;font-size:14px;line-height:1.35">What would you add or change here? Describe it in chat or share a photo you have permission to use.</div>
+        <div style="margin-top:8px;font-size:14px;line-height:1.35">Notice something wrong or missing here? Tell Antoine, or copy the link to share this spot.</div>
         <div class="share-actions">
-          <button id="spot-create" class="share-primary" type="button" data-open-chat><span>Build in ChatGPT</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+          <button type="button" id="spot-correct" class="share-primary">Report a correction</button>
           <button id="spot-copy-link" type="button" class="icon-action" aria-label="Copy spot link" title="Copy spot link"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-2 2.2-2.2a4.25 4.25 0 0 1 6 6L17 13m-4 4-2.2 2.2a4.25 4.25 0 0 1-6-6L7 11"/></svg></button>
           <button id="spot-native-share" type="button" class="icon-action" aria-label="Share spot" title="Share spot" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg></button>
           <output id="spot-share-status" class="share-status" aria-live="polite"></output>
         </div>
-        <button type="button" id="spot-correct">Report a correction</button>
         <div id="spot-fallback" class="share-fallback" hidden>
           <label for="spot-url-input">Copy link</label>
           <input id="spot-url-input" type="text" readonly spellcheck="false" aria-label="Shareable spot link" />

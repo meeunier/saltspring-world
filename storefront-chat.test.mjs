@@ -185,10 +185,9 @@ test('malformed, out-of-bounds, oversized, or injection-like #build links are re
   }
 });
 
-test('index.html wires storefront chat UI while preserving all existing spot and view share elements', () => {
+test('index.html keeps design previews and corrections without a chat launcher while preserving all existing spot and view share elements', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   for (const id of [
-    'spot-create',
     'build-error',
     'build-error-text',
     'build-error-dismiss',
@@ -204,6 +203,8 @@ test('index.html wires storefront chat UI while preserving all existing spot and
   ]) {
     assert.ok(html.includes(`id="${id}"`), `index.html must include #${id}`);
   }
+  // Links made in a chat still open. The map no longer launches one.
+  assert.doesNotMatch(html, /data-open-chat|chat-app|ChatGPT|chatgpt\.com|claude\.ai|grok\.com/);
 });
 
 test('review links keep sign lettering, title punctuation and exact part positions', () => {
