@@ -1,6 +1,5 @@
 import { mapRenderer } from './gpu/preference';
 import { buildWorldUrl } from './world/codec';
-import { connectChat, mapPrompt } from './chat-handoff.ts';
 import { personalWorld } from './personal-world';
 import { wheelInput, type WheelPreference } from './wheel';
 import { rememberMap, constrained } from './network/connection';
@@ -373,7 +372,6 @@ async function start() {
   const spotSubtitle = get('#spot-subtitle');
   const spotNativeShare = get<HTMLButtonElement>('#spot-native-share');
   const spotCopyLink = get<HTMLButtonElement>('#spot-copy-link');
-  const spotCreate = get<HTMLButtonElement>('#spot-create');
   const spotStatus = get<HTMLOutputElement>('#spot-share-status');
   const spotFallback = get('#spot-fallback');
   const spotUrlInput = get<HTMLInputElement>('#spot-url-input');
@@ -397,7 +395,6 @@ async function start() {
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   spotNativeShare.hidden = !canNativeShare;
   let activeSpot: SpotAnchor | undefined;
-  let activeSpotStorefront: { storefront: StorefrontContext; localHit: LocalPoint } | undefined;
   let activeBuild: MountedStorefrontBuild | undefined;
   let sharedViewActive = false;
   let sharedZoom = 1;
@@ -521,8 +518,6 @@ async function start() {
     if (!storefrontMatch && anchor.frame === 'world') {
       storefrontMatch = resolveStorefrontAtWorldPoint(new T.Vector3(anchor.x, anchor.y, anchor.z), terrain.ground);
     }
-    activeSpotStorefront = storefrontMatch;
-    spotCreate.hidden = anchor.frame === 'boat';
     if (storefrontMatch) {
       spotTitle.textContent = storefrontMatch.storefront.name;
       spotSubtitle.textContent = storefrontMatch.storefront.address;
@@ -553,7 +548,6 @@ async function start() {
   function clearSpotPin(cleanHash = true) {
     if (!activeSpot && spotCard.hidden && spotPin.hidden) return;
     activeSpot = undefined;
-    activeSpotStorefront = undefined;
     spotBoatTrack = undefined;
     spotPin.hidden = true;
     spotPin.classList.remove('dropping');
@@ -738,28 +732,6 @@ async function start() {
       syncMapControls();
     },
   });
-  connectChat(() => {
-    heldKeys.clear();
-    walkPad.reset();
-    const shop = activeSpot ? activeSpotStorefront?.storefront :
-      shore && !adjustedOverview ? getStorefrontContext(shore.key, terrain.ground) : undefined;
-    const pin = activeSpot ? buildLiveShareUrl(true) : undefined;
-    if (shop) return mapPrompt(location.href, { shop, hit: activeSpotStorefront?.localHit }, pin);
-    // The centre ray at the dock hits the deck. Start in the adjoining
-    // channel for this view. An explicit pin always takes precedence.
-    if (!activeSpot && !adjustedOverview && (shore?.key === 'fulford-docks' || shore?.key === 'fulford' || (!shore && current === 'fulford'))) {
-      return mapPrompt(location.href, { point: {x: 3563.8, y: 0, z: 9904.8}, water: true, name: 'Fulford Harbour' });
-    }
-    const level = -2.65 + Number(slider.value) * 0.032;
-    const hit = activeSpot ?? pickVisibleSpot(pose.r >= 4200 ? island.wide : scene, camera, 0, 0, level, canvas.height)?.anchor;
-    const point = hit && hit.frame !== 'boat' ? hit : renderedTarget;
-    const water = hit?.frame === 'tide' || ((!hit || hit.frame === 'boat') && island.ground(point.x, point.z) <= level);
-    const nearFulford = Math.hypot(point.x - east, point.z - south) < 750;
-    return mapPrompt(location.href, {
-      point: { x: point.x, y: water ? 0 : hit?.frame === 'world' ? point.y : island.ground(point.x, point.z), z: point.z },
-      water, name: nearFulford ? 'Fulford Harbour' : 'Salt Spring Island',
-    }, pin);
-  }, () => showBuildError('Move closer to the island and try again.'));
   get('#spot-dismiss').onclick = () => clearSpotPin(true);
   get('#build-dismiss').onclick = () => clearPreview(true);
   get('#build-submit').onclick = () => openReview(false);

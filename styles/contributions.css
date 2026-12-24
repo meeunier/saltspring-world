@@ -201,7 +201,6 @@ dialog.build-dialog::backdrop {
   }
 }
 @media (max-width: 374px) {
-  #spot-card .share-primary svg { display: none; }
   #experience :is(#spot-card, #build-card, .build-dialog) .share-actions { gap: 7px; }
   #experience :is(#spot-card, #build-card, .build-dialog) .share-actions :is(button, a) { font-size: 13px; padding-inline: 7px; }
   #experience .spot-titles strong { font-size: 17px; }
@@ -289,6 +288,5 @@ body:has([data-netlify-deploy-id] iframe[title="Netlify Drawer"]) #experience :i
 #build-card button { flex: none; height: 44px; font-size: 14px; }
 #build-submit { background: var(--quiet); padding: 0 15px; border-radius: 16px; }
 #build-dismiss { width: 44px; }
-#spot-correct { display:block; background:transparent; color:inherit; margin:8px auto 0; padding:10px; font:inherit; text-decoration:underline; text-underline-offset:3px; border:none; cursor:pointer }
 #review-note { font:inherit; font-size:16px; color:inherit; padding:10px; width:100%; border:1px solid var(--rule); border-radius:10px; resize:vertical }
 #build-submit-status { overflow-wrap:anywhere }
