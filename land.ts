@@ -243,7 +243,7 @@ export async function buildLandscape(
     const u = 5.9 - pastRoad(0, z + 2.9), v = ground(u, z + 2.9);
     nearby.shrub(x + 1.9, ground(x + 1.9, z) + 0.3, z, 2.83, 1.7, 3.1, pick(['#33472b', '#46572f', '#55502f']), i);
     nearby.box(x, y + 0.3, z, 0.2, 0.95, 0.2, '#5f574f');
-    nearby.box((x + u) / 2, (y + v) / 2 + 0.6, z + 1.45, 0.12, 0.24, 3, '#766e65', Math.atan2(u - x, 2.9), Math.atan2(y - v, 2.9));
+    if (i < 19) nearby.box((x + u) / 2, (y + v) / 2 + 0.6, z + 1.45, 0.12, 0.24, 3, '#766e65', Math.atan2(u - x, 2.9), Math.atan2(y - v, 2.9));
   }
   for (let i = 0; i < 18; i++) {
     const x = -86 + i * 1.41,

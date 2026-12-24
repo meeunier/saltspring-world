@@ -158,15 +158,10 @@ k.into('floats', () => {
     });
   });
 
-  // Seagulls claim the pile caps. A heron keeps the quiet finger to itself.
-  for (const i of [1, 4, 13, 22, 37, 60]) if (piles[i]) {
-    const h = Math.imul((i * 71 + 9) ^ 0x9e3779b9, 0x85ebca6b);
-    let x = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-    const drop = (((x ^ (x >>> 16)) >>> 0) / 4294967296) * 0.55;
-    gull(piles[i].x, 3.735 - drop, piles[i].z, i * 2.1);
-  }
+  // A heron keeps the quiet finger to itself.
   const quiet = marinaFloats.find(([, , width], i) => i > 6 && width < 1);
-  heron(quiet[1][0], 0.706, quiet[1][1], 2.3);
+  const [[ax, az], [bx, bz]] = quiet, inset = 0.4 / Math.hypot(bx - ax, bz - az);
+  heron(bx - (bx - ax) * inset, 0.706, bz - (bz - az) * inset, 2.3);
 
   // Dock shed, beside the walk past the foot of the ramp.
   k.at(main[0][0], 0, main[0][1], mainYaw, () => k.at(shedAt.across, 0, shedAt.along, 0, () => {
@@ -215,6 +210,16 @@ k.into('floats', () => {
   // The dinghy sign stands at the first pier by the ramp.
   const [sx, sz] = pierFrame(piers.E).point(1.9, 0.68);
   signpost(sx, 0.706, sz, 1.5, 'dinghy', 0.5, 1.5);
+});
+
+// Seagulls claim the pile caps, which stay put while the floats ride the tide.
+k.into('gulls', () => {
+  for (const i of [1, 4, 13, 22, 37, 60]) if (piles[i]) {
+    const h = Math.imul((i * 71 + 9) ^ 0x9e3779b9, 0x85ebca6b);
+    let x = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    const drop = (((x ^ (x >>> 16)) >>> 0) / 4294967296) * 0.55;
+    gull(piles[i].x, 3.735 - drop, piles[i].z, i * 2.1);
+  }
 });
 
 // The ramp frame starts at the hinge. y = 0 is its deck.
@@ -336,13 +341,14 @@ k.into('shore', () => {
     k.box('enamel', 0, h / 2 + 0.12, 0, w - 0.09, h - 0.12, d - 0.09, '#cfcfc7', { soot: 0 });
     for (const s of [-1, 1]) {
       for (let i = 0; i < 17; i++) k.slab('enamel', s * (w / 2 - 0.035), h / 2 + 0.12, -d / 2 + 0.27 + i * 0.2725, 0.036, h - 0.26, 0.15, i % 5 === 2 ? '#d5d1c4' : paint, { bevel: 0.016, soot: 0 });
-      for (const [v, t] of [[0.17, 0.16], [h + 0.08, 0.11]]) k.box('enamel', s * (w / 2 - 0.02), v, 0, 0.09, t, d, '#c6c6be');
+      for (const [v, t] of [[0.115, 0.27], [h + 0.08, 0.11]]) k.box('enamel', s * (w / 2 - 0.02), v, 0, 0.09, t, d, '#c6c6be');
       for (const t of [-1, 1]) {
         k.box('enamel', s * (w / 2 - 0.05), h / 2 + 0.1, t * (d / 2 - 0.05), 0.13, h, 0.13, '#c9c9c1', { soot: 0 });
-        for (const v of [0.14, h + 0.08]) k.box('enamel', s * (w / 2 - 0.05), v, t * (d / 2 - 0.05), 0.17, 0.13, 0.17, '#a9a79e');
+        for (const v of [0.05, h + 0.08]) k.box('enamel', s * (w / 2 - 0.05), v, t * (d / 2 - 0.05), 0.17, 0.13, 0.17, '#a9a79e');
       }
     }
     k.box('enamel', 0, h + 0.12, 0, w - 0.06, 0.03, d - 0.06, '#c4c3ba');
+    for (const t of [-1, 1]) k.box('enamel', 0, 0.09, t * (d / 2 - 0.05), w - 0.1, 0.22, 0.08, '#b9b8b0');
     // Cargo doors face the yard.
     for (const s of [-1, 1]) {
       k.slab('enamel', s * 0.55, h / 2 + 0.12, -d / 2 - 0.005, 1.07, h - 0.3, 0.05, paint, { bevel: 0.01, soot: 0 });

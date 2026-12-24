@@ -162,7 +162,7 @@ test('the streamed fittings follow the docks, the ramp and the yard', async () =
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const root = (await io.read(fileURLToPath(new URL('./marina/fittings.glb', import.meta.url)))).getRoot();
-  assert.deepEqual(root.listNodes().map((n) => n.getName()).sort(), ['floats', 'gangway', 'pub', 'ramp', 'shore']);
+  assert.deepEqual(root.listNodes().map((n) => n.getName()).sort(), ['floats', 'gangway', 'gulls', 'pub', 'ramp', 'shore']);
   const known = ['aluminumRail', 'dockPlanks', 'enamel', 'galvanizedHardware', 'glow', 'leaf', 'matte', 'mesh', 'neon', 'pedestalBody', 'signs'];
   assert.deepEqual(root.listMaterials().map((m) => m.getName()).sort(), known);
   // Rebuild the file after moving a pedestal: node marina/build-fittings.mjs

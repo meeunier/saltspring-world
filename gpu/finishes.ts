@@ -97,7 +97,6 @@ function planks(mat: T.MeshStandardNodeMaterial, key: string, custom?: T.Node<'v
   mat.normalNode = normalMap(vec3(packed.rg, z.add(1).mul(0.5)), uniform(mat.normalScale));
   mat.roughnessNode = packed.b.mul(mat.roughness).clamp(0.04, 1);
   if (mat.userData.packedSurfaceContract === 'nxyr-perforated') {
-    mat.metalnessNode = mix(mat.metalness, 0.06, smoothstep(0.58, 0.84, packed.b));
     mat.aoNode = mix(1, 0.34, smoothstep(0.62, 0.88, packed.b));
   }
 }
