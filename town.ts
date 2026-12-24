@@ -277,7 +277,7 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
           float grain=mix(mix(soilSample.g,soilSample.r,green),soilSample.b,bank);
           // Fine crushed stone along the guest lane. Fade into the
           // broad gravel sample before the pebbles become subpixel.
-          float court=length(ground-vec2(12.,-240.));
+          float court=min(length(ground-vec2(12.,-240.)),length(ground-vec2(-112.,-146.))+9.);
           if(court<34. && vViewPosition.z<28.){
             float chips=texture2D(soil,ground*.83+fine.gb*.033).g;
             float weight=path*(1.-smoothstep(19.,34.,court))*(1.-smoothstep(10.,28.,vViewPosition.z));

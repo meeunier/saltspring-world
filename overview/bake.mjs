@@ -6,6 +6,7 @@ import { pane } from '../downtown/mouats-glass';
 import { fleet } from '@boat-catalog/map-fleet';
 import { buildLandscape } from '../land';
 import { buildDocks, featuredBoats } from '../marina';
+import { marinaOutline } from '../marina/outline';
 import { decodeGrid } from '../terrain/grid';
 import { estateRoads } from '../hastings/drive';
 import { drives, segments } from '../roads/network';
@@ -33,7 +34,7 @@ function sample({ axis, heights, n }, compact) {
 export async function bake(raw, town, compact) {
   const docks = new T.Group(),
     scene = new T.Scene();
-  const harbour = buildDocks(docks);
+  const harbour = buildDocks(docks, false, marinaOutline);
   // Boxes stand for the buildings beyond this many metres. They also cast baked shade.
   const land = await buildLandscape(scene, decodeGrid(raw), town, compact ? 100 : 200);
   await harbour.aircraft;

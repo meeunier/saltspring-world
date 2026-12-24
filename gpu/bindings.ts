@@ -19,7 +19,7 @@ export type Finish =
   | { type: 'otter-eye'; light: Channel<number> }
   | { type: 'otter-drop' | 'otter-nose' }
   | { type: 'sash'; light: Color }
-  | { type: 'facade'; baked: Texture; wood: Texture; sky: Texture; phase: Channel<number> }
+  | { type: 'facade'; baked: Texture; wood: Texture; sky: Texture; phase: Channel<number>; yard: number }
   | {
       type: 'fulford';
       kind: string;

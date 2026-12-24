@@ -19,7 +19,11 @@ import {
 } from './marina/surfaces.ts';
 import { unpackOverview } from './overview/codec.ts';
 import { packOverview } from './overview/plugin.mjs';
+import { dockFittings } from './marina/sites.ts';
 import { pickVisibleSpot } from './spot-share.ts';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 
 async function loadMarinaModule() {
   const build = await rolldown({
@@ -118,21 +122,55 @@ test('dock deck UVs orient five vertical boards across each float at metric plan
   const nor = deckMesh.geometry.attributes.normal;
   const uv = deckMesh.geometry.attributes.uv;
 
-  let minU = Infinity,
-    maxU = -Infinity,
-    minV = Infinity,
-    maxV = -Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    if (nor.getY(i) < 0.9) continue; // top face only
-    minU = Math.min(minU, uv.getX(i));
-    maxU = Math.max(maxU, uv.getX(i));
-    minV = Math.min(minV, uv.getY(i));
-    maxV = Math.max(maxV, uv.getY(i));
+  const { tileAlongMetres, tileAcrossMetres, boardPitchMetres } = MARINA_SURFACE_CONTRACT.dockPlanks;
+  // Every board is one quad: a fifth of the texture along the float, with the grain running across it.
+  const tops = [];
+  for (let i = 0; i < pos.count; i++) if (nor.getY(i) > 0.9) tops.push(i);
+  const boards = [];
+  for (let i = tops.length % 4; i < tops.length; i += 4) boards.push(tops.slice(i, i + 4));
+  const laid = boards.filter((board) => new Set(board.map((i) => uv.getX(i).toFixed(4))).size === 2 &&
+    Math.abs(Math.max(...board.map((i) => pos.getZ(i))) - Math.min(...board.map((i) => pos.getZ(i))) - boardPitchMetres) < 1e-4);
+  assert.equal(laid.length, Math.floor(10 / boardPitchMetres));
+  const tones = new Set();
+  for (const board of laid) {
+    const span = (get) => Math.max(...board.map(get)) - Math.min(...board.map(get));
+    assert.ok(Math.abs(span((i) => uv.getX(i)) - boardPitchMetres / tileAlongMetres) < 1e-4);
+    assert.ok(Math.abs(span((i) => uv.getY(i)) - 3.08 / tileAcrossMetres) < 1e-4);
+    tones.add(deckMesh.geometry.attributes.color.getX(board[0]).toFixed(3));
   }
-  const expectedU = 10 / MARINA_SURFACE_CONTRACT.dockPlanks.tileAlongMetres;
-  const expectedV = 3.08 / MARINA_SURFACE_CONTRACT.dockPlanks.tileAcrossMetres;
-  assert.ok(Math.abs(maxU - minU - expectedU) < 1e-4, `U span ${maxU - minU} != ${expectedU}`);
-  assert.ok(Math.abs(maxV - minV - expectedV) < 1e-4, `V span ${maxV - minV} != ${expectedV}`);
+  assert.ok(tones.size > 20, 'boards should weather individually');
+});
+
+test('piles and pedestals stand clear of every walkway', () => {
+  const { piles, pedestals } = dockFittings(marinaFloats);
+  assert.ok(piles.length > 60 && pedestals.length > 30);
+  const depth = ({ x, z }, [[ax, az], [bx, bz], width]) => {
+    const length = Math.hypot(bx - ax, bz - az), u = (bx - ax) / length, v = (bz - az) / length;
+    const along = (x - ax) * u + (z - az) * v, across = Math.abs((x - ax) * v - (z - az) * u);
+    return Math.min(along, length - along, width / 2 - across);
+  };
+  for (const pile of piles) for (const float of marinaFloats) assert.ok(depth(pile, float) < -0.2, `pile at ${pile.x}, ${pile.z}`);
+  // A pedestal stands just inside the edge of one float and leaves the middle open.
+  for (const pedestal of pedestals) {
+    const depths = marinaFloats.map((float) => depth(pedestal, float)).filter((d) => d > 0);
+    assert.equal(depths.length, 1, `pedestal at ${pedestal.x}, ${pedestal.z}`);
+    assert.ok(depths[0] < 0.3);
+  }
+});
+
+test('the streamed fittings follow the docks, the ramp and the yard', async () => {
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const root = (await io.read(fileURLToPath(new URL('./marina/fittings.glb', import.meta.url)))).getRoot();
+  assert.deepEqual(root.listNodes().map((n) => n.getName()).sort(), ['floats', 'gangway', 'gulls', 'pub', 'ramp', 'shore']);
+  const known = ['aluminumRail', 'dockPlanks', 'enamel', 'galvanizedHardware', 'glow', 'leaf', 'matte', 'mesh', 'neon', 'pedestalBody', 'signs'];
+  assert.deepEqual(root.listMaterials().map((m) => m.getName()).sort(), known);
+  // Rebuild the file after moving a pedestal: node marina/build-fittings.mjs
+  const floats = root.listNodes().find((n) => n.getName() === 'floats');
+  const [scale] = floats.getScale(), [ox, , oz] = floats.getTranslation();
+  const body = floats.getMesh().listPrimitives().find((p) => p.getMaterial().getName() === 'pedestalBody').getAttribute('POSITION');
+  const at = Array.from({ length: body.getCount() }, (_, i) => body.getElement(i, [])).map(([x, , z]) => [x * scale + ox, z * scale + oz]);
+  for (const { x, z } of dockFittings(marinaFloats).pedestals) assert.ok(at.some(([u, v]) => Math.hypot(u - x, v - z) < 0.3));
 });
 
 test('each outer junction has one upper deck for the depth buffer', () => {

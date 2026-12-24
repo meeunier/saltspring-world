@@ -27,9 +27,9 @@ def faces(names):
             if hexcode in ('68838c','48616a','34515c'): continue # replaced by one pane
             kind=0
             if hexcode in ('253844','213844','4c5f66','536881','a2b3b3'): kind=3
-            elif hexcode in ('775d50','635449','4a4c49') and max(sizes)>1: kind=1
-            elif hexcode in ('fbf6e4','988b72','b29f88','ccc6b7','e6e5da','c0c6c0'):kind=2
-            elif hexcode in ('323735','283337','c4cdca','647578'):kind=4
+            elif hexcode in ('775d50','635449','4a4c49','6f6a62') and max(sizes)>1: kind=1
+            elif hexcode in ('fbf6e4','988b72','b29f88','ccc6b7','e6e5da','c0c6c0','d2d5d1'):kind=2
+            elif hexcode in ('323735','283337','c4cdca','647578','aeb6ba','59646a'):kind=4
             for axis in range(3):
                 a,b=(axis+1)%3,(axis+2)%3
                 if kind==1 and axis==1:

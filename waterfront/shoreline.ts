@@ -1,6 +1,12 @@
 import * as T from 'three';
-import { gradeEstate } from '../hastings/layout';
+import { gradeEstate } from '../hastings/layout.ts';
 import type { Grid } from '../terrain/grid';
+
+const { lerp, smoothstep } = T.MathUtils;
+
+// Upper Ganges Road runs above the marina lot and comes down to meet it at the
+// driveway by the shops. Metres east of its centre line at a given point.
+export const pastRoad = (x: number, z: number) => x + 135.8 + Math.max(0, z + 129) * 0.408;
 
 // Grade the local terrain before sampling it for roads, buildings or trees.
 export function gradeShoreline({ axis, heights, n }: Grid) {
@@ -25,20 +31,25 @@ export function gradeShoreline({ axis, heights, n }: Grid) {
     if (j <= 0) return -151;
     const [a, b] = bank[j - 1],
       [c, d] = bank[j];
-    return T.MathUtils.lerp(b, d, (x - a) / (c - a));
+    return lerp(b, d, (x - a) / (c - a));
   }
   for (let row = 0; row < n; row++)
     for (let col = 0; col < n; col++) {
       const x = axis[col],
         z = axis[row];
-      const idx = row * n + col;
-      heights[idx] = Math.round(gradeEstate(x, z, heights[idx] / 10) * 10);
-      if (x < -143 || x > -50 || z < -244 || z > -115) continue;
-      const edge = Math.min(x + 143, -50 - x, z + 244, -115 - z);
-      const dist = z - topOfBank(x);
       const i = row * n + col;
-      const grade = T.MathUtils.lerp(40, Math.min(heights[i], 5), T.MathUtils.smoothstep(dist, 0, 7));
-      heights[i] = Math.round(T.MathUtils.lerp(heights[i], grade, T.MathUtils.smoothstep(edge, 0, 9)));
+      let h = Math.round(gradeEstate(x, z, heights[i] / 10) * 10);
+      const edge = Math.min(x + 143, -50 - x, z + 244, -115 - z);
+      if (edge >= 0) {
+        const dist = z - topOfBank(x);
+        const grade = lerp(40, Math.min(h, 5), smoothstep(dist, 0, 7));
+        h = lerp(h, grade, smoothstep(edge, 0, 9));
+      }
+      if (x > -165 && x < -115 && z > -186 && z < -88) {
+        const level = 40 + 21 * smoothstep(z, -186, -148) * (1 - smoothstep(z, -106, -88));
+        h = Math.max(h, lerp(level, h, smoothstep(pastRoad(x, z), 5.4, 9.6)));
+      }
+      heights[i] = Math.round(h);
     }
   // The curved launch ramp east of the pub follows the outside edge of the cove.
   const slip = new T.CatmullRomCurve3([

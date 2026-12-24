@@ -6,10 +6,10 @@
 //     * Color: sRGB RGB albedo.
 //     * Surface: Linear RGB where R = OpenGL tangent-space Normal X (0..255 -> -1..+1),
 //       G = OpenGL tangent-space Normal Y (+Y up), B = linear perceptual roughness (0..1).
-// - Gangway perforated tread (marina/gangway-tread-color.webp + marina/gangway-tread-surface.webp):
+// - Gangway moulded grating (marina/gangway-tread-color.webp + marina/gangway-tread-surface.webp):
 //     * Color: sRGB RGB albedo.
 //     * Surface: Linear RGB where R = Normal X, G = Normal Y, B = roughness.
-//       (High roughness > 0.65 marks recessed hole voids & seam grooves for metallic masking.)
+//       (Roughness above 0.8 marks the open cells and panel joints.)
 // - Aluminum rails (marina/aluminum-rail-surface.webp):
 //     * Linear RGB where R = Normal X, G = Normal Y, B = roughness.
 // - Rusted steel pilings (marina/piling-rust-color.webp + marina/piling-rust-surface.webp):
@@ -187,92 +187,36 @@ async function buildGangwayTread(outSize = 1024) {
   const colorRaw = Buffer.alloc(ss * ss * 3);
   const roughRaw = new Float32Array(ss * ss);
 
-  // Staggered punched marine traction-tread hole grid: 40 cols x 44 rows per panel tile
-  // (~28 mm pitch, crisp anti-slip raised collar, mipmap-safe down to distant views).
-  const cols = 40;
-  const rows = 44;
-  const holeRadius = 0.265;
-  const rimOuter = 0.42;
-
+  // Moulded fibreglass grating: 38 mm square cells with gritty warm grey bars.
+  // One tile is one 1.14 x 1.216 m panel, 30 x 32 cells.
+  const cols = 30;
+  const rows = 32;
   for (let y = 0; y < ss; y++) {
-    const v = y / ss; // along gangway panel (0..1 = 1.22 m)
-    const seamDist = Math.min(v, 1 - v); // transverse 4-ft panel seam at v=0
-    const inSeamGroove = seamDist < 0.0042;
-    const inFlange = seamDist < 0.026;
-
+    const v = y / ss;
     for (let x = 0; x < ss; x++) {
-      const u = x / ss; // across gangway (0..1 = 1.13 m)
+      const u = x / ss;
       const idx = y * ss + x;
+      // Distance from the nearest bar, in cells. Bars are 0.2 to 0.23 cells to each side.
+      const cx = Math.abs(((u * cols) % 1) - 0.5), cy = Math.abs(((v * rows) % 1) - 0.5);
+      const cell = hash2(Math.floor(u * cols), Math.floor(v * rows), 61);
+      const open = smoothstep(0, 0.07, 0.285 - Math.max(cx, cy) - 0.03 * smoothstep(0.2, 0.3, Math.min(cx, cy)));
+      const joint = Math.min(Math.min(u, 1 - u) * 1.14, Math.min(v, 1 - v) * 1.216);
+      const gap = 1 - smoothstep(0.0015, 0.0035, joint);
+      const grit = tileNoise(u, v, 512, 512, 907) - 0.5;
+      const patches = (tileFbm(u, v, 3, 3, 4, 919) - 0.5) * 0.45;
+      const algae = smoothstep(0.02, 0.24, tileFbm(u, v, 5, 4, 4, 977) - 0.5);
+      const scuff = smoothstep(0.08, 0.26, tileFbm(u, v, 9, 14, 3, 953) - 0.5);
 
-      // Fine longitudinal brushed mill-finish aluminum + broad subtle sheet roll sheen.
-      const brush = tileNoise(u, v, 320, 28, 901) * 0.65 + tileNoise(u, v, 640, 56, 907) * 0.35 - 0.5;
-      const sheet = tileFbm(u, v, 4, 4, 3, 919) - 0.5;
-      const walkWear = 1 - smoothstep(0.08, 0.48, Math.abs(u - 0.5));
-
-      let h = 0.5 + brush * 0.016 + sheet * 0.012;
-      let baseVal = 0.78 + brush * 0.032 + sheet * 0.042 + walkWear * 0.032;
-      let rough = 0.36 - walkWear * 0.055 + sheet * 0.045 - brush * 0.025;
-
-      if (inFlange) {
-        // Solid panel edge flange + recessed joint bevel + countersunk rivets.
-        const groove = 1 - smoothstep(0.002, 0.0056, seamDist);
-        const flangeLip = smoothstep(0.0042, 0.009, seamDist) * (1 - smoothstep(0.021, 0.026, seamDist));
-        h += flangeLip * 0.055 - groove * 0.44;
-        baseVal = baseVal * (1 - groove * 0.72) + flangeLip * 0.028;
-        rough = clamp(rough + groove * 0.55, 0.22, 0.94);
-
-        // Countersunk stainless rivets along the flange (8 across the 1.13 m tile).
-        const rivetCols = 8;
-        const rx = ((u * rivetCols) % 1) - 0.5;
-        const rv = seamDist - 0.015;
-        const rDist = Math.hypot(rx / rivetCols, rv);
-        if (rDist < 0.0062) {
-          const dome = 1 - smoothstep(0.0, 0.0056, rDist);
-          const ring = smoothstep(0.0036, 0.0052, rDist) * (1 - smoothstep(0.0052, 0.0062, rDist));
-          h += dome * 0.14 - ring * 0.065;
-          baseVal = baseVal * (1 - ring * 0.36) + dome * 0.08;
-          rough = clamp(0.22 + ring * 0.45, 0.18, 0.88);
-        }
-      } else {
-        // Staggered rows of punched marine grating perforations.
-        const vPerf = (v - 0.026) / (1 - 0.052);
-        const rowF = vPerf * rows;
-        const rowIdx = Math.floor(rowF);
-        const stagger = (rowIdx & 1) * 0.5;
-        const colF = u * cols + stagger;
-
-        const fx = colF - Math.floor(colF) - 0.5;
-        const fy = rowF - rowIdx - 0.5;
-        const dist = Math.hypot(fx, fy * (1.22 / 1.13) * (cols / rows));
-
-        const holeMask = 1 - smoothstep(holeRadius - 0.048, holeRadius + 0.048, dist);
-        const rimProfile =
-          smoothstep(holeRadius - 0.008, holeRadius + 0.068, dist) *
-          (1 - smoothstep(holeRadius + 0.068, rimOuter, dist));
-
-        h += rimProfile * 0.13 - holeMask * 0.62;
-
-        // Bright brushed aluminum catch on raised lip; deep shadowed interior in hole.
-        const lipBright = rimProfile * 0.082;
-        baseVal = (baseVal + lipBright) * (1 - holeMask * 0.74) + 0.13 * holeMask;
-        rough = clamp(rough - rimProfile * 0.085 + holeMask * 0.58, 0.24, 0.94);
-      }
-
-      if (inSeamGroove) {
-        baseVal *= 0.42;
-        rough = 0.92;
-      }
-
-      heightField[idx] = h;
-      roughRaw[idx] = rough;
-
-      // Cool silver-grey marine aluminum albedo.
-      const coolR = clamp(baseVal * 0.965, 0, 1);
-      const coolG = clamp(baseVal * 0.985, 0, 1);
-      const coolB = clamp(baseVal * 1.015, 0, 1);
-      colorRaw[idx * 3] = clampByte(coolR * 255);
-      colorRaw[idx * 3 + 1] = clampByte(coolG * 255);
-      colorRaw[idx * 3 + 2] = clampByte(coolB * 255);
+      const bar = 0.545 + grit * 0.13 + patches * 0.17 + scuff * 0.05;
+      const depth = 0.15 + cell * 0.07;
+      const shade = (bar * (1 - open) + depth * open) * (1 - gap * 0.7);
+      heightField[idx] = 0.55 + grit * 0.05 * (1 - open) - open * 0.42 - gap * 0.3;
+      // Foot traffic polishes the tops. The cells stay dark and matt.
+      roughRaw[idx] = clamp((0.66 - scuff * 0.24 + grit * 0.2 - patches * 0.18) * (1 - open) + 0.93 * open + gap * 0.3, 0.32, 0.95);
+      const green = algae * (0.4 + 0.6 * (1 - open)) * 0.05;
+      colorRaw[idx * 3] = clampByte(shade * (1.02 - green) * 255);
+      colorRaw[idx * 3 + 1] = clampByte(shade * (0.965 + green * 0.15) * 255);
+      colorRaw[idx * 3 + 2] = clampByte(shade * (0.86 - green * 1.1) * 255);
     }
   }
 
@@ -399,5 +343,6 @@ async function buildPilingRust(srcDir, size = 512) {
 }
 
 const src = process.argv[2];
-if (!src) throw new Error('Usage: node marina/build-surfaces.mjs <source-directory> (see marina/README.md)');
-await Promise.all([buildDockPlanks(src), buildGangwayTread(), buildAluminumRail(), buildPilingRust(src)]);
+// The grating and brushed aluminium are procedural. Timber and rust also need
+// the downloaded sources: node marina/build-surfaces.mjs <source-directory>
+await Promise.all([buildGangwayTread(), buildAluminumRail(), ...(src ? [buildDockPlanks(src), buildPilingRust(src)] : [])]);

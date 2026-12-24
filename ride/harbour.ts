@@ -3,6 +3,7 @@ import { extents } from '../boats/extents.ts';
 import { field } from '../boats/field.ts';
 import { harbourFloats } from '../boats/harbour-floats.ts';
 import { marinaFloats } from '../boats/salt-spring.ts';
+import { shedFloat } from '../marina/sites.ts';
 import { tenders } from '../boats/tenders.ts';
 import type { Pose } from './journey.ts';
 
@@ -57,7 +58,7 @@ const line = (x: number, z: number, u: number, v: number, half: number) => box(x
 
 export function solids(): Box[] {
   return [
-    ...[...marinaFloats, ...harbourFloats].map(([[x, z], [u, v], width]) => line(x, z, u, v, width / 2)),
+    ...[...marinaFloats, shedFloat, ...harbourFloats].map(([[x, z], [u, v], width]) => line(x, z, u, v, width / 2)),
     ...jetties.flatMap(([x, z, u, v]) => [line(x, z, u, v, 0.8), line(u, v, u - 9, v - 6, 0.8)]),
     line(257.5, 592, 232, 762, 9),
     // The other pilings stand within their floats.

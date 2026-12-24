@@ -7,7 +7,7 @@ import { sidewalks } from './roads/sidewalks';
 import { hotelCourt } from './downtown/hotel-layout';
 import { terrainNormals } from './terrain/normals';
 import { loadTerrain } from './terrain/load';
-import { gradeShoreline } from './waterfront/shoreline';
+import { gradeShoreline, pastRoad } from './waterfront/shoreline';
 import { forestTree } from './vegetation/forest';
 import { plantSurvey, surveyed } from './vegetation/surveyed';
 import { inStall, stallPaint, within } from './downtown/parking';
@@ -84,7 +84,7 @@ export async function buildLandscape(
     vertices.setXYZ(i, x, h, z);
     const [u, v] = uv(x, z);
     coords.setXY(i, u, v);
-    let tint = h < 1.3 ? sand : yard ? gravel : meadow ? lawn : town ? villageGreen : r < 340 ? grass : forest;
+    let tint = h < 1.3 ? sand : yard && x > -125 ? gravel : meadow ? lawn : town ? villageGreen : r < 340 ? grass : forest;
     if (meadow) {
       const distance = Math.hypot(x + 92, z + 373);
       tint = meadowTint.copy(tint).lerp(pasture, 1 - T.MathUtils.smoothstep(distance, 12, 33));
@@ -226,7 +226,8 @@ export async function buildLandscape(
     const x = -125 + random() * 74,
       z = -239 + random() * 67;
     if (z > 0.96 * (x + 110) - 225 && z > -232) continue;
-    nearby.tree(x, ground(x, z) - 0.33, z, 10 + random() * 16, true);
+    // Tall firs stand behind Moby's.
+    nearby.tree(x, ground(x, z) - 0.33, z, 10 + random() * 16, true, false, x > -103 ? 'douglas' : undefined);
   }
   for (const [x, z, h] of [
     [-62, -184, 13],
@@ -235,9 +236,15 @@ export async function buildLandscape(
     [-84, -203, 13],
     [-54, -178, 12],
   ])
-    nearby.tree(x, ground(x, z) - 0.27, z, h, true, false, x === -62 || x === -54 ? 'arbutus' : 'douglas');
-  for (let i = 0; i < 20; i++)
-    nearby.shrub(-126.3, 4.68, -169 + i * 0.78, 2.83, 2.44, 1.95, pick(['#3a522f', '#547339', '#55692c']), i);
+    nearby.tree(x, ground(x, z) - 0.27, z, h, true, false, x === -54 ? 'arbutus' : 'douglas');
+  // Brush covers the bank between the road and the marina lot, below a timber guardrail.
+  for (let i = 0; i < 20; i++) {
+    const z = -169 + i * 2.9, x = 5.9 - pastRoad(0, z), y = ground(x, z);
+    const u = 5.9 - pastRoad(0, z + 2.9), v = ground(u, z + 2.9);
+    nearby.shrub(x + 1.9, ground(x + 1.9, z) + 0.3, z, 2.83, 1.7, 3.1, pick(['#33472b', '#46572f', '#55502f']), i);
+    nearby.box(x, y + 0.3, z, 0.2, 0.95, 0.2, '#5f574f');
+    if (i < 19) nearby.box((x + u) / 2, (y + v) / 2 + 0.6, z + 1.45, 0.12, 0.24, 3, '#766e65', Math.atan2(u - x, 2.9), Math.atan2(y - v, 2.9));
+  }
   for (let i = 0; i < 18; i++) {
     const x = -86 + i * 1.41,
       z = topOfBank(x) - 0.6;

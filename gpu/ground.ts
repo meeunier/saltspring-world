@@ -91,7 +91,7 @@ fn garden(col:vec3f,site:vec3f,d:f32,gardenUV:vec2f,shade:f32,s:vec3f,chips:f32,
     let green=grass*(1.-path);
     let bank=1.-smoothstep(2.5,4.,site.y);
     var grain=mix(mix(s.g,s.r,green),s.b,bank);
-    let court=length(site.xz-vec2f(12.,-240.));
+    let court=min(length(site.xz-vec2f(12.,-240.)),length(site.xz-vec2f(-112.,-146.))+9.);
     grain+=path*(1.-smoothstep(19.,34.,court))*(1.-smoothstep(10.,28.,d))*(chips-.5)*1.64;
     result*=mix(vec3f(1.),vec3f(.78,.82,.86),green);
     result*=mix(vec3f(1.),vec3f(.67,.69,.53),4.*path*green);

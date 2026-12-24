@@ -3,6 +3,8 @@ import { car as parkedCar } from '../downtown/car';
 import * as T from 'three';
 import { Front, iron, silver, sphere, hoop, cedar, navy, white } from './front';
 
+const blue = '#3b6690', metal = '#aeb6ba', shingles = '#6f6a62';
+
 function scooter(m: Front, x: number, z: number, colour: string) {
   const black = '#232831';
   for (const k of [-1, 1]) {
@@ -36,10 +38,10 @@ function arcade(
   side: 'west' | 'north' | 'south' | 'east',
 ) {
   const m = new Front(scene, '126 Upper Ganges – ' + side, x, 4.025, z, angle);
-  const shingle = '#766456',
-    trim = '#344563',
+  const shingle = '#6a6156',
+    trim = side === 'east' ? '#e6e5da' : blue,
     stone = ['#6d6460', '#99836d', '#61584d', '#a69a82'];
-  m.box(0, 1.7, -0.54, w, 3.4, 1.08, '#bbb4a1');
+  m.box(0, 1.7, -0.54, w, 3.4, 1.08, side === 'east' ? blue : '#d8d4c6');
   const depth = 1.04,
     height = 1.79;
   const tiles = new T.BufferGeometry(),
@@ -64,13 +66,13 @@ function arcade(
   sheet.width = 1536;
   sheet.height = 192;
   const c = sheet.getContext('2d')!;
-  c.fillStyle = '#594942';
+  c.fillStyle = '#4d463e';
   c.fillRect(0, 0, sheet.width, 192);
   for (let i = 0; i < 12; i++) {
     let u = -i * 3;
     for (let j = 0; u < 1536; j++) {
       const size = 11 + Math.round(6 * Math.cos(i + j * 53.83));
-      c.fillStyle = ['#796b5e', '#8b7b6c', '#998675', '#71685e', '#938272'][
+      c.fillStyle = ['#6f675c', '#7f776a', '#8c8374', '#625c53', '#7a7a63'][
         (j * 13 + i * 3 + Math.floor(j * i * 0.43)) % 5
       ];
       c.fillRect(u, i * 16, size - 0.9, 15);
@@ -89,19 +91,23 @@ function arcade(
   for (let j = 0; j < posts; j++) {
     const u = ((j + 0.5) / posts - 0.5) * w,
       bay = w / posts;
-    if (side === 'north' && j === 0) m.glass(u, 1.957, 0.03, bay - 0.72, 0.92, white, 3);
-    else if (side === 'north' || side === 'east' || side === 'west' || j === 0) {
+    // The corner unit is blue board and batten with white sash windows.
+    if (side === 'east') {
+      if (j !== 2) m.glass(u, 1.72, 0.03, 1.12, 1.16, trim, 2);
+      else m.box(u, 1.12, 0.05, 1, 2.2, 0.08, trim);
+    } else if (side === 'north' && j === 0) m.glass(u, 1.957, 0.03, bay - 0.72, 0.92, white, 3);
+    else if (side === 'north' || side === 'west' || j === 0) {
       m.glass(u, 1.418, 0.03, bay - 0.509, 2.586, trim, 3);
       if (j % 2 === 0) m.box(u + 0.39, 1.128, 0.243, 0.04, 0.525, 0.052, silver);
-    } else {
-      m.glass(u - 0.655, 1.854, 0.044, bay - 1.874, 1.184, trim, 2);
+    } else if (j < 3) {
+      m.glass(u - 0.655, 1.854, 0.044, bay - 1.874, 1.184, '#e6e5da', 2);
       m.glass(u + 1.672, 1.232, 0.067, 1.125, 2.413, trim, 1);
     }
   }
   for (let j = 0; j <= posts; j++) {
     const x = (j / posts - 0.5) * (w - 0.36);
     if (side === 'north' && j === 1) continue;
-    if (side === 'south' && j > 0) continue;
+    if ((side === 'south' && j > 0) || side === 'east') continue;
     for (let i = 0; i < 22; i++) {
       m.box(x, 0.067 + i * 0.143, 0.074, 0.482, 0.138, 0.389, stone[(i * 7 + j) % 4]);
       m.box(
@@ -116,9 +122,9 @@ function arcade(
     }
   }
   if (side === 'south') {
-    m.box(7.492, 1.531, 0.05, 4.894, 3.007, 0.019, '#506e8a');
-    m.box(8.759, 1.637, 0.208, 1.815, 1.492, 0.139, white);
-    m.glass(8.759, 1.637, 0.311, 1.495, 1.27, trim, 1);
+    m.box(6.4, 1.531, 0.05, 7.2, 3.007, 0.03, blue);
+    m.glass(8.6, 1.72, 0.09, 1.5, 1.2, '#e6e5da', 2);
+    m.glass(5.1, 1.72, 0.09, 1.5, 1.2, '#e6e5da', 2);
   }
   if (side === 'south' || side === 'north') {
     const u = side === 'north' ? 1.45 : -5.89;
@@ -145,6 +151,19 @@ function arcade(
   if (side === 'west') {
     m.board(-7.832, 2.802, 0.286, 1.697, 0.398, 'SCOOTER RENTALS', '#ded2b7', '#9e3533');
     m.planter(-8.927, 0, 0.608, 0.351);
+  }
+  if (side === 'east') {
+    m.box(0, 1.531, 0.04, w, 3.007, 0.03, blue);
+    // A small white picket deck in front of the corner unit.
+    m.box(0, 0.1, 0.95, w, 0.2, 1.7, '#8a7868');
+    for (let i = 0; i < 40; i++) {
+      const u = -w / 2 + 0.11 + i * 0.225;
+      if (Math.abs(u - 1.1) > 0.62) m.box(u, 0.66, 1.76, 0.09, 0.86, 0.03, white);
+    }
+    for (const y of [0.42, 0.92]) {
+      m.box(-2.04, y, 1.735, 4.9, 0.07, 0.04, white);
+      m.box(3.12, y, 1.735, 2.72, 0.07, 0.04, white);
+    }
   }
   m.finish();
 }
@@ -188,20 +207,20 @@ function north(scene: T.Scene) {
 
 function paintShop(scene: T.Scene) {
   const m = new Front(scene, '122 Upper Ganges', -123, 4.046, -161.61, -Math.PI / 2);
-  const trim = '#384947';
-  m.box(0, 1.872, -9.664, 13.35, 3.765, 19.328, '#bac1ba');
+  const trim = blue;
+  m.box(0, 1.872, -9.664, 13.35, 3.765, 19.328, metal);
   for (let j = 0; j < 79; j++) {
     const x = (j - 39) * 0.169;
     const h = 6.68 - 0.452 * Math.abs(x);
-    m.box(x, h / 2, -9.69, 0.17, h, 19.358, '#abb2ae');
+    m.box(x, h / 2, -9.69, 0.17, h, 19.358, metal);
     m.box(x, 1.823, 0.031, 0.171, 3.655, 0.102, trim);
-    m.box(x, h / 2, 0.086, 0.025, h, 0.04, '#697572');
+    m.box(x, h / 2, 0.086, 0.025, h, 0.04, '#c4cdca');
   }
   for (const k of [-1, 1]) {
-    m.box(3.498 * k, 5.194, -9.654, 7.83, 0.177, 20.21, '#80705c', 0, 0, -k * 0.425);
-    m.box(3.498 * k, 5.151, 0.462, 7.89, 0.22, 0.157, '#c2c4b7', 0, 0, -k * 0.425);
+    m.box(3.498 * k, 5.194, -9.654, 7.83, 0.177, 20.21, shingles, 0, 0, -k * 0.425);
+    m.box(3.498 * k, 5.151, 0.462, 7.89, 0.22, 0.157, trim, 0, 0, -k * 0.425);
     for (let j = 0; j < 25; j++)
-      m.box(3.498 * k, 5.29, -19.5 + j * 0.821, 7.819, 0.018, 0.041, '#97816a', 0, 0, -k * 0.425);
+      m.box(3.498 * k, 5.29, -19.5 + j * 0.821, 7.819, 0.018, 0.041, '#7d776d', 0, 0, -k * 0.425);
   }
   m.glass(0, 5.017, 0.119, 1.42, 0.827, trim, 1);
   m.glass(-2.12, 1.587, 0.117, 3.374, 1.522, trim, 2);
@@ -219,8 +238,22 @@ function paintShop(scene: T.Scene) {
     c.font = 'bold 74px Arial';
     c.fillText('Benjamin Moore', 153, 109, 442);
   });
-  // Opposite gable and roller door on the marina side.
-  for (let j = 0; j < 18; j++) m.box(0, 0.12 + 0.213 * j, -19.392, 4.36, 0.196, 0.069, '#d5d9d1');
+  // The marina gable has a tall sliding door on an overhead track, and a
+  // white side door with a small ramp.
+  for (const k of [-1, 1]) m.box(3.498 * k, 5.151, -19.77, 7.89, 0.22, 0.157, trim, 0, 0, -k * 0.425);
+  m.box(-0.9, 2.2, -19.46, 5.6, 4.1, 0.09, metal);
+  m.box(-0.9, 4.34, -19.52, 10.4, 0.13, 0.16, '#c4cdca');
+  for (const x of [-3.7, 1.9]) m.box(x, 2.2, -19.52, 0.12, 4.1, 0.05, trim);
+  m.box(-0.9, 0.34, -19.53, 5.6, 0.38, 0.04, '#e6e5da');
+  m.box(4.4, 1.3, -19.43, 1.2, 2.2, 0.1, trim);
+  m.box(4.4, 1.27, -19.5, 0.98, 2.06, 0.06, '#e6e5da');
+  m.box(4.4, 0.12, -20.3, 1.15, 0.07, 1.7, '#8a7868', 0, -0.13);
+  // Two small windows look over the yard to the water.
+  for (const z of [-8.2, -11.4]) {
+    m.box(6.72, 2.3, z, 0.08, 0.82, 1.22, '#e6e5da');
+    m.box(6.75, 2.3, z, 0.06, 0.66, 1.06, '#253844');
+  }
+  for (const [x, z] of [[6.7, 0], [6.7, -19.35], [-6.7, -19.35]]) m.box(x, 1.85, z, 0.2, 3.7, 0.2, trim);
   m.finish();
   const n = new Front(scene, 'Pacific Paint & More', -113.33, 4.046, -168.33, Math.PI);
   for (let j = 0; j < 118; j++) n.box(-9.57 + j * 0.164, 1.786, 0.018, 0.025, 3.574, 0.046, '#969f9b');
@@ -300,21 +333,17 @@ function parking(scene: T.Scene) {
       );
     }
   }
-  for (let j = 0; j < 7; j++) lot.box(-128.29, 0.694, -169.8 + j * 2.472, 0.184, 1.388, 0.185, cedar);
-  for (const y of [0.557, 1.146]) lot.box(-128.29, y, -162.43, 0.129, 0.138, 14.901, cedar);
   car(-99.36, -180.99, 1.451, '#465663');
-  // Leave an empty bay and the aisle between the office and paint shop open.
+  // A storage container takes the bay nearest the office. Leave the aisle between the office and paint shop open.
   const { x, z, yaw, spacing } = guestLot;
-  for (let i = -2; i <= 2; i++) {
+  for (let i = -2; i < 0; i++) {
     const u = x + i * spacing * Math.cos(yaw),
       v = z - i * spacing * Math.sin(yaw);
-    lot.box(u, -0.012, v, 0.084, 0.024, 5.42, '#e7e3cd', yaw);
-    if (i === 2 || i === 0) continue;
     car(
       u + 0.5 * spacing * Math.cos(yaw),
       v - 0.5 * spacing * Math.sin(yaw),
       yaw,
-      i === -2 ? '#465663' : i === -1 ? '#d3d7d4' : '#8d4435',
+      i === -2 ? '#465663' : '#d3d7d4',
       i === -2,
     );
   }

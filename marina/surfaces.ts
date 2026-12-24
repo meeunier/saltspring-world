@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { outerFloats, pierWidth, rubRailWidth, type Float } from '../boats/salt-spring.ts';
+import { approach, dockFittings, hingeAt, levelSpan, rampFoot, rampSpan, shedFloat, walkway } from './sites.ts';
 import type { Point } from '../model.ts';
 
 // Texture & UV contract for Salt Spring Marina's relightable PBR surfaces.
@@ -15,8 +16,8 @@ export const MARINA_SURFACE_CONTRACT = {
   gangwayTread: {
     colorMap: 'gangway-tread-color',
     surfaceMap: 'gangway-tread-surface',
-    tileAcrossMetres: 1.13,
-    tileAlongMetres: 1.22,
+    tileAcrossMetres: 1.14,
+    tileAlongMetres: 1.216,
   },
   aluminumRail: {
     surfaceMap: 'aluminum-rail-surface',
@@ -29,10 +30,7 @@ export const MARINA_SURFACE_CONTRACT = {
   },
 } as const;
 
-export const MARINA_GANGWAY_HINGE = [-94, 3.78, -129] as const;
-export const MARINA_GANGWAY_SPAN = [33, 38] as const;
-
-type UVMode = 'plank-deck' | 'plank-rail' | 'gangway-tread' | 'aluminum-rail' | 'pontoon';
+type UVMode = 'plank-deck' | 'plank-rail' | 'gangway-tread' | 'aluminum-rail';
 
 // Pure deterministic hash isolated from model.ts's global random() sequence.
 function hash01(n: number) {
@@ -48,8 +46,8 @@ export function createCoastalEnvMap() {
   const data = new Uint8Array(w * h * 4);
   const sunDir = new T.Vector3(-0.82, 0.84, 0.59).normalize();
   const dir = new T.Vector3();
-  const skyZenith = new T.Color('#4d92c9');
-  const skyHorizon = new T.Color('#d7eaf5');
+  const skyZenith = new T.Color('#7f9fb8');
+  const skyHorizon = new T.Color('#d3dde2');
   const shoreBand = new T.Color('#425b51');
   const waterHorizon = new T.Color('#306473');
   const waterDeep = new T.Color('#132c36');
@@ -102,7 +100,7 @@ export function createPackedSurfaceMaterial(options: {
   envMap: T.Texture;
   envMapIntensity: number;
   vertexColors?: boolean;
-  maskMetalByRoughness?: boolean;
+  openCells?: boolean;
 }) {
   const mat = new T.MeshStandardMaterial({
     color: options.color,
@@ -114,10 +112,9 @@ export function createPackedSurfaceMaterial(options: {
     vertexColors: options.vertexColors ?? false,
   });
 
-  const cacheKey = options.maskMetalByRoughness ? 'marina-packed-nxyr-perforated' : 'marina-packed-nxyr';
+  const cacheKey = options.openCells ? 'marina-packed-nxyr-perforated' : 'marina-packed-nxyr';
   mat.customProgramCacheKey = () => cacheKey;
-  mat.userData.packedSurfaceContract = options.maskMetalByRoughness ? 'nxyr-perforated' : 'nxyr';
-  mat.userData.baseEnvMapIntensity = options.envMapIntensity;
+  mat.userData.packedSurfaceContract = options.openCells ? 'nxyr-perforated' : 'nxyr';
 
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
@@ -134,17 +131,6 @@ export function createPackedSurfaceMaterial(options: {
         `,
       )
       .replace(
-        '#include <metalnessmap_fragment>',
-        options.maskMetalByRoughness
-          ? `
-          float metalnessFactor = metalness;
-          #ifdef USE_NORMALMAP_TANGENTSPACE
-            metalnessFactor = mix( metalness, 0.06, smoothstep( 0.58, 0.84, marinaPackedRough ) );
-          #endif
-          `
-          : '#include <metalnessmap_fragment>',
-      )
-      .replace(
         '#include <normal_fragment_maps>',
         `
         #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -156,7 +142,7 @@ export function createPackedSurfaceMaterial(options: {
         `,
       );
 
-    if (options.maskMetalByRoughness) {
+    if (options.openCells) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <aomap_fragment>',
         `
@@ -182,7 +168,6 @@ export type MarinaMaterialSet = {
   pilingRust: T.MeshStandardMaterial;
   pilingCap: T.MeshStandardMaterial;
   pedestalBody: T.MeshStandardMaterial;
-  pedestalTrim: T.MeshStandardMaterial;
   envMap: T.DataTexture;
   setLightPhase: (phase: number) => void;
 };
@@ -199,22 +184,22 @@ export function createMarinaMaterials(): MarinaMaterialSet {
     vertexColors: true,
   });
   const gangwayTread = createPackedSurfaceMaterial({
-    color: '#bfc5c9',
+    color: '#8c8478',
     roughness: 1.0,
-    metalness: 0.78,
-    normalScale: 1.25,
+    metalness: 0,
+    normalScale: 1.1,
     envMap,
-    envMapIntensity: 0.92,
+    envMapIntensity: 0.3,
     vertexColors: true,
-    maskMetalByRoughness: true,
+    openCells: true,
   });
   const aluminumRail = createPackedSurfaceMaterial({
-    color: '#eef1f0',
-    roughness: 0.92,
-    metalness: 0.34,
+    color: '#d3d5d2',
+    roughness: 0.86,
+    metalness: 0.42,
     normalScale: 0.42,
     envMap,
-    envMapIntensity: 0.82,
+    envMapIntensity: 0.74,
     vertexColors: true,
   });
   const galvanizedHardware = createPackedSurfaceMaterial({
@@ -226,14 +211,13 @@ export function createMarinaMaterials(): MarinaMaterialSet {
     envMapIntensity: 1.05,
   });
   const pontoon = new T.MeshStandardMaterial({
-    color: '#4f585a',
-    roughness: 0.76,
+    color: '#23282a',
+    roughness: 0.7,
     metalness: 0.04,
     envMap,
     envMapIntensity: 0.25,
     vertexColors: true,
   });
-  pontoon.userData.baseEnvMapIntensity = 0.25;
 
   const pilingRust = createPackedSurfaceMaterial({
     color: '#6b4736',
@@ -251,26 +235,17 @@ export function createMarinaMaterials(): MarinaMaterialSet {
     envMap,
     envMapIntensity: 0.45,
   });
-  pilingCap.userData.baseEnvMapIntensity = 0.45;
 
   const pedestalBody = createPackedSurfaceMaterial({
-    color: '#ecece4',
-    roughness: 0.88,
-    metalness: 0.18,
-    normalScale: 0.28,
+    color: '#b3b6b5',
+    roughness: 0.62,
+    metalness: 0.55,
+    normalScale: 0.34,
     envMap,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.85,
   });
-  const pedestalTrim = new T.MeshStandardMaterial({
-    color: '#343c41',
-    roughness: 0.54,
-    metalness: 0.3,
-    envMap,
-    envMapIntensity: 0.5,
-  });
-  pedestalTrim.userData.baseEnvMapIntensity = 0.5;
 
-  const envMats = [
+  const materials = {
     dockPlanks,
     gangwayTread,
     aluminumRail,
@@ -279,30 +254,18 @@ export function createMarinaMaterials(): MarinaMaterialSet {
     pilingRust,
     pilingCap,
     pedestalBody,
-    pedestalTrim,
-  ];
+  };
+  const reflections = Object.values(materials).map((mat) => [mat, mat.envMapIntensity] as const);
   let lastPhase = NaN;
   const setLightPhase = (phase: number) => {
     if (Math.abs(phase - lastPhase) < 0.005) return;
     lastPhase = phase;
     const scale =
       phase <= 1 ? T.MathUtils.lerp(1.0, 0.56, phase) : T.MathUtils.lerp(0.56, 0.14, Math.min(1, phase - 1));
-    for (const mat of envMats) mat.envMapIntensity = (mat.userData.baseEnvMapIntensity as number) * scale;
+    for (const [mat, intensity] of reflections) mat.envMapIntensity = intensity * scale;
   };
 
-  return {
-    dockPlanks,
-    gangwayTread,
-    aluminumRail,
-    galvanizedHardware,
-    pontoon,
-    pilingRust,
-    pilingCap,
-    pedestalBody,
-    pedestalTrim,
-    envMap,
-    setLightPhase,
-  };
+  return { ...materials, envMap, setLightPhase };
 }
 
 // Stream packed PBR WebP maps asynchronously without blocking first paint; failures leave fallback PBR active.
@@ -323,12 +286,8 @@ export async function loadMarinaTextures(materials: MarinaMaterialSet, refresh: 
   const loadTex = async (filename: string, srgb: boolean) => {
     const tex = await loader.loadAsync(new URL(`./${filename}.webp`, import.meta.url).href);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.magFilter = T.LinearFilter;
-    tex.minFilter = T.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
     tex.anisotropy = 8;
     tex.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
-    tex.needsUpdate = true;
     return tex;
   };
   try {
@@ -358,7 +317,7 @@ export async function loadMarinaTextures(materials: MarinaMaterialSet, refresh: 
     }
     materials.pilingRust.map = pilingColor;
     materials.pilingRust.normalMap = pilingSurface;
-    materials.pilingRust.color.set('#ffffff');
+    materials.pilingRust.color.setRGB(1.75, 1.45, 1.35);
     materials.pilingRust.needsUpdate = true;
     refresh();
     return true;
@@ -370,12 +329,19 @@ export async function loadMarinaTextures(materials: MarinaMaterialSet, refresh: 
 
 // Shared built-in Three.js primitives used to build merged UV-projected marina geometry cleanly.
 const unitBox = new T.BoxGeometry();
-const unitTube = new T.CylinderGeometry(1, 1, 1, 10, 1, true);
 const tmpObj = new T.Object3D();
 const tmpVec = new T.Vector3();
 const tmpNor = new T.Vector3();
 const tmpMat3 = new T.Matrix3();
-const upAxis = new T.Vector3(0, 1, 0);
+
+// The shared matrix is overwritten by the next call.
+function placed(x: number, y: number, z: number, yaw = 0, scale = 1, pitch = 0) {
+  tmpObj.position.set(x, y, z);
+  tmpObj.rotation.set(pitch, yaw, 0, 'YXZ');
+  tmpObj.scale.setScalar(scale);
+  tmpObj.updateMatrix();
+  return tmpObj.matrix;
+}
 
 function projectBoxUV(
   mode: UVMode,
@@ -390,8 +356,6 @@ function projectBoxUV(
   d: number,
   uOff: number,
   vOff: number,
-  rawU: number,
-  rawV: number,
 ): [number, number] {
   if (mode === 'plank-deck') {
     const { tileAlongMetres, tileAcrossMetres } = MARINA_SURFACE_CONTRACT.dockPlanks;
@@ -407,10 +371,9 @@ function projectBoxUV(
   }
   if (mode === 'gangway-tread') {
     const { tileAcrossMetres, tileAlongMetres } = MARINA_SURFACE_CONTRACT.gangwayTread;
-    if (Math.abs(ny) > 0.5) return [(sx + w / 2) / tileAcrossMetres, (d / 2 - sz) / tileAlongMetres];
-    return [0.05 + rawU * 0.9, 0.01 + rawV * 0.012];
+    return [(sx + w / 2) / tileAcrossMetres, (d / 2 - sz) / tileAlongMetres];
   }
-  const tile = mode === 'aluminum-rail' ? MARINA_SURFACE_CONTRACT.aluminumRail.tileMetres : 1.0;
+  const tile = MARINA_SURFACE_CONTRACT.aluminumRail.tileMetres;
   return [(Math.abs(nz) > 0.5 ? sx : sz) / tile, (Math.abs(ny) > 0.5 ? sx : sy) / tile];
 }
 
@@ -445,19 +408,15 @@ class MeshBatch {
       vOff?: number;
       tint?: [number, number, number];
       bottomShade?: number;
+      planks?: (index: number) => [number, number, number];
     } = {},
   ) {
-    const { yaw = 0, pitch = 0, uvMode = 'aluminum-rail', uOff = 0, vOff = 0, tint = [1, 1, 1], bottomShade = 1 } = opts;
-    tmpObj.position.set(x, y, z);
-    tmpObj.rotation.set(pitch, yaw, 0, 'YXZ');
-    tmpObj.scale.set(1, 1, 1);
-    tmpObj.updateMatrix();
-    tmpMat3.getNormalMatrix(tmpObj.matrix);
+    const { yaw = 0, pitch = 0, uvMode = 'aluminum-rail', uOff = 0, vOff = 0, tint = [1, 1, 1], bottomShade = 1, planks } = opts;
+    tmpMat3.getNormalMatrix(placed(x, y, z, yaw, 1, pitch));
 
     const base = this.pos.length / 3;
     const pAttr = unitBox.attributes.position;
     const nAttr = unitBox.attributes.normal;
-    const uAttr = unitBox.attributes.uv;
     for (let i = 0; i < pAttr.count; i++) {
       const px = pAttr.getX(i),
         py = pAttr.getY(i),
@@ -470,7 +429,7 @@ class MeshBatch {
         nz = nAttr.getZ(i);
       tmpVec.set(sx, sy, sz).applyMatrix4(tmpObj.matrix);
       tmpNor.set(nx, ny, nz).applyMatrix3(tmpMat3).normalize();
-      const [u, v] = projectBoxUV(uvMode, sx, sy, sz, nx, ny, nz, w, h, d, uOff, vOff, uAttr.getX(i), uAttr.getY(i));
+      const [u, v] = projectBoxUV(uvMode, sx, sy, sz, nx, ny, nz, w, h, d, uOff, vOff);
       this.pos.push(tmpVec.x, tmpVec.y, tmpVec.z);
       this.nor.push(tmpNor.x, tmpNor.y, tmpNor.z);
       this.uv.push(u, v);
@@ -480,36 +439,23 @@ class MeshBatch {
       }
     }
     const index = unitBox.index!;
-    for (let i = 0; i < index.count; i++) this.idx.push(base + index.getX(i));
-  }
-
-  tube(a: [number, number, number], b: [number, number, number], radius: number) {
-    const start = new T.Vector3(...a);
-    const delta = new T.Vector3(...b).sub(start);
-    const len = delta.length();
-    if (len < 1e-5) return;
-    tmpObj.position.copy(start).addScaledVector(delta, 0.5);
-    tmpObj.quaternion.setFromUnitVectors(upAxis, delta.divideScalar(len));
-    tmpObj.scale.set(radius, len, radius);
-    tmpObj.updateMatrix();
-    tmpMat3.getNormalMatrix(tmpObj.matrix);
-
-    const base = this.pos.length / 3;
-    const pAttr = unitTube.attributes.position;
-    const nAttr = unitTube.attributes.normal;
-    const uAttr = unitTube.attributes.uv;
-    const tile = MARINA_SURFACE_CONTRACT.aluminumRail.tileMetres;
-    const circ = (2 * Math.PI * radius) / tile;
-    for (let i = 0; i < pAttr.count; i++) {
-      tmpVec.fromBufferAttribute(pAttr, i).applyMatrix4(tmpObj.matrix);
-      tmpNor.fromBufferAttribute(nAttr, i).applyMatrix3(tmpMat3).normalize();
-      this.pos.push(tmpVec.x, tmpVec.y, tmpVec.z);
-      this.nor.push(tmpNor.x, tmpNor.y, tmpNor.z);
-      this.uv.push((uAttr.getY(i) * len) / tile, uAttr.getX(i) * circ);
-      if (this.useColor) this.col.push(1, 1, 1);
+    // Vertices 8 to 11 are the top. Individual boards replace it on a deck.
+    for (let i = 0; i < index.count; i++)
+      if (!planks || index.getX(i) < 8 || index.getX(i) > 11) this.idx.push(base + index.getX(i));
+    if (!planks) return;
+    const { tileAlongMetres, tileAcrossMetres, boardPitchMetres } = MARINA_SURFACE_CONTRACT.dockPlanks;
+    for (let i = 0; i * boardPitchMetres < d - 0.01; i++) {
+      const at = this.pos.length / 3, tone = planks(i), board = Math.floor(hash01(i * 7 + base) * 5) / 5;
+      const near = i * boardPitchMetres, far = Math.min(d, near + boardPitchMetres), v = hash01(i * 11 + base);
+      for (const [px, pz] of [[-1, near], [1, near], [-1, far], [1, far]]) {
+        tmpVec.set((px * w) / 2, h / 2, pz - d / 2).applyMatrix4(tmpObj.matrix);
+        this.pos.push(tmpVec.x, tmpVec.y, tmpVec.z);
+        this.nor.push(0, 1, 0);
+        this.uv.push(board + (pz - near) / tileAlongMetres, v + ((px + 1) * w) / 2 / tileAcrossMetres);
+        this.col.push(...tone);
+      }
+      this.idx.push(at, at + 2, at + 1, at + 1, at + 2, at + 3);
     }
-    const index = unitTube.index!;
-    for (let i = 0; i < index.count; i++) this.idx.push(base + index.getX(i));
   }
 
   build() {
@@ -583,12 +529,8 @@ export function clipBullRailIntervals(
     }
     intervals = next;
   };
-  for (let j = 0; j < floats.length; j++) {
-    if (j === floatIndex) continue;
-    const hit = segmentBoxOverlap(p0, p1, floats[j], margin);
-    if (hit) subtract(hit);
-  }
-  for (const box of extraExclusions) {
+  for (const box of [...floats, ...extraExclusions]) {
+    if (box === floats[floatIndex]) continue;
     const hit = segmentBoxOverlap(p0, p1, box, margin);
     if (hit) subtract(hit);
   }
@@ -630,172 +572,78 @@ function createBoltGeometry() {
   return geo;
 }
 
-function createPileHoopGeometry() {
-  const b = new MeshBatch(false);
-  const r = 0.335,
-    sides = 8;
-  const sideLen = 2 * r * Math.tan(Math.PI / sides) + 0.03;
-  for (let i = 0; i < sides; i++) {
-    const ang = (i / sides) * Math.PI * 2;
-    b.box(Math.sin(ang) * r, 0, Math.cos(ang) * r, sideLen, 0.11, 0.042, { yaw: ang });
+// One bolted aluminium truss with a moulded grating deck. Local +Z runs along
+// the span and y = 0 is the deck. Mitres lengthen one chord at each end.
+function truss(materials: MarinaMaterialSet, name: string, length: number, startMitre = 0, endMitre = 0) {
+  const group = new T.Group(), tread = new MeshBatch(), frame = new MeshBatch();
+  const start = -Math.abs(startMitre), end = length + Math.abs(endMitre);
+  tread.box(0, -0.025 - Math.abs(startMitre) * 0.012, (start + end) / 2, 2.4, 0.05, end - start, { uvMode: 'gangway-tread' });
+  const bays = Math.round(length / 1.08);
+  for (const side of [-1, 1]) {
+    const from = side * startMitre, to = length - side * endMitre, run = (to - from) / bays;
+    const long = (y: number, w: number, h: number, x = 1.25) =>
+      frame.box(side * x, y, (from + to) / 2, w, h, to - from + 0.04);
+    long(-0.07, 0.1, 0.22);
+    long(0.055, 0.012, 0.09, 1.19);
+    long(1.085, 0.105, 0.09);
+    for (let i = 0; i <= bays; i++) {
+      frame.box(side * 1.25, 0.53, from + i * run, 0.075, 1.02, i % bays ? 0.075 : 0.11);
+      if (i < bays)
+        frame.box(side * 1.25, 0.53, from + (i + 0.5) * run, 0.055, 0.065, Math.hypot(run, 1) - 0.07, {
+          pitch: (i < bays / 2 ? -1 : 1) * Math.atan2(1, run),
+          tint: [0.95, 0.95, 0.95],
+        });
+    }
   }
-  return b.build();
+  for (let i = 0; i <= bays; i++) frame.box(0, -0.12, (length * i) / bays, 2.4, 0.12, 0.07, { tint: [0.7, 0.7, 0.7] });
+  for (const [batch, mat, part] of [[tread, materials.gangwayTread, 'grating'], [frame, materials.aluminumRail, 'truss']] as const) {
+    const mesh = new T.Mesh(batch.build(), mat);
+    mesh.name = `${name} ${part}`;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  group.name = name;
+  return group;
 }
 
-// Build Salt Spring Marina's articulated gangway + fixed white-silver truss approach + shore apron.
+// The fixed approach, a level span with the gate, then the ramp that follows the tide.
 export function buildSaltSpringGangway(scene: T.Object3D, materials: MarinaMaterialSet): (level: number) => void {
-  const [hx, hy, hz] = MARINA_GANGWAY_HINGE;
-  const [dx, dz] = MARINA_GANGWAY_SPAN;
-  const length = Math.hypot(dx, dz);
-
+  const { from, to } = approach, [hx, hy, hz] = hingeAt;
+  const turn = Math.atan2(to[0] - from[0], to[1] - from[1]), yaw = Math.atan2(rampSpan[0], rampSpan[1]);
+  const length = Math.hypot(...rampSpan), mitre = 1.25 * Math.tan((yaw - turn) / 2);
+  const fixed = truss(materials, 'gangway approach', Math.hypot(to[0] - from[0], to[1] - from[1]), 0, mitre);
+  const level = truss(materials, 'gangway landing', levelSpan, mitre);
+  const ramp = truss(materials, 'gangway ramp', length);
+  fixed.position.set(from[0], 3.97, from[1]);
+  level.position.set(to[0], 3.97, to[1]);
+  fixed.rotation.y = turn;
+  level.rotation.y = yaw;
+  ramp.position.y = 0.19;
   const hinge = new T.Group();
   hinge.name = 'Salt Spring Marina gangway';
-  const rampTread = new MeshBatch(true),
-    rampRails = new MeshBatch(true),
-    rampHardware = new MeshBatch(false);
-
-  rampTread.box(0, 0.145, length / 2, 2.26, 0.08, length - 0.12, { uvMode: 'gangway-tread' });
-  const bays = Math.floor(length / 2);
-  for (const side of [-1, 1]) {
-    rampHardware.box(side * 1.155, 0.015, length / 2, 0.12, 0.34, length);
-    rampHardware.box(side * 1.132, 0.255, length / 2, 0.056, 0.14, length - 0.08);
-    rampRails.box(side * 1.185, 0.3, length / 2, 0.095, 0.095, length, { tint: [0.97, 0.98, 0.99] });
-    rampRails.box(side * 1.18, 0.68, length / 2, 0.052, 0.056, length, { tint: [0.98, 0.99, 1] });
-    rampRails.box(side * 1.185, 1.205, length / 2, 0.115, 0.11, length + 0.08);
-    for (let i = 0; i <= bays; i++) {
-      const zPos = Math.min(length - 0.06, i * 2);
-      rampRails.box(side * 1.185, 0.72, zPos, 0.082, 0.94, 0.082, { tint: [0.97, 0.98, 0.99] });
-      rampHardware.box(side * 1.16, 0.2, zPos, 0.14, 0.024, 0.15);
-      rampHardware.tube([side * 1.145, 0.92, zPos], [side * 1.055, 0.955, zPos], 0.014);
-      rampHardware.box(side * 1.145, 0.92, zPos, 0.018, 0.075, 0.055);
-      if (i < bays) {
-        const zNext = Math.min(length - 0.06, (i + 1) * 2);
-        const span = zNext - zPos;
-        rampRails.box(side * 1.185, 0.745, (zPos + zNext) / 2, 0.066, 0.072, Math.hypot(span, 0.81), {
-          pitch: (i % 2 ? 1 : -1) * Math.atan2(0.81, span),
-          tint: [0.96, 0.97, 0.99],
-        });
-      }
-    }
-    rampHardware.tube([side * 1.055, 0.955, 0.08], [side * 1.055, 0.955, length - 0.08], 0.023);
-    rampHardware.tube([side * 1.055, 0.955, 0.08], [side * 1.155, 0.955, 0.06], 0.022);
-    rampHardware.tube([side * 1.055, 0.955, length - 0.08], [side * 1.155, 0.955, length - 0.06], 0.022);
-  }
-  for (let z = 0.2; z < length; z += 2) rampHardware.box(0, 0.03, z, 2.24, 0.14, 0.08);
-  rampHardware.box(0, 0.145, length + 0.26, 2.26, 0.026, 0.62, { pitch: 0.15 });
-  rampHardware.box(0, 0.194, 0.04, 2.34, 0.024, 0.42);
-  for (const side of [-1, 1]) rampHardware.box(side * 1.16, 0.04, -0.02, 0.18, 0.16, 0.22);
-
-  for (const [batch, mat, name] of [
-    [rampTread, materials.gangwayTread, 'gangway perforated tread'],
-    [rampRails, materials.aluminumRail, 'gangway truss rails'],
-    [rampHardware, materials.galvanizedHardware, 'gangway hardware'],
-  ] as const) {
-    const mesh = new T.Mesh(batch.build(), mat);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    hinge.add(mesh);
-  }
+  hinge.add(ramp);
   hinge.position.set(hx, hy, hz);
   hinge.rotation.order = 'YXZ';
-  hinge.rotation.y = Math.atan2(dx, dz);
-  scene.add(hinge);
+  hinge.rotation.y = yaw;
 
-  // Fixed approach truss + shore landing apron.
-  const approachGroup = new T.Group();
-  approachGroup.name = 'Salt Spring Marina fixed approach';
-  const aStart: Point = [-97.29, -145],
-    aEnd: Point = [-94, -129];
-  const adx = aEnd[0] - aStart[0],
-    adz = aEnd[1] - aStart[1];
-  const aLen = Math.hypot(adx, adz);
+  const apron = new MeshBatch(), plates = new MeshBatch(false);
+  apron.box(-97.75, 3.82, -147.291, 2.9, 0.39, 5.151, { yaw: 0.204, uvMode: 'gangway-tread', tint: [0.96, 0.96, 0.96] });
+  plates.box(hx, 3.978, hz, 2.38, 0.016, 0.5, { yaw });
+  const shore = new T.Mesh(apron.build(), materials.gangwayTread), sill = new T.Mesh(plates.build(), materials.galvanizedHardware);
+  shore.name = 'gangway shore apron';
+  shore.receiveShadow = sill.receiveShadow = true;
 
-  const apronTread = new MeshBatch(true),
-    apronTrim = new MeshBatch(false);
-  apronTread.box(-97.75, 3.81, -147.291, 3.014, 0.39, 5.151, {
-    yaw: 0.204,
-    uvMode: 'gangway-tread',
-    tint: [0.91, 0.9, 0.87],
-  });
-  for (const side of [-1, 1]) {
-    apronTrim.box(
-      -97.75 + Math.cos(0.204) * side * 1.46,
-      3.94,
-      -147.291 - Math.sin(0.204) * side * 1.46,
-      0.11,
-      0.22,
-      5.16,
-      { yaw: 0.204 },
-    );
-  }
-  const apronMesh = new T.Mesh(apronTread.build(), materials.gangwayTread);
-  const apronTrimMesh = new T.Mesh(apronTrim.build(), materials.galvanizedHardware);
-  apronMesh.name = 'gangway shore apron';
-  apronMesh.castShadow = apronMesh.receiveShadow = apronTrimMesh.castShadow = apronTrimMesh.receiveShadow = true;
-  approachGroup.add(apronMesh, apronTrimMesh);
-
-  const fixedLocal = new T.Group();
-  fixedLocal.position.set((aStart[0] + aEnd[0]) / 2, 3.75, (aStart[1] + aEnd[1]) / 2);
-  fixedLocal.rotation.y = Math.atan2(adx, adz);
-  const fixedTread = new MeshBatch(true),
-    fixedRails = new MeshBatch(true),
-    fixedHardware = new MeshBatch(false);
-  fixedTread.box(0, 0.171, 0, 2.56, 0.08, aLen, { uvMode: 'gangway-tread', tint: [0.97, 0.97, 0.96] });
-  const step = aLen / 10;
-  for (const side of [-1, 1]) {
-    fixedHardware.box(side * 1.35, -0.02, 0, 0.15, 0.38, aLen + 0.1);
-    fixedHardware.box(side * 1.29, 0.28, 0, 0.056, 0.14, aLen);
-    fixedRails.box(side * 1.328, 0.322, 0, 0.116, 0.125, aLen + 0.08, { tint: [0.97, 0.98, 0.99] });
-    fixedRails.box(side * 1.325, 0.83, 0, 0.056, 0.06, aLen, { tint: [0.98, 0.99, 1] });
-    fixedRails.box(side * 1.328, 1.386, 0, 0.122, 0.126, aLen + 0.12);
-    for (let j = 0; j <= 10; j++) {
-      const zLocal = -aLen / 2 + j * step;
-      if (j % 2 === 0) {
-        fixedRails.box(side * 1.328, 0.83, zLocal, 0.098, 1.15, 0.098, { tint: [0.97, 0.98, 0.99] });
-        fixedHardware.box(side * 1.3, 0.22, zLocal, 0.16, 0.026, 0.16);
-        fixedHardware.tube([side * 1.28, 1.09, zLocal], [side * 1.18, 1.12, zLocal], 0.014);
-      }
-      if (j < 10) {
-        fixedRails.box(side * 1.328, 0.845, zLocal + step / 2, 0.088, 0.095, Math.hypot(step, 0.97), {
-          pitch: (j % 2 ? 1 : -1) * Math.atan2(0.97, step),
-          tint: [0.96, 0.97, 0.99],
-        });
-      }
-    }
-    fixedHardware.tube([side * 1.18, 1.12, -aLen / 2 + 0.08], [side * 1.18, 1.12, aLen / 2 - 0.08], 0.023);
-  }
-  for (let j = 0; j <= 10; j++) {
-    const zLocal = -aLen / 2 + j * step;
-    fixedHardware.box(0, -0.04, zLocal, 2.66, 0.18, 0.1);
-    if (j % 5 === 0) fixedHardware.box(0, -0.22, zLocal, 3.05, 0.22, 0.24);
-  }
-  for (const [batch, mat, name] of [
-    [fixedTread, materials.gangwayTread, 'fixed approach tread'],
-    [fixedRails, materials.aluminumRail, 'fixed approach rails'],
-    [fixedHardware, materials.galvanizedHardware, 'fixed approach hardware'],
-  ] as const) {
-    const mesh = new T.Mesh(batch.build(), mat);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    fixedLocal.add(mesh);
-  }
-  approachGroup.add(fixedLocal);
-
-  const approachPilings = new T.InstancedMesh(createPilingGeometry(0.165, 7, 0.229), materials.pilingRust, 6);
-  approachPilings.name = 'fixed approach pilings';
-  approachPilings.castShadow = approachPilings.receiveShadow = true;
-  let pIdx = 0;
-  for (const side of [-1, 1]) {
-    for (const j of [0, 5, 10]) {
-      tmpObj.position.set(-97.29 + 1.328 * side + j * 0.329, 0.229, -145 + j * 1.6);
-      tmpObj.rotation.set(0, hash01(pIdx * 17 + 3) * Math.PI * 2, 0);
-      tmpObj.scale.set(1, 1, 1);
-      tmpObj.updateMatrix();
-      approachPilings.setMatrixAt(pIdx++, tmpObj.matrix);
-    }
-  }
-  approachGroup.add(approachPilings);
-  scene.add(approachGroup);
+  const piles = new T.InstancedMesh(createPilingGeometry(0.165, 7, 0.19), materials.pilingRust, 10);
+  piles.name = 'gangway pilings';
+  piles.castShadow = piles.receiveShadow = true;
+  let i = 0;
+  for (const [x, z, heading] of [
+    [...from, turn], [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, turn], [...to, (turn + yaw) / 2],
+    [(to[0] + hx) / 2, (to[1] + hz) / 2, yaw], [hx, hz, yaw],
+  ] as const)
+    for (const side of [-1, 1])
+      piles.setMatrixAt(i, placed(x + Math.cos(heading) * side * 1.2, 0.19, z - Math.sin(heading) * side * 1.2, hash01(i++ * 17 + 3) * 6));
+  scene.add(hinge, fixed, level, shore, sill, piles);
 
   return (level: number) => {
     hinge.rotation.x = Math.atan2(hy - level - 0.63, length);
@@ -823,15 +671,11 @@ export function buildSaltSpringFloats(
     return cell;
   };
 
-  const pedestalBody = new MeshBatch(false),
-    pedestalTrim = new MeshBatch(false);
   const boltMatrices: T.Matrix4[] = [],
-    cleatMatrices: T.Matrix4[] = [],
-    hoopMatrices: T.Matrix4[] = [];
-  const pilingsData: { x: number; z: number; seed: number }[] = [];
+    cleatMatrices: T.Matrix4[] = [];
   const gangwayOpening: Float = [
-    [-62.6, -92.8],
-    [-59.2, -88.9],
+    [rampFoot[0] - 1.6, rampFoot[1] - 1.8],
+    [rampFoot[0] + 1.8, rampFoot[1] + 2.1],
     2.7,
   ];
 
@@ -856,17 +700,19 @@ export function buildSaltSpringFloats(
       : (Math.abs(width - pierWidth) < 0.05 ? 0.0015 : 0);
     const hVal = hash01(idx * 97 + 13),
       hWarm = hash01(idx * 53 + 7);
-    const deckTint: [number, number, number] = [
-      0.96 + hVal * 0.07 + (hWarm - 0.5) * 0.04,
-      0.96 + hVal * 0.06,
-      0.95 + hVal * 0.06 - (hWarm - 0.5) * 0.04,
-    ];
-    const railTint: [number, number, number] = [deckTint[0] * 0.96, deckTint[1] * 0.91, deckTint[2] * 0.84];
+    const walk = walkway(marinaFloats[idx]);
+    // Brown weathered boards on the walks, greyer and greener on the fingers.
+    const deckTint: [number, number, number] = walk
+      ? [0.56 + hVal * 0.05, 0.54 + hVal * 0.04, 0.66 + hWarm * 0.05]
+      : [0.55 + hVal * 0.05, 0.58 + hVal * 0.05, 0.68 + hWarm * 0.05];
+    const railTint: [number, number, number] = [0.5 + hVal * 0.05, 0.49 + hVal * 0.05, 0.56 + hWarm * 0.05];
+    const boards = (i: number): [number, number, number] => {
+      const tone = 0.8 + hash01(idx * 613 + i * 5) * 0.34, warm = (hash01(idx * 401 + i * 3) - 0.5) * 0.14;
+      return [deckTint[0] * (tone + warm), deckTint[1] * tone, deckTint[2] * (tone - warm)];
+    };
 
-    cell.pontoon.box(midX, 0.22, midZ, width, 0.65, length, {
+    cell.pontoon.box(midX, 0.18, midZ, width - 0.2, 0.62, length - 0.14, {
       yaw,
-      uvMode: 'pontoon',
-      tint: [0.95, 0.98, 1],
       bottomShade: 0.44,
     });
     cell.deck.box(midX, 0.6 + yBias, midZ, width + 0.08, 0.21, length, {
@@ -874,7 +720,8 @@ export function buildSaltSpringFloats(
       uvMode: 'plank-deck',
       uOff: Math.floor(hash01(idx * 31 + 5) * 5) * 0.2,
       vOff: hash01(idx * 41 + 11) * 0.75,
-      tint: deckTint,
+      tint: [0.4, 0.44, 0.48],
+      planks: boards,
     });
 
     for (const side of [-1, 1]) {
@@ -883,42 +730,35 @@ export function buildSaltSpringFloats(
         uv(1, (side * width) / 2),
         idx,
         marinaFloats,
-        [gangwayOpening],
+        [gangwayOpening, shedFloat],
         0.1,
       );
       for (const [t0, t1] of exposed) {
         const segLen = (t1 - t0) * length;
         if (segLen < 0.22) continue;
         const [rx, rz] = uv((t0 + t1) / 2, (side * width) / 2);
-        cell.rail.box(rx, 0.774 + yBias, rz, rubRailWidth, 0.088, segLen, {
-          yaw,
-          uvMode: 'plank-rail',
-          uOff: hash01(idx * 19 + side + 40) * 0.05,
-          vOff: (t0 * length) / MARINA_SURFACE_CONTRACT.dockPlanks.tileAcrossMetres,
-          tint: railTint,
+        const vOff = (t0 * length) / MARINA_SURFACE_CONTRACT.dockPlanks.tileAcrossMetres;
+        // A grey-green fascia hides the framing. The black float sits behind it.
+        cell.rail.box(rx, 0.53 + yBias, rz, rubRailWidth * 0.92, 0.29, segLen, {
+          yaw, uvMode: 'plank-rail', vOff, tint: [0.42, 0.49, 0.52], bottomShade: 0.7,
         });
-        cell.pontoon.box(rx, 0.56 + yBias, rz, rubRailWidth * 0.92, 0.24, segLen, {
-          yaw,
-          uvMode: 'pontoon',
-          tint: [0.68, 0.66, 0.64],
-          bottomShade: 0.75,
+        // Fingers are flat, so lines and gear cross them freely.
+        const [tx, tz] = uv((t0 + t1) / 2, side * (width / 2 - 0.022));
+        if (walk) cell.rail.box(tx, 0.845 + yBias, tz, 0.158, 0.14, segLen, {
+          yaw, uvMode: 'plank-rail', uOff: hash01(idx * 19 + side + 40) * 0.05, vOff, tint: railTint, bottomShade: 0.7,
         });
 
-        const boltSteps = Math.max(2, Math.round(segLen / 1.25) + 1);
+        const boltSteps = walk ? Math.max(2, Math.round(segLen / 1.8) + 1) : 0;
         for (let bi = 0; bi < boltSteps; bi++) {
           const bt = T.MathUtils.lerp(t0 + 0.12 / length, t1 - 0.12 / length, bi / Math.max(1, boltSteps - 1));
           if (bt < t0 || bt > t1) continue;
-          const [bx, bz] = uv(bt, (side * width) / 2);
-          cell.rail.box(bx, 0.718 + yBias, bz, rubRailWidth * 0.94, 0.026, 0.16, {
+          const [bx, bz] = uv(bt, side * (width / 2 - 0.022));
+          cell.rail.box(bx, 0.738 + yBias, bz, 0.14, 0.08, 0.3, {
             yaw,
             uvMode: 'plank-rail',
             tint: [railTint[0] * 0.78, railTint[1] * 0.74, railTint[2] * 0.68],
           });
-          tmpObj.position.set(bx, 0.818 + yBias, bz);
-          tmpObj.rotation.set(0, yaw, 0);
-          tmpObj.scale.set(1, 1, 1);
-          tmpObj.updateMatrix();
-          boltMatrices.push(tmpObj.matrix.clone());
+          boltMatrices.push(placed(bx, 0.914 + yBias, bz, yaw).clone());
         }
 
         const cleatSpacing = width < 1.3 ? 3.8 : 5.2;
@@ -926,12 +766,8 @@ export function buildSaltSpringFloats(
           const count = Math.max(1, Math.floor((segLen - 0.8) / cleatSpacing));
           for (let ci = 0; ci < count; ci++) {
             const ct = T.MathUtils.lerp(t0 + 0.5 / length, t1 - 0.5 / length, (ci + 0.5) / count);
-            const [cx, cz] = uv(ct, (side * width) / 2);
-            tmpObj.position.set(cx, 0.818 + yBias, cz);
-            tmpObj.rotation.set(0, yaw, 0);
-            tmpObj.scale.set(1, 1, 1);
-            tmpObj.updateMatrix();
-            cleatMatrices.push(tmpObj.matrix.clone());
+            const [cx, cz] = uv(ct, side * (width / 2 - (walk ? 0.022 : 0.07)));
+            cleatMatrices.push(placed(cx, (walk ? 0.914 : 0.703) + yBias, cz, yaw, 1.25).clone());
           }
         }
       }
@@ -950,31 +786,17 @@ export function buildSaltSpringFloats(
         const span = (t1 - t0) * width;
         if (span < 0.45) continue;
         const [ex, ez] = uv(endT, ((t0 + t1) / 2 - 0.5) * width);
-        cell.rail.box(ex, 0.774 + yBias, ez, rubRailWidth, 0.088, span, {
-          yaw: yaw + Math.PI / 2,
-          uvMode: 'plank-rail',
-          tint: railTint,
+        cell.rail.box(ex, 0.53 + yBias, ez, rubRailWidth * 0.92, 0.29, span, {
+          yaw: yaw + Math.PI / 2, uvMode: 'plank-rail', tint: [0.42, 0.49, 0.52],
+        });
+        if (walk) cell.rail.box(ex, 0.845 + yBias, ez, 0.158, 0.14, span, {
+          yaw: yaw + Math.PI / 2, uvMode: 'plank-rail', tint: railTint,
         });
       }
     }
 
-    for (let i = 0; i < length; i += 15) {
-      const [px, pz] = uv(i / length, width / 2 + 0.25);
-      pilingsData.push({ x: px, z: pz, seed: idx * 37 + i });
-      tmpObj.position.set(px, 0.62, pz);
-      tmpObj.rotation.set(0, yaw, 0);
-      tmpObj.scale.set(1, 1, 1);
-      tmpObj.updateMatrix();
-      hoopMatrices.push(tmpObj.matrix.clone());
-
-      const [u, v] = uv(i / length, -width / 2 + 0.24);
-      pedestalBody.box(u, 1.13, v, 0.39, 0.93, 0.39, { yaw });
-      pedestalTrim.box(u, 0.72, v, 0.43, 0.07, 0.43, { yaw });
-      pedestalTrim.box(u, 1.16, v, 0.405, 0.36, 0.24, { yaw });
-      pedestalTrim.box(u, 1.56, v, 0.42, 0.05, 0.42, { yaw });
-    }
   }
-
+  const { piles } = dockFittings(marinaFloats);
   for (const [key, cell] of cells) {
     for (const [batch, mat, label] of [
       [cell.deck, materials.dockPlanks, `Salt Spring Marina timber decks ${key}`],
@@ -988,17 +810,6 @@ export function buildSaltSpringFloats(
       floatsGroup.add(mesh);
     }
   }
-  for (const [batch, mat, label] of [
-    [pedestalBody, materials.pedestalBody, 'Salt Spring Marina power pedestals'],
-    [pedestalTrim, materials.pedestalTrim, 'Salt Spring Marina pedestal trim'],
-  ] as const) {
-    if (batch.empty) continue;
-    const mesh = new T.Mesh(batch.build(), mat);
-    mesh.name = label;
-    mesh.castShadow = mesh.receiveShadow = true;
-    floatsGroup.add(mesh);
-  }
-
   // Distance-culled instanced hardware hooks into detail.ts's detailLevel() via userData.counts.
   const addHardware = (
     geo: T.BufferGeometry,
@@ -1019,27 +830,20 @@ export function buildSaltSpringFloats(
   };
   addHardware(createBoltGeometry(), boltMatrices, 'dock carriage bolts', false, [boltMatrices.length, 0, 0]);
   addHardware(createCleatGeometry(), cleatMatrices, 'dock cleats', true, [cleatMatrices.length, cleatMatrices.length, 0]);
-  addHardware(createPileHoopGeometry(), hoopMatrices, 'dock pile hoops', true, [hoopMatrices.length, hoopMatrices.length, 0]);
 
-  if (pilingsData.length) {
-    const pilings = new T.InstancedMesh(createPilingGeometry(0.27, 10, -1.5), materials.pilingRust, pilingsData.length);
-    const caps = new T.InstancedMesh(new T.CylinderGeometry(0.285, 0.285, 0.19, 16), materials.pilingCap, pilingsData.length);
-    pilings.name = 'Salt Spring Marina pilings';
-    caps.name = 'Salt Spring Marina piling caps';
-    pilings.castShadow = pilings.receiveShadow = caps.castShadow = caps.receiveShadow = true;
-    for (let i = 0; i < pilingsData.length; i++) {
-      const { x, z, seed } = pilingsData[i];
-      tmpObj.position.set(x, -1.5, z);
-      tmpObj.rotation.set(0, hash01(seed * 29 + 3) * Math.PI * 2, 0);
-      tmpObj.scale.set(1, 1, 1);
-      tmpObj.updateMatrix();
-      pilings.setMatrixAt(i, tmpObj.matrix);
-      tmpObj.position.set(x, 3.52, z);
-      tmpObj.updateMatrix();
-      caps.setMatrixAt(i, tmpObj.matrix);
-    }
-    pilings.computeBoundingSphere();
-    caps.computeBoundingSphere();
-    scene.add(pilings, caps);
-  }
+  const pilings = new T.InstancedMesh(createPilingGeometry(0.27, 10, -1.5), materials.pilingRust, piles.length);
+  const cone = new T.CylinderGeometry(0.03, 0.292, 0.26, 20);
+  const caps = new T.InstancedMesh(cone, materials.pilingCap, piles.length);
+  pilings.name = 'Salt Spring Marina pilings';
+  caps.name = 'Salt Spring Marina piling caps';
+  pilings.castShadow = pilings.receiveShadow = caps.castShadow = caps.receiveShadow = true;
+  piles.forEach(({ x, z }, i) => {
+    // Driven piles never finish at quite the same height.
+    const drop = hash01(i * 71 + 9) * 0.55, turn = hash01(i * 29 + 3) * 6;
+    pilings.setMatrixAt(i, placed(x, -1.5 - drop, z, turn));
+    caps.setMatrixAt(i, placed(x, 3.62 - drop, z, turn));
+  });
+  pilings.computeBoundingSphere();
+  caps.computeBoundingSphere();
+  scene.add(pilings, caps);
 }
