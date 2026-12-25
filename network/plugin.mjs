@@ -14,7 +14,7 @@ export function offlineMap() {
       const paths = Object.keys(bundle)
         .filter((file) => file.startsWith('assets/'))
         .map((path) => '/' + path);
-      paths.push('/fulford.glb', '/island.svg');
+      paths.push('/island.svg');
       const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
       const logic =
         source('transfer.mjs').replace('export async function', 'async function') +

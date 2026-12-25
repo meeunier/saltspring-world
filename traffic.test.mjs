@@ -148,7 +148,7 @@ test('a car stays behind when something stands beyond the other lane', () => {
 
 test('Fulford cars come down the hill, turn around by the shops and leave', async () => {
   await MeshoptDecoder.ready;
-  const raw = readFileSync(new URL('./public/fulford.glb', import.meta.url));
+  const raw = readFileSync(new URL('./fulford/fulford.glb', import.meta.url));
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
   scene.position.set(east, 0, south);
