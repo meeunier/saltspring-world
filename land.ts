@@ -58,7 +58,7 @@ export async function buildLandscape(
   geometry.setAttribute('normal', new T.BufferAttribute(terrainNormals(grid), 3));
   const [sand, gravel, lawn, villageGreen, grass, forest] =
     ['#c3a780', '#a8a292', '#819f54', '#80904e', '#688143', '#204332'].map(hex => new T.Color(hex));
-  const pasture = new T.Color('#517a43'), meadowTint = new T.Color();
+  const pasture = new T.Color('#517a43'), meadowTint = new T.Color(), marginTint = new T.Color();
   const nearby = new Model(),
     distant = new Model();
   const yardAt = (x: number, z: number) => x > -143 && x < -52 && z < -118 && z > -241;
@@ -85,6 +85,12 @@ export async function buildLandscape(
     const [u, v] = uv(x, z);
     coords.setXY(i, u, v);
     let tint = h < 1.3 ? sand : yard && x > -125 ? gravel : meadow ? lawn : town ? villageGreen : r < 340 ? grass : forest;
+    if (tint === forest) {
+      // Thin the village lawns into the woods along a ragged margin.
+      const gap = Math.min(Math.hypot(Math.max(-440 - x, 0, x - (z > 260 ? 240 : -35)), Math.max(-240 - z, 0, z - 720)), r - 340);
+      const ragged = gap + 34 * Math.sin(x * 0.021 + 2 * Math.sin(z * 0.017)) + 21 * Math.sin(z * 0.047 - x * 0.031);
+      tint = marginTint.copy(villageGreen).lerp(forest, T.MathUtils.smoothstep(ragged, 0, 170));
+    }
     if (meadow) {
       const distance = Math.hypot(x + 92, z + 373);
       tint = meadowTint.copy(tint).lerp(pasture, 1 - T.MathUtils.smoothstep(distance, 12, 33));

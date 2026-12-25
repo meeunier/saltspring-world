@@ -8,6 +8,8 @@ If you move a building, street or tree, ride the result. With `npm run dev` runn
 
 For a storefront, start with [downtown](downtown/). For terrain, see [terrain](terrain/). For movement and camera behaviour, see [gestures.ts](gestures.ts) and [camera.ts](camera.ts). Use the same viewpoint when comparing changes and preserve hand-built details. If you find an empty parking spot in Ganges on market day, please include a screenshot.
 
+The first view and the high map show pictures of the finished village while the real one loads. After changing how Ganges looks from the air, run `node overview/photograph.mjs` on a computer with Chrome and a graphics card, inspect the three pictures in [overview](overview/) and update their digests in `map-assets.json`.
+
 Submit original code under MIT. Read [the asset terms](ASSETS.md) before working with models. Agree on rights and credit with Antoine before adding assets.
 
 Keep real photographs, source artwork, reference material, coordinates tied to people, identifying marks, berth records, account data and credentials out of Git, issues, screenshots and pull requests. Use fictional examples. Review the built files as well as your source changes. Anything in the public directory can be downloaded.

@@ -3,6 +3,7 @@ import { finishes } from './gpu/bindings.ts';
 import { yieldToInput } from './refine';
 import { crossings, drives, network, projection, type Road } from './roads/network';
 import { roadGrid, roadShader, roadTexture } from './roads/surface';
+import { canopyShader } from './street/canopy';
 import { closeGround, closeGroundShader, reliefShader, sheenShader } from './street/ground';
 import { harbourHouse } from './downtown/harbour-house';
 import { hotelFootprint } from './downtown/hotel-layout';
@@ -198,7 +199,7 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
     shader.uniforms.turf = { value: lawnDetail };
     Object.assign(shader.uniforms, closeGround);
     shader.fragmentShader =
-      closeGroundShader + roadShader(streets, roadMaps.longest) +
+      closeGroundShader + canopyShader + roadShader(streets, roadMaps.longest) +
       'uniform sampler2D turf, soil, contacts, pasture;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', '').replace(
         '#include <color_fragment>',
@@ -211,6 +212,9 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
       vec3 fine=texture2D(marks,ground*.31).rgb-.5;
       float grass=smoothstep(.015,.07,diffuseColor.g-diffuseColor.r);
       vec4 street=texture2D(map,vMapUv+grass*(.17*tufts.gb+.11*fine.rg)/1700.);
+      // The canvas ends at the village. Past it the sampler repeats the last texel.
+      vec2 rim=abs(vMapUv-.5);
+      street.a*=1.-smoothstep(.485,.499,max(rim.x,rim.y));
       float path=mix(street.a,smoothstep(.20,.76,street.a+fine.g*.23+fine.b*.11),grass);
       float near=closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
       // Solid asphalt hides everything painted below it.
@@ -265,6 +269,9 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
         }
       }
       }
+      float aloft=smoothstep(260.,620.,length(vViewPosition))*(1.-path)*(1.-smoothstep(.045,.11,dot(vColor.rgb,vec3(.3,.6,.1))));
+      if(aloft>0.&&road.tar<1.)diffuseColor.rgb=mix(diffuseColor.rgb,
+        canopyColour(ground,max(length(footprint[0]),length(footprint[1])),texture2D(marks,ground*.0017).rgb),aloft);
       diffuseColor.rgb=streetColour(road,ground,diffuseColor.rgb,tufts,fine,near);
       vec2 patchUv=(ground+vec2(150.,340.))/256.;
       if(all(greaterThan(patchUv,vec2(0.))) && all(lessThan(patchUv,vec2(1.)))){
@@ -292,6 +299,8 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
           diffuseColor.rgb*=max(.29,1.+(grain-.5)*1.13+fine.g*.13);
         }
       }
+      // The canopy has its own shade. The sun's map would end in a hard edge across it.
+      #define receiveShadow (receiveShadow&&aloft<.98)
     `,
       ).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader)
         .replace('#include <opaque_fragment>', sheenShader + '#include <opaque_fragment>');
