@@ -8,6 +8,7 @@ import { gunzipSync } from 'node:zlib';
 import { modelResponse } from './network/transfer.mjs';
 import { skyline } from './overview/relief.mjs';
 import { decodeGrid } from './terrain/grid.ts';
+import { constrained } from './network/connection.ts';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const immediate = async () => {};
@@ -211,4 +212,17 @@ test('the worker stops a boat transfer only when the last tab leaves, and allows
   downloads[1].resolve(new Response('complete'));
   assert.equal(await (await again).text(), 'complete');
   assert.equal(await (await shared).text(), 'complete');
+});
+
+test('a first guess of 3g keeps the opening picture, but data saving does not', t => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => Object.defineProperty(globalThis, 'navigator', saved));
+  const on = connection => Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, connection } });
+  on({ effectiveType: '3g', downlink: 1.4 });
+  assert.equal(constrained(0.4), true);
+  assert.equal(constrained(0.4, false), false);
+  for (const slow of [{ saveData: true }, { effectiveType: '2g' }, { effectiveType: '3g', downlink: 0.3 }]) {
+    on(slow);
+    assert.equal(constrained(0.4, false), true);
+  }
 });

@@ -252,7 +252,7 @@ async function start() {
     }
   }
   // Ask for the opening picture now. It shares the line with the mesh, not with the controls.
-  if (opening && !constrained(0.4)) void import('./overview/photo').then(({ takePicture }) => takePicture()).catch(() => {});
+  if (opening && !constrained(0.4, false)) void import('./overview/photo').then(({ takePicture }) => takePicture()).catch(() => {});
   // Download relief alongside the harbour, then stitch the shared boundary
   // using the loaded local heights before constructing the island mesh.
   const relief = import('./island/land').then(async module => ({
@@ -271,7 +271,7 @@ async function start() {
   let approach = aerial;
   let loadingApproach = false;
   const dress = (view: NonNullable<typeof approach>) => {
-    if (constrained(0.4)) return;
+    if (constrained(0.4, false)) return;
     return import('./overview/photo').then(({ drape }) => drape(view, () => { lastFrame = ''; }))
       .catch(error => console.warn('Opening picture unavailable', error));
   };
