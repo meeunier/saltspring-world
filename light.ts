@@ -197,10 +197,10 @@ export function lighting(
       : followStop ? shore : undefined;
     const area = center
       ? [center.x, center.y, center.z, radius > 126].join()
-      : shore ? 'marina' : closeDock ? 'fuel' : 'wide';
+      : shore ? 'marina' : closeDock ? 'fuel' : radius > 900 ? 'aerial' : 'wide';
     if (area !== shadowArea) {
       shadowArea = area;
-      const size = shore ? (center && radius > 126 ? 215 : 68) : closeDock ? 49 : 500;
+      const size = shore ? (center && radius > 126 ? 215 : 68) : closeDock ? 49 : area === 'aerial' ? 900 : 500;
       Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.normalBias = closeDock || shore ? 0.016 : 0.22;
@@ -258,7 +258,7 @@ export function lighting(
     sun.position.copy(direction).multiplyScalar(915).add(sun.target.position);
     fog.color.copy(look ? new T.Color(look.horizon) : color(0));
     // Separate successive ridges in the aerial view without washing out the docks.
-    fog.density = Math.min(0.000235, 0.46 / radius) +
+    fog.density = Math.min(0.00015, 0.16 / radius) +
       0.000415 * (1 - T.MathUtils.smoothstep(radius, 200, 1300));
     fog.density *= look?.haze ?? 1;
     sky.material.uniforms.coverage.value = look?.clouds ?? 0;

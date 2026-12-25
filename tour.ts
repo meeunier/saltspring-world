@@ -251,6 +251,8 @@ async function start() {
       console.warn('Keeping WebGL', error);
     }
   }
+  // Ask for the opening picture now. It shares the line with the mesh, not with the controls.
+  if (opening && !constrained(0.4)) void import('./overview/photo').then(({ takePicture }) => takePicture()).catch(() => {});
   // Download relief alongside the harbour, then stitch the shared boundary
   // using the loaded local heights before constructing the island mesh.
   const relief = import('./island/land').then(async module => ({
@@ -268,12 +270,19 @@ async function start() {
   // Reuse the opening mesh. Direct island links can request it once on demand.
   let approach = aerial;
   let loadingApproach = false;
+  const dress = (view: NonNullable<typeof approach>) => {
+    if (constrained(0.4)) return;
+    return import('./overview/photo').then(({ drape }) => drape(view, () => { lastFrame = ''; }))
+      .catch(error => console.warn('Opening picture unavailable', error));
+  };
+  const dressed = approach && dress(approach);
   function prepareApproach() {
     if (!overviewUrl || approach || loadingApproach) return;
     loadingApproach = true;
     void openingScene(overviewUrl, { render: (world, eye) => renderer.render(world, eye) })
       .then(view => {
         approach = view;
+        void dress(view);
         lastFrame = '';
       })
       .catch(() => { loadingApproach = false; });
@@ -2435,13 +2444,20 @@ async function start() {
       document.documentElement.classList.remove('opening-map');
       void rememberMap();
       if (aerial) requestAnimationFrame(() => void refine());
-      loading.classList.add('arrived');
       const dismiss = () => {
         if (loading.hidden) return;
         loading.hidden = true;
         // Keep the attribution visible for five seconds after the loading screen clears.
         window.setTimeout(() => { get('#map-credit').hidden = true; }, 5000);
       };
+      if (aerial && dressed) {
+        loading.style.pointerEvents = 'none';
+        // The map already responds. Lift the cover once the picture is on it, or without it.
+        void Promise.race([dressed, new Promise(resolve => setTimeout(resolve, 250))])
+          .then(() => requestAnimationFrame(() => requestAnimationFrame(dismiss)));
+        return;
+      }
+      loading.classList.add('arrived');
       loading.addEventListener('transitionend', dismiss, { once: true });
       if (aerial || reduced.matches) dismiss();
       else window.setTimeout(dismiss, 650);
@@ -2752,6 +2768,12 @@ async function start() {
       if (lightingControl.value !== label) lightingControl.value = label;
       refreshMap();
     });
+  }
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('capture')) {
+    const { captureTools } = await import('./overview/capture');
+    // Leave the renderer to the capture once the first frame has settled.
+    Object.assign(window, { capture: captureTools(await fullRenderer(), () => ({ scene, tide, updateCamera, draw }), -2.65 + 55 * 0.032) });
+    return;
   }
   if (!aerial) void upgrade();
   if (aerial) {

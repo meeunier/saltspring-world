@@ -151,6 +151,10 @@ export function overviewPlugin() {
         if (!output) throw Error('Missing ' + name);
         return JSON.stringify('/' + output.fileName);
       }
+      const photo = Object.values(bundle).find(
+        (item) => item.type === 'chunk' && item.facadeModuleId === file('./photo.ts'),
+      );
+      if (!photo) throw Error('Missing opening picture');
       const land = Object.values(bundle).find(
         (item) => item.type === 'chunk' && item.facadeModuleId === file('../island/land.ts'),
       );
@@ -187,6 +191,14 @@ export function overviewPlugin() {
           terrain.crossOrigin = 'anonymous';
           terrain.href = aerial ? ${assetPath('skyline.bin')} : ${assetPath('relief.bin')};
           document.head.append(terrain);
+          if (aerial) {
+            // Only the small script. It asks for the picture once the controls are here.
+            const module = document.createElement('link');
+            module.rel = 'modulepreload';
+            module.crossOrigin = 'anonymous';
+            module.href = ${JSON.stringify('/' + photo.fileName)};
+            document.head.append(module);
+          }
         }`,
         },
       ];

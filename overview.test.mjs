@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { unpackOverview, isOverview } from './overview/codec.ts';
 import { packOverview } from './overview/plugin.mjs';
@@ -72,4 +73,21 @@ test('the built harbour includes the village, forest and current berths within 3
   assert.throws(() => unpackOverview(data.slice(0, data.byteLength - image.length)), /texture/);
   new Uint32Array(data, 0, 5)[1] -= 2;
   assert.throws(() => unpackOverview(data), /mesh/);
+});
+
+test('the opening pictures were taken from the opening camera', () => {
+  const shots = JSON.parse(readFileSync(new URL('./overview/shots.json', import.meta.url)));
+  // Keep in step with overview('harbour') in tour.ts, or run overview/photograph.mjs again.
+  const tour = readFileSync(new URL('./tour.ts', import.meta.url), 'utf8');
+  const pose = tour.match(/'harbour'\) return \{ x: ([\d.]+), z: ([\d.]+), y: 0, r: ([\d.]+) \* scale, angle: ([\d.]+), tilt: ([\d.]+) \}/);
+  assert.ok(pose, 'The harbour pose moved');
+  const [x, z, r, angle, tilt] = pose.slice(1).map(Number);
+  const level = -2.65 + 55 * 0.032;
+  for (const [name, scale] of [['wide', 1], ['tall', 1.86]]) {
+    const { matrix: m, eye } = shots[name];
+    const [a, b, , w] = [0, 1, 2, 3].map(i => m[i] * x + m[i + 4] * level + m[i + 8] * z + m[i + 12]);
+    assert.ok(Math.hypot(a, b) / w < 1e-3, name + ' looks elsewhere');
+    const away = [Math.sin(angle) * Math.cos(tilt), Math.sin(tilt), Math.cos(angle) * Math.cos(tilt)];
+    [x, level, z].forEach((v, i) => assert.ok(Math.abs(v + away[i] * r * scale - eye[i]) < 0.1, name + ' eye'));
+  }
 });

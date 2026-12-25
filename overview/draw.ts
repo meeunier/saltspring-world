@@ -7,7 +7,7 @@ export function openingRenderer(canvas: HTMLCanvasElement) {
   if (!gl) throw Error('WebGL 2 unavailable');
   const release: Array<() => void> = [];
   const programs = new Map<T.Material, WebGLProgram>();
-  const bindings = new Map<T.Mesh, WebGLVertexArrayObject>();
+  const bindings = new Map<T.Mesh, { vao: WebGLVertexArrayObject; shader: WebGLProgram }>();
   const textures = new Map<T.Texture, WebGLTexture>();
   const backdrop = new T.ShaderMaterial({
     vertexShader: `
@@ -66,7 +66,8 @@ export function openingRenderer(canvas: HTMLCanvasElement) {
   }
   function bind(mesh: T.Mesh, shader: WebGLProgram) {
     const cached = bindings.get(mesh);
-    if (cached) return gl.bindVertexArray(cached);
+    // Another material can number the same attributes differently.
+    if (cached?.shader === shader) return gl.bindVertexArray(cached.vao);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     release.push(() => gl.deleteVertexArray(vao));
@@ -103,7 +104,7 @@ export function openingRenderer(canvas: HTMLCanvasElement) {
         gl.vertexAttribDivisor(index, 1);
     }
     if (geometry.index) upload(gl.ELEMENT_ARRAY_BUFFER, geometry.index.array);
-    bindings.set(mesh, vao);
+    bindings.set(mesh, { vao, shader });
   }
   function sampler(texture: T.Texture, unit: number) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -116,6 +117,7 @@ export function openingRenderer(canvas: HTMLCanvasElement) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture.image as TexImageSource);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     textures.set(texture, handle);
   }

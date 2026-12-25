@@ -2,8 +2,8 @@ import * as T from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // Develop the WebGL view like a photograph: contact shade where surfaces meet,
-// a soft highlight shoulder and a little glow around bright sky. The strength
-// fades with height, so the aerial map keeps the palette it was drawn with.
+// a soft highlight shoulder and a little glow around bright sky. Contact shade
+// and glow stop with height. The aerial map keeps a lighter grade.
 const vertexShader = 'varying vec2 at; void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}';
 
 const depthShader = `
@@ -108,19 +108,19 @@ export function film(renderer: T.WebGLRenderer) {
         gl_FragColor=vec4(sum/total,1.);
       }`,
   }));
-  const strength = { value: 0 }, dusk = { value: 0 }, grainSeed = { value: 0 };
+  const strength = { value: 0 }, close = { value: 0 }, dusk = { value: 0 }, grainSeed = { value: 0 };
   const develop = new FullScreenQuad(new T.ShaderMaterial({
     depthTest: false, depthWrite: false,
     uniforms: {
       picture: { value: colour.texture }, shadeMap: { value: shades[1].texture }, glowMap: { value: small[1].texture },
-      depthMap, lens, strength, dusk, grainSeed,
+      depthMap, lens, strength, close, dusk, grainSeed,
     },
     vertexShader,
     fragmentShader: `
       varying vec2 at;
       uniform sampler2D picture,glowMap;
       uniform highp sampler2D shadeMap;
-      uniform float strength,dusk,grainSeed;
+      uniform float strength,close,dusk,grainSeed;
       ${depthShader}
       // Straight through the midtones, then a long shoulder for sunlit paint and sky.
       vec3 shoulder(vec3 c){
@@ -130,7 +130,7 @@ export function film(renderer: T.WebGLRenderer) {
       void main(){
         vec3 c=texture2D(picture,at).rgb;
         if(strength>0.){
-          float d=metres(at),open=1.;
+          float d=close>0.?metres(at):1e4,open=1.;
           if(d<160.){
             // Each texel holds the average around its far corner.
             ivec2 last=textureSize(shadeMap,0)-1;
@@ -149,8 +149,7 @@ export function film(renderer: T.WebGLRenderer) {
           // Sunlight reaches into corners that the open sky cannot.
           open=mix(open,1.,.45*smoothstep(.3,1.,bright));
           vec3 lit=c*mix(vec3(1.),mix(vec3(.10,.115,.14),vec3(1.),open),1.-.35*dusk);
-          vec3 glow=texture2D(glowMap,at).rgb;
-          lit+=max(vec3(0.),glow-.5)*mix(.075,.17,dusk);
+          if(close>0.)lit+=max(vec3(0.),texture2D(glowMap,at).rgb-.5)*mix(.075,.17,dusk);
           // Open the deep shade, then set contrast around a mid grey.
           lit*=mix(1.17,1.06,dusk);
           float luma=dot(lit,vec3(.2126,.7152,.0722));
@@ -193,14 +192,15 @@ export function film(renderer: T.WebGLRenderer) {
         for (const s of shades) s.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
         for (const s of small) s.setSize(Math.ceil(size.x / 8), Math.ceil(size.y / 8));
       }
-      strength.value = 1 - T.MathUtils.smoothstep(view.radius, 260, 900);
+      close.value = 1 - T.MathUtils.smoothstep(view.radius, 260, 900);
+      strength.value = Math.max(0.7, close.value);
       dusk.value = Math.min(1, view.phase / 2);
       grainSeed.value = (view.seconds * 60) % 61;
       // The renderer clears once it has drawn the shadows. Clearing here as well
       // would write the whole multisampled target out and throw it away.
       renderer.setRenderTarget(colour);
       renderer.render(scene, camera);
-      if (strength.value > 0) {
+      if (close.value > 0) {
         const e = camera.projectionMatrix.elements;
         lens.value.set(camera.near, camera.far, 1 / e[0], 1 / e[5]);
         pass(contact, shades[0]);
