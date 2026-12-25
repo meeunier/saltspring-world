@@ -29,7 +29,6 @@ export type FulfordStop = CameraView & {
 
 export const DEFAULT_FOV = 44;
 export const DEFAULT_STOP_ID: FulfordStopId = 'aerial';
-export const MODEL_URL = '/fulford.glb';
 
 // Metres relative to the local origin. Each stop is composed against the exported geometry.
 export const FULFORD_STOPS: readonly FulfordStop[] = [

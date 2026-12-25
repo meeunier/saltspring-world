@@ -8,7 +8,6 @@ import {
   DEFAULT_FOV,
   DEFAULT_STOP_ID,
   FULFORD_STOPS,
-  MODEL_URL,
   WORLD_ORIGIN,
   adaptFovForAspect,
   buildShareHash,
@@ -53,7 +52,6 @@ test('old Fulford and driving links open the common map without rewriting assets
   assert.equal(rewritePath('/fulford/scene.ts'), '/fulford/scene.ts');
   assert.equal(legacyView('/', '#walk'), undefined);
   assert.equal(legacyView('/fulford', '#walk'), '#fulford-pedestrian');
-  assert.equal(MODEL_URL, '/fulford.glb');
 });
 
 test('all original cameras and shared views reopen in the Ganges coordinate system', () => {
@@ -222,8 +220,8 @@ test('portrait viewport FOV adaptation preserves desktop framing and widens narr
   assert.ok(phoneFov > 75 && phoneFov <= 89);
 });
 
-test('public/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', async () => {
-  const glbUrl = new URL('./public/fulford.glb', import.meta.url);
+test('fulford/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', async () => {
+  const glbUrl = new URL('./fulford/fulford.glb', import.meta.url);
 
   await MeshoptDecoder.ready;
   const raw = readFileSync(glbUrl);
@@ -323,7 +321,7 @@ test('Fulford signs hang clear of the walls and boards behind them', async () =>
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const root = (await io.read('fulford/signs-willow.glb')).getRoot();
   assert.deepEqual(root.listNodes().map((n) => n.getName()).sort(), ['signs', 'willow']);
-  const raw = readFileSync('public/fulford.glb');
+  const raw = readFileSync('fulford/fulford.glb');
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
   scene.updateMatrixWorld(true);

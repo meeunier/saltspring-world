@@ -31,7 +31,7 @@ test('the opening ridge keeps the original heights along the Ganges boundary', (
 });
 
 test('a severed Fulford download resumes at the exact byte and decodes to the shipped file', async (t) => {
-  const bytes = readFileSync('public/fulford.glb');
+  const bytes = readFileSync('fulford/fulford.glb');
   const split = Math.floor(bytes.length * 0.8);
   const requests = [];
   const server = createServer((req, res) => {

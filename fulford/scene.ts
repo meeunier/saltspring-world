@@ -2,7 +2,6 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { east, south } from '../island/navigation';
-import { MODEL_URL } from './views';
 import { finishHarbour } from './finishes';
 import { floatTide } from './floats';
 import { car, parking, type VehiclePlacement } from '../downtown/car';
@@ -11,7 +10,7 @@ import { plantHarbour } from './grove';
 
 export async function loadFulford(refresh: () => void, ground: (x: number, z: number) => number) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const { scene: village } = await loader.loadAsync(MODEL_URL);
+  const { scene: village } = await loader.loadAsync(new URL('./fulford.glb', import.meta.url).href);
   village.position.set(east, 0, south);
   // The actual island contours replace the circular skyline of the standalone model.
   village.getObjectByName('Distant_ridges')?.removeFromParent();

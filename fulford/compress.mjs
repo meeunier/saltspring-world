@@ -10,4 +10,4 @@ const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
 const doc = await io.read(process.argv[2]);
 doc.createExtension(EXTMeshoptCompression).setRequired(true)
   .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
-await io.write(fileURLToPath(new URL('../public/fulford.glb', import.meta.url)), doc);
+await io.write(fileURLToPath(new URL('./fulford.glb', import.meta.url)), doc);

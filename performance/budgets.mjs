@@ -7,7 +7,7 @@ const limits = {
 const defaults = { bytes: 1_000_000, triangles: 50_000, primitives: 42, maxSide: 2048, pixels: 4_194_304 };
 const exceptions = new Map(Object.entries({
   // The village, its wharf and Morningside Road.
-  '/fulford.glb': { bytes: 6_250_000, triangles: 262_000 },
+  '/assets/fulford.glb': { bytes: 6_250_000, triangles: 262_000 },
   '/assets/Ketch-world.glb': { bytes: 4_133_740, triangles: 114_480, maxSide: 4096 },
   '/assets/Pilothouse-world.glb': { bytes: 1_677_700 },
   // Every small fitting around the marina and Moby's, in one file.

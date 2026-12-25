@@ -235,7 +235,7 @@ test('the boat cannot cross the fuel dock, its walkways, the marina gangway or a
 
 test('Fulford can be ridden from the top of the hill to the village shops', async () => {
   await MeshoptDecoder.ready;
-  const raw = readFileSync(new URL('./public/fulford.glb', import.meta.url));
+  const raw = readFileSync(new URL('./fulford/fulford.glb', import.meta.url));
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
   scene.position.set(east, 0, south);
