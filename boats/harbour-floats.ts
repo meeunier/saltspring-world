@@ -131,7 +131,24 @@ export const governmentExtraFloats: readonly Float[] = [
   [[184.34, 379.43], [167.28, 369.19], 1.7],
 ];
 
-const southJetties: JettySpec[] = graceFloats.map(({ a, b, width }) => [[a, b], width]);
+// Small private docks, each with a short dogleg, and the walkway to the fuel dock.
+const privateJetties = [
+  [-149, -8, -104, 15],
+  [198, -32, 174, 4],
+  [278, 37, 236, 65],
+  [304, 46, 271, 93],
+  [337, 61, 297, 113],
+  [442, 80, 414, 119],
+].map(([x, z, u, v]): JettySpec => [[[x, z], [u, v], [u - 9, v - 6]], 1.6]);
+
+const jetties: readonly JettySpec[] = [
+  ...gangesJetties,
+  ...townJetties,
+  governmentPierJetty,
+  ...graceFloats.map(({ a, b, width }): JettySpec => [[a, b], width]),
+  ...privateJetties,
+  [[[-30, 307], [-0.814, 300.672]]],
+];
 
 // Named float faces referenced directly by dock-relative berths.
 export const gangesWestPier: Float = jettySegments(gangesJetties[0])[0];
@@ -151,19 +168,6 @@ export function jettySegments([points, width = defaultJettyWidth]: JettySpec): F
   return segments;
 }
 
-export function jettyPilings([points]: JettySpec): Point[] {
-  const posts: Point[] = [];
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i];
-    const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 16);
-    for (let j = 0; j < count; j++) {
-      posts.push([a[0] + ((b[0] - a[0]) * j) / count, a[1] + ((b[1] - a[1]) * j) / count]);
-    }
-  }
-  return posts;
-}
-
 export function fingerSegments([a, b, count, side, length, slant = 0]: FingerSpec): Float[] {
   const dx = (b[0] - a[0]) / count,
     dz = (b[1] - a[1]) / count;
@@ -179,20 +183,92 @@ export function fingerSegments([a, b, count, side, length, slant = 0]: FingerSpe
   return segments;
 }
 
+const jettyFloats = jetties.flatMap(jettySegments);
+const gangesFingerFloats = gangesFingers.flatMap(fingerSegments);
+
 export const harbourFloats: readonly Float[] = [
-  ...gangesJetties.flatMap(jettySegments),
-  ...gangesFingers.flatMap(fingerSegments),
-  ...townJetties.flatMap(jettySegments),
+  ...jettyFloats,
+  ...gangesFingerFloats,
   ...wharfServiceFloats,
-  ...jettySegments(governmentPierJetty),
   ...governmentExtraFloats,
-  ...southJetties.flatMap(jettySegments),
 ];
 
-export const harbourPilings: readonly [x: number, z: number, radius: number][] = [
-  ...[...gangesJetties, ...townJetties, governmentPierJetty, ...southJetties]
-    .flatMap(jettyPilings)
-    .map(([x, z]): [number, number, number] => [x, z, 0.29]),
+// Piles stand in the water against a float's edge, never through its deck.
+// The yaw points local +z away from the float.
+export type DockPile = { x: number; z: number; yaw: number };
+export const dockPileRadius = 0.29;
+
+// A station is metres from the start of the float. Its sign picks the side, positive
+// being the clockwise normal as in berthAt. Zero puts the pile off the far end.
+function pilesAlong([a, b, width]: Float, stations: readonly number[]): DockPile[] {
+  const dx = b[0] - a[0],
+    dz = b[1] - a[1];
+  const along = Math.atan2(dx, dz);
+  return stations.map((station) => {
+    const yaw = along - (Math.sign(station) * Math.PI) / 2;
+    const s = Math.abs(station) || Math.hypot(dx, dz);
+    const offset = (station && width / 2 + deckOverhang) + dockPileRadius + 0.06;
+    return {
+      x: a[0] + Math.sin(along) * s + Math.sin(yaw) * offset,
+      z: a[1] + Math.cos(along) * s + Math.cos(yaw) * offset,
+      yaw,
+    };
+  });
+}
+
+// One row per jetty segment, clear of junctions, hulls, wings and gangways.
+const tip = [0];
+const stations: readonly (readonly number[])[] = [
+  // Ganges Marina. The fingers hold the west pier.
+  [],
+  [16, 30],
+  [8, 25, 42],
+  [12, 25],
+  [2, 24, 40, 56, 72, 88, 104, 131],
+  [2, 28, 48, 62, 76, 92, 108, 124],
+  [14, 29],
+  [-2, -17, -32, -47, -62, -77, -92, -107, -122, -147],
+  [2, 30],
+  // Rainbow Road and the basin north of the seaplane pier
+  [-2, -17, -31, -50, -60, -75],
+  [-7, -15],
+  [4, 16, 29],
+  [2, 21, 39],
+  [-2, -16, -29, -43, -56, -69],
+  [6, 16, 36, 54],
+  [5, 12, -33, 48],
+  [15, -28, 40],
+  // Government dock
+  [-5, -28, -54],
+  [2, -15, -28],
+  // Grace Point
+  [2, 10],
+  [4, 20],
+  [2, -15, -28, -37],
+  [6, -16, -36, 48, -65, 77],
+  [-2, 12, 34, 46, 56, 70, 92, 104],
+  [2, 15, 28, 44, 59, 72, 88],
+  tip, tip, tip, tip, tip, tip, tip,
+  [-2, -13],
+  [2, 19, 36],
+  tip, tip, tip, tip,
+  // Private docks, then the walkway to the fuel dock
+  [12, 30, 48], [7],
+  [12, 27, 41], [7],
+  [12, 30, 48], [5],
+  [12, 26, 41, 55], [6],
+  [12, 29, 46, 63], [6],
+  [12, 29, 46], [7],
+  [12, 27],
+];
+export const dockPiles: readonly DockPile[] = [
+  ...jettyFloats.flatMap((float, i) => pilesAlong(float, stations[i])),
+  ...gangesFingerFloats.flatMap((float) => pilesAlong(float, tip)),
+];
+
+// Every pile, for checking clearances. A function so unused builds drop it.
+export const harbourPilings = (): [x: number, z: number, radius: number][] => [
+  ...dockPiles.map(({ x, z }): [number, number, number] => [x, z, dockPileRadius]),
   ...[0, 14].map((z): [number, number, number] => {
     const [x, v] = wharfPoint(-4.75, z);
     return [x, v, 0.205];

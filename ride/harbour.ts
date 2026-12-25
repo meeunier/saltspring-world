@@ -1,7 +1,7 @@
 import { docked } from '../boats/berths.ts';
 import { extents } from '../boats/extents.ts';
 import { field } from '../boats/field.ts';
-import { harbourFloats } from '../boats/harbour-floats.ts';
+import { dockPileRadius, dockPiles, harbourFloats } from '../boats/harbour-floats.ts';
 import { marinaFloats } from '../boats/salt-spring.ts';
 import { shedFloat } from '../marina/sites.ts';
 import { tenders } from '../boats/tenders.ts';
@@ -40,8 +40,6 @@ export const guests = [
   [-21.242, 59.011, 1.599, 15.433, 2.5], [48.487, 186.548, -1.872, 8.22, 2.25], [122.811, 396.562, 2.475, 7.9, 2.2],
   [48.528, 179.162, 1.27, 7.95, 2.35], [181.514, 652.997, 0.135, 6, 2],
 ] as const;
-// The small private docks and the breakwater, as marina.ts places them.
-const jetties = [[-149, -8, -104, 15], [198, -32, 174, 4], [278, 37, 236, 65], [304, 46, 271, 93], [337, 61, 297, 113], [442, 80, 414, 119]];
 // The fuel dock's own frame, as fuel-views.ts has it: across, then out from shore.
 const fuelYaw = Math.PI / 2 + 0.125;
 const fuel = (x: number, z: number) => [-6.05 + Math.cos(fuelYaw) * x + Math.sin(fuelYaw) * z, 259 - Math.sin(fuelYaw) * x + Math.cos(fuelYaw) * z] as const;
@@ -59,14 +57,15 @@ const line = (x: number, z: number, u: number, v: number, half: number) => box(x
 export function solids(): Box[] {
   return [
     ...[...marinaFloats, shedFloat, ...harbourFloats].map(([[x, z], [u, v], width]) => line(x, z, u, v, width / 2)),
-    ...jetties.flatMap(([x, z, u, v]) => [line(x, z, u, v, 0.8), line(u, v, u - 9, v - 6, 0.8)]),
+    // The breakwater.
     line(257.5, 592, 232, 762, 9),
-    // The other pilings stand within their floats.
+    ...dockPiles.map(({ x, z }) => box(x, z, 0, dockPileRadius, dockPileRadius, dockPileRadius)),
+    // Two more piles beside the wharf's service float.
     box(127.566, 395.214, 0, 0.205, 0.205, 0.205), box(118.913, 406.22, 0, 0.205, 0.205, 0.205),
     ...[...docked, ...field, ...tenders.map(({ site }) => site)].map(({ x, z, yaw, key }) => box(x, z, yaw, ...extents[key])),
     // The fuel dock: its float, the office behind it, and the walkways to shore.
     fuelDeck(-43, 14.46, -1.95, 2.15), fuelDeck(-7.8, 12.85, -10.5, -1.95), fuelDeck(-23, -18.8, -4.5, -1.95),
-    line(-30, 307, ...fuel(-42, 0), 1.35), line(-52, 288, ...fuel(-21, -3.4), 1.2),
+    line(-52, 288, ...fuel(-21, -3.4), 1.2),
     // The marina's gangway.
     line(-94, -129, -61, -91, 1.2),
     ...hazards.map(([x, z, r]) => box(x, z, 0, r, r, r)),

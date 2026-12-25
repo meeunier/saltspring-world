@@ -9,6 +9,8 @@ import {
   berthAt,
   deckOverhang,
   harbourFloats,
+  dockPiles,
+  dockPileRadius,
   harbourPilings,
 } from './boats/harbour-floats.ts';
 import { marinaFloats, rubRailWidth } from './boats/salt-spring.ts';
@@ -117,8 +119,16 @@ const otterObstacles = otterBerths.map((b) => {
 
 const allPilings = [
   ...dockFittings(marinaFloats).piles.map(({ x, z }) => [x, z, 0.292]),
-  ...harbourPilings,
+  ...harbourPilings(),
 ];
+
+test('dock piles stand in the water beside the floats they hold', () => {
+  for (const { x, z } of dockPiles) {
+    const gaps = [...allFloats.map((f) => f.box), ...extraFloats].map((f) => circleBoxGap(x, z, dockPileRadius, f));
+    const nearest = Math.min(...gaps);
+    assert.ok(nearest > 0.01 && nearest < 0.1, `pile at ${x.toFixed(1)}, ${z.toFixed(1)}: ${nearest.toFixed(3)} m`);
+  }
+});
 
 test('every dock-bound boat sits cleanly beside a floating dock without overlaps or fairway drift', () => {
   const featured = [
