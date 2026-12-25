@@ -1,5 +1,5 @@
 import { fishingBoat } from './boats/fishing-boat';
-import { graceFloats, graceRamps, trawlerPose } from './boats/grace-point';
+import { graceRamps, trawlerPose } from './boats/grace-point';
 import { expedition } from './boats/expedition';
 import { boatDetail } from './boats/detail';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,13 +8,8 @@ import { marinaFloats } from './boats/salt-spring';
 import { sloop } from './boats/sloop';
 import { motorYacht } from './boats/motor-yacht';
 import {
-  fingerSegments,
-  gangesFingers,
-  gangesJetties,
-  governmentExtraFloats,
-  governmentPierJetty,
-  townJetties,
-  wharfServiceFloats,
+  dockPiles,
+  harbourFloats,
 } from './boats/harbour-floats';
 import { cruiser } from './boats/cruiser';
 import { rescueLaunch } from './boats/rescue-launch';
@@ -96,28 +91,17 @@ export function buildDocks(scene: T.Object3D, detailed = false, outline?: (fixed
   outline?.(fixed, m);
   const northRamp = materials ? buildSaltSpringGangway(scene, materials) : gangway(...hingeAt, ...rampSpan);
   const aircraftRamp = gangway(hinge[0], 3.93, hinge[1], landing[0] - hinge[0], landing[1] - hinge[1], true);
-  function jetty(points: readonly Point[], width = 2.7) {
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i];
-      dock(far, a, b, width);
-      const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 16);
-      for (let j = 0; j < count; j++) {
-        const x = a[0] + ((b[0] - a[0]) * j) / count,
-          z = a[1] + ((b[1] - a[1]) * j) / count;
-        fixed.post(x, -1, z, 0.52, 7, '#514e46');
-        fixed.post(x, 2.55, z, 0.58, 0.16, '#eee9d9');
-      }
-    }
+  // Docks and their piles, from the lists the boat ride and the tests share.
+  for (const float of harbourFloats) dock(far, ...float);
+  for (const { x, z, yaw } of dockPiles) {
+    fixed.post(x, -1, z, 0.52, 7, '#514e46');
+    fixed.post(x, 2.55, z, 0.58, 0.16, '#eee9d9');
+    // A steel guide frame rides up and down the pile with the float.
+    far.box(x - Math.sin(yaw) * 0.09, 0.6, z - Math.cos(yaw) * 0.09, 0.8, 0.13, 0.94, '#454b4c', yaw);
   }
-  // Ganges Marina has a long outer float, three parallel piers and an angled link.
   const fuelStation = fuelDock(floats, fixed);
   const [landingX, landingZ] = fuelPoint(-21, -3.4);
   const fuelRamp = gangway(-52, 4.1, 288, landingX + 52, landingZ - 288);
-  jetty([[-30, 307], fuelPoint(-42, 0)]);
-  for (const [points, width] of gangesJetties) jetty(points, width);
-  for (const spec of gangesFingers)
-    for (const [a, b, width] of fingerSegments(spec)) dock(far, a, b, width);
   // Park landing and ramp slope down to the inshore face of the T.
   fixed.box(20.25, 3.65, 393.28, 3.3, 0.43, 5.2, '#9f8e76', -0.65);
   for (const side of [-1, 1]) {
@@ -132,12 +116,9 @@ export function buildDocks(scene: T.Object3D, detailed = false, outline?: (fixed
   }
   const dinghyRamp = gangway(21.75, 3.69, 391.3, 10.75, -14.1);
   const placements: Placement[] = [...docked, ...buildDinghyDock(floats)];
-  // Public floats at Rainbow Road and the smaller basin north of the seaplane pier.
-  for (const [points, width] of townJetties) jetty(points, width);
   boardwalkFrame(fixed);
   wharfhead(fixed);
-  // The L-shaped service float wraps around the west end below the asphalt.
-  for (const [a, b, width] of wharfServiceFloats) dock(far, a, b, width);
+  // Piles and rub rails of the L-shaped service float around the west end of the wharf.
   for (const z of [0, 14]) {
     const [x, v] = wharfPoint(-4.75, z);
     fixed.post(x, -1.4, v, 0.39, 8.4, '#493b31');
@@ -145,15 +126,10 @@ export function buildDocks(scene: T.Object3D, detailed = false, outline?: (fixed
   }
   far.beam(wharfPoint(-4.5, -1.3), wharfPoint(-4.5, 16.35), 0.77, 0.16, 0.16, '#e7b447');
   far.beam(wharfPoint(-15, 20.1), wharfPoint(10, 20.1), 0.73, 0.19, 0.18, '#87725a');
-  dock(far, ...governmentExtraFloats[0]);
-  jetty(...governmentPierJetty);
   // The two aircraft fingers have low rub rails instead of piles under the wings.
   const aircraft = floatplanes(floats);
-  // Short reserved finger beside the landing, then the four aircraft fingers.
-  dock(far, ...governmentExtraFloats[1]);
+  // Rub rail of the short reserved finger beside the landing.
   far.beam([165.75, 405.3], [158.05, 400.7], 0.76, 0.15, 0.15, '#e7b447');
-  for (const [a, b, width] of governmentExtraFloats.slice(2)) dock(far, a, b, width);
-  for (const { a, b, width } of graceFloats) jetty([a, b], width);
   const trawler = fishingBoat();
   trawler.position.set(trawlerPose.position[0], 0, trawlerPose.position[1]);
   trawler.rotation.y = trawlerPose.yaw;
@@ -177,23 +153,6 @@ export function buildDocks(scene: T.Object3D, detailed = false, outline?: (fixed
       '#8b8981',
       i,
       i * 0.4,
-    );
-  }
-  for (const [x, z, u, v] of [
-    [-149, -8, -104, 15],
-    [198, -32, 174, 4],
-    [278, 37, 236, 65],
-    [304, 46, 271, 93],
-    [337, 61, 297, 113],
-    [442, 80, 414, 119],
-  ]) {
-    jetty(
-      [
-        [x, z],
-        [u, v],
-        [u - 9, v - 6],
-      ],
-      1.6,
     );
   }
   const occupied = field.filter(site => !inPassage(site.x, site.z));

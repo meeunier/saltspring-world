@@ -220,7 +220,7 @@ test('the boat steers around the modelled boats, planes and dinghy dock where th
 
 test('every harbour piling stops the boat', () => {
   const boxes = solids();
-  for (const [x, z] of harbourPilings) assert.ok(boxes.some((b) => {
+  for (const [x, z] of harbourPilings()) assert.ok(boxes.some((b) => {
     const dx = x - b.x, dz = z - b.z;
     return Math.abs(dx * b.u + dz * b.v) < b.ahead + 0.01 && Math.abs(dx * b.v - dz * b.u) < b.across + 0.01;
   }), `piling at ${x}, ${z}`);
