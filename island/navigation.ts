@@ -73,8 +73,8 @@ export function travelDuration(span: number, startRadius: number, endRadius: num
   return Math.hypot(span, endRadius - startRadius) < 100 ? 475 : 780;
 }
 
-export function nearFulford(eye: { x: number; z: number }) {
-  return Math.hypot(eye.x - east, eye.z - south) < 3200;
+export function nearFulford(eye: { x: number; z: number }, reach = 3200) {
+  return Math.hypot(eye.x - east, eye.z - south) < reach;
 }
 
 export function crossingLift(distance: number, t: number) {

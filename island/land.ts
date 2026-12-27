@@ -166,5 +166,5 @@ export function islandTerrain(bytes: ArrayBuffer, local: Height) {
     sun.intensity = 4 - phase * 1.8;
     sky.intensity = 1.6 - phase * 0.55;
   }
-  return { land, ground, wide, update, relief, grain, sea, sun, sky, wideRoute };
+  return { land, axis, ground, wide, update, relief, grain, sea, sun, sky, wideRoute };
 }

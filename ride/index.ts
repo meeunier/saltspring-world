@@ -2,7 +2,7 @@ import './ride.css';
 import * as T from 'three';
 import { finishes } from '../gpu/bindings.ts';
 import { harbourHeight } from '../water/harbour.ts';
-import { nearFulford } from '../island/navigation.ts';
+import { east, nearFulford, south } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
 import { streets as loadTown } from '../town.ts';
 import { walkLandmark } from '../walk/bounds.ts';
@@ -14,7 +14,9 @@ import { deckHeight } from './decks.ts';
 import { gangesGround, nearestStreet } from './ganges.ts';
 import type { Machine } from './cycle.ts';
 import { drawing, garage, icons, vehicles } from './garage.ts';
-import { arrivals, leaving, type Pose, type Town } from './journey.ts';
+import { arrivals, crossing as passing, leaving, type Pose, type Town } from './journey.ts';
+import type { LoadedRoad } from '../road/index.ts';
+import { nearRoad, sites } from '../road/places.ts';
 import { createKit } from './parts.ts';
 import { findSea, createSurroundings } from './surroundings.ts';
 import type { Cruiser } from './cruiser.ts';
@@ -33,6 +35,8 @@ type Host = {
   tide: () => number;
   // Resolves to undefined when the village cannot be downloaded.
   fulford: () => Promise<T.Object3D | undefined>;
+  // Fulford-Ganges Road between the villages, where the browser can draw it.
+  road: () => Promise<LoadedRoad | undefined>;
 };
 
 const FLIGHT = 2.6;
@@ -85,8 +89,10 @@ export async function createRide(host: Host) {
   const { streets } = road;
   const canvas = (terrain.surface as T.MeshLambertMaterial).map!.image as HTMLCanvasElement;
   const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
-  const grounds: { ganges: Ground; fulford?: Ground } = {
-    ganges: gangesGround(streets, roads, { data, size: canvas.width }, terrain.meshHeight, host.tide, terrain.obstacles),
+  // Loading the road replaces the ground at the edge of the village.
+  const land: Height = (x, z) => terrain.meshHeight(x, z);
+  const grounds: { ganges: Ground; fulford?: Ground; road?: Ground } = {
+    ganges: gangesGround(streets, roads, { data, size: canvas.width }, land, host.tide, terrain.obstacles),
   };
   let town: Town = 'ganges';
   let ground = grounds.ganges;
@@ -116,16 +122,28 @@ export async function createRide(host: Host) {
   let distance = 4.6, chaseYaw = 0;
   let flight = 1;
   const flownFrom = new T.Vector3(), flownLook = new T.Vector3();
-  let jump: { to: Town; clock: number; moved: boolean; ready: boolean } | undefined;
+  let jump: { to: 'ganges' | 'fulford'; clock: number; moved: boolean; ready: boolean } | undefined;
   let loading: Promise<boolean> | undefined;
-  let scouted = false;
-  let trips = 0;
+  let scouted = false, between: LoadedRoad | undefined;
+  let trips = 0, askAgain = 0;
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
       if (village) grounds.fulford = await villageGround(village, terrain.obstacles, host.tide);
       else loading = undefined;
       return !!village;
+    });
+  }
+
+  let paving: Promise<boolean> | undefined;
+  function prepareRoad() {
+    return paving ??= host.road().then((found) => {
+      if (!found) { paving = undefined; return false; }
+      const { roads } = found.land.header;
+      // Asphalt reaches the modelled avenue a little way inside the village.
+      grounds.road = gangesGround(found.streets, roads, undefined, land, host.tide, terrain.obstacles, 12000);
+      between = found;
+      return true;
     });
   }
 
@@ -256,8 +274,8 @@ export async function createRide(host: Host) {
     void pick(kind);
   });
   // Level street with room to set off, not a doorstep or a parked car.
-  function clear({ x, z, heading }: Pose) {
-    const { height, move } = grounds.ganges;
+  function clear({ x, z, heading }: Pose, on = grounds.ganges) {
+    const { height, move } = on;
     for (const along of [-1.5, 0, 1.5]) {
       const u = x + Math.sin(heading) * along, v = z + Math.cos(heading) * along;
       if (height(u, v) - Math.max(terrain.meshHeight(u, v), deckHeight(u, v)) > 0.2) return false;
@@ -269,8 +287,18 @@ export async function createRide(host: Host) {
   function rescue() {
     if (jump || crossing) return;
     if (vehicle === 'cruiser') { put(berth, 'ganges'); return; }
-    const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, clear);
-    put(street || arrivals[town], town);
+    if (town === 'road') { put(lane(bike.x, bike.z, bike.heading), town); return; }
+    const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, (p) => clear(p));
+    put(street || arrivals[town as 'ganges' | 'fulford'], town);
+  }
+  // The right-hand lane of the road between the villages.
+  function lane(x: number, z: number, toward: number): Pose {
+    const { line } = between!, { s } = line.nearest(x, z), way = Math.cos(line.pose(s).heading - toward) < 0 ? -1 : 1;
+    for (const along of [0, 4, -4, 8, -8, 14, -14, 22]) {
+      const p = line.pose(s + along, way * 2.1), pose = { x: p.x, z: p.z, heading: p.heading + (way < 0 ? Math.PI : 0) };
+      if (clear(pose, grounds.road)) return pose;
+    }
+    return line.pose(s);
   }
   let lowering: ReturnType<typeof setTimeout> | undefined;
   function raise(ms: number) { wheelie = true; clearTimeout(lowering); lowering = setTimeout(() => { wheelie = false; }, ms); }
@@ -333,6 +361,7 @@ export async function createRide(host: Host) {
   function whereabouts() {
     if (vehicle === 'cruiser' && Math.hypot(bike.x - berth.x, bike.z - berth.z) < 30) return 'Dinghy Dock';
     let name = vehicle === 'cruiser' ? 'Ganges Harbour' : town === 'fulford' ? 'Fulford Harbour' : 'Ganges', nearest = 55;
+    if (town === 'road') return along(bike.x, bike.z);
     for (const p of host.places) {
       // Camera stops are places to look from, not places to be.
       if (/aerial/i.test(p.name)) continue;
@@ -344,13 +373,37 @@ export async function createRide(host: Host) {
     return name;
   }
 
+  // On the road: a landmark close by, or else the nearest side road.
+  function along(x: number, z: number) {
+    for (const { name, at } of Object.values(sites)) if (Math.hypot(at[0] - x, at[1] - z) < 60) return name;
+    let name = 'Fulford–Ganges Road', nearest = 90;
+    for (const road of between!.land.header.roads.slice(1)) {
+      if (!road.name) continue;
+      for (const [u, v] of [road.path[0], road.path.at(-1)!]) {
+        const d = Math.hypot(u - x, v - z);
+        if (d < nearest) { nearest = d; name = road.name; }
+      }
+    }
+    return name;
+  }
+
   // The jump keeps its own clock, so the bike rolls while the screen darkens.
   function travel(dt: number) {
     if (vehicle === 'cruiser' || crossing) return;
-    // Fetch the far village on the way out of town, not on every ride.
-    const leavingTown = town === 'ganges' && bike.z > 620;
-    if (leavingTown && !scouted) void prepareFulford();
+    // Fetch the road, or the far village without one, on the way out of town.
+    const leavingTown = town === 'ganges' ? bike.z > 480 && bike.x < 60 : town === 'fulford' && bike.x - east < -20;
+    if (leavingTown && !scouted) void prepareRoad().then((found) => { if (!found && town === 'ganges') void prepareFulford(); });
     scouted = leavingTown;
+    if (town === 'road' && !grounds.fulford && nearRoad(bike.x, bike.z) && Math.hypot(bike.x - east, bike.z - south) < 2600 && performance.now() > askAgain) {
+      askAgain = performance.now() + 30_000;
+      void prepareFulford();
+    }
+    if (between && !jump) {
+      const next = passing(town, bike);
+      // The village meets the road at the same height, so nothing shows.
+      if (next !== town && grounds[next]) { town = next; ground = grounds[next]!; walker?.reset(bike.speed, bike.heading); }
+      return;
+    }
     if (!jump) {
       const to = leaving(town, bike, bike.speed);
       if (!to) return;
@@ -404,7 +457,7 @@ export async function createRide(host: Host) {
       const facing = chaseYaw + yaw, down = 0.2 + pitch;
       pivot.set(bike.x, bike.y + (vehicle === 'cruiser' ? 2.4 : afoot ? 1.35 : 1.15), bike.z);
       wanted.set(-Math.sin(facing) * Math.cos(down), Math.sin(down), -Math.cos(facing) * Math.cos(down)).multiplyScalar(distance).add(pivot);
-      const clear = town === 'ganges' ? terrain.obstacles.cameraClip(pivot, wanted, host.tide(), 0.6) : distance;
+      const clear = town !== 'fulford' ? terrain.obstacles.cameraClip(pivot, wanted, host.tide(), 0.6) : distance;
       state.cameraDistance = clear < state.cameraDistance ? clear : ease(state.cameraDistance, clear, 4, dt);
       eye.copy(pivot).lerp(wanted, state.cameraDistance / distance);
       eye.y = Math.max(eye.y, ground.height(eye.x, eye.z) + 0.4);
@@ -431,7 +484,7 @@ export async function createRide(host: Host) {
     state,
     // Development only. robot.mjs rides every mapped street, and place() helps
     // to inspect one spot from the console.
-    grounds, streets, prepareFulford,
+    grounds, streets, prepareFulford, prepareRoad,
     place(pose: Pose, where: Town, over: boolean) { put(pose, where); cockpit = over; flight = 1; },
     get bike() { return bike; },
     // A double-tap being held is not a press on the map.
@@ -443,12 +496,14 @@ export async function createRide(host: Host) {
       still = reduced;
       document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
       around.reset();
-      const south = nearFulford(near);
-      const landed = south && (await prepareFulford());
+      const middle = nearRoad(near.x, near.z, 700) && (await prepareRoad());
+      const southern = !middle && nearFulford(near);
+      const landed = southern && (await prepareFulford());
       if (trip !== trips) return false;
-      if (landed) put(arrivals.fulford, 'fulford');
+      if (middle) put(lane(near.x, near.z, Math.PI + near.angle), 'road');
+      else if (landed) put(arrivals.fulford, 'fulford');
       else {
-        const street = south ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle, clear);
+        const street = southern ? undefined : nearestStreet(streets, near.x, near.z, Math.PI + near.angle, (p) => clear(p));
         put(street && street.distance < 45 ? street : home, 'ganges');
       }
       if (vehicle === 'cruiser') {

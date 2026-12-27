@@ -1,4 +1,5 @@
 import { nearFulford } from './island/navigation';
+import type { LoadedRoad } from './road';
 import { constrained } from './network/connection';
 import { receptionCat } from './hastings/george';
 import { prepareTextures } from './pigment';
@@ -146,6 +147,7 @@ export async function createScene(
       calling = true;
       void Promise.all([import('./traffic'), import('./town').then((town) => town.streets())]).then(([{ createTraffic }, { roads }]) => {
         cruise = createTraffic(scene, terrain, roads);
+        if (road) cruise.open(road);
         if (import.meta.env.DEV) Object.assign(window, { traffic: cruise });
       }).catch(() => { setTimeout(() => { calling = false; }, 30_000); });
       return;
@@ -153,9 +155,19 @@ export async function createScene(
     if (cruise.update(camera, frame.seconds, frame.phase, frame.person)) moveShadows();
   }
 
+  // With the road between the villages loaded, Ganges stays until it is well out of sight.
+  // The road grows its own grass, so the village's stops where it begins.
+  const away = new T.Vector3(0, 9999, 0);
+  let road: LoadedRoad | undefined;
+  function openRoad(loaded: LoadedRoad) {
+    road = loaded;
+    cruise?.open(loaded);
+    refresh();
+  }
+
   let updateScenery = false;
   function updateCamera(camera: T.PerspectiveCamera) {
-    const nearby = !nearFulford(camera.position);
+    const nearby = !nearFulford(camera.position, road ? 1500 : undefined);
     if (ganges.visible !== nearby) {
       ganges.visible = nearby;
       renderer.shadowMap.needsUpdate = true;
@@ -222,7 +234,7 @@ export async function createScene(
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
       // Keep drawing until the grass has grown in.
-      if (updateVerge(camera.position, breeze.value, !deferScenery)) invalidate();
+      if (updateVerge(road?.land.covers(camera.position.x, camera.position.z) ? away : camera.position, breeze.value, !deferScenery)) invalidate();
       updateGlass(camera.position, phase);
       gather?.(camera.position, camera.zoom);
     }
@@ -248,5 +260,5 @@ export async function createScene(
       });
     }
   }
-  return { wildlife, scene, terrain, tide: updateTide, water, pedestrian, movingBoats, updateCamera, draw };
+  return { wildlife, scene, terrain, tide: updateTide, water, pedestrian, movingBoats, updateCamera, openRoad, draw };
 }

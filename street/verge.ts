@@ -51,6 +51,8 @@ export function verge(
   invalidate: () => void,
   blades: boolean,
   terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; streets: Network },
+  // What grows away from the village, if anything. The village reads its own canvas.
+  cover?: (x: number, z: number) => 'woods' | 'grass' | undefined,
 ) {
   const { meshHeight, obstacles, streets } = terrain;
   // Squares that can come within reach of the eye. Bare ones take no slot.
@@ -106,6 +108,7 @@ export function verge(
 
   // The village canvas in town.ts covers 1,700 m from (-680, -830).
   function bare(x: number, z: number) {
+    if (cover) return !cover(x, z);
     if (!paint) {
       const canvas = (terrain.surface as T.MeshLambertMaterial).map!.image as HTMLCanvasElement;
       paint = { data: canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data, size: canvas.width };
@@ -144,10 +147,10 @@ export function verge(
       }
       if (edge < 0.42 + size * 0.5) continue;
       if (obstacles.supportHeight(x, z, y, 1.4) > y + 0.03) continue;
-      const town = Math.hypot(x, z) < 340 || (x > -440 && x < 240 && z > -240 && z < 720);
-      const patch = Math.sin(x * 0.31 + 2 * Math.sin(z * 0.17)) * Math.sin(z * 0.27 - x * 0.09);
       const wild = 1 - T.MathUtils.smoothstep(edge, 1.4, 3.4);
-      const tall = town ? 0.075 + 0.05 * size + wild * (0.08 + 0.2 * size) : 0.12 + 0.24 * size;
+      const town = cover ? cover(x, z) === 'grass' : Math.hypot(x, z) < 340 || (x > -440 && x < 240 && z > -240 && z < 720);
+      const patch = Math.sin(x * 0.31 + 2 * Math.sin(z * 0.17)) * Math.sin(z * 0.27 - x * 0.09);
+      const tall = (cover ? 0.07 : 0) + (town ? 0.075 + 0.05 * size + wild * (0.08 + 0.2 * size) : 0.12 + 0.24 * size);
       if (!town && hue < 0.45) continue;
       pose.position.set(x, y, z);
       pose.rotation.set(0, turn, 0);
