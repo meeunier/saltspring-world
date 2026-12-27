@@ -1921,7 +1921,7 @@ async function start() {
           } else if (wide) return [];
           else if ('view' in place) {
             if (nearFulford || shore || (current !== place.view && !(place.name === fuelViews[0] && current === 'marina'))) return [];
-          } else if (nearFulford) {
+          } else if (nearFulford && !besideRoad()) {
             if (shore || pose.r < 40 || !fulford.includes(place)) return [];
           } else if (shore !== stops[0] || !stops.includes(place)) return [];
           const point = new T.Vector3(place.x, y, place.z).project(camera);
@@ -2080,7 +2080,7 @@ async function start() {
       // A drag changes the local pins without starting a new camera journey.
       if (goal.r > 2450 || ganges > 1800 || current === 'island' || current === 'fulford') {
         const region = goal.r > 2450 ? 'island' : distance < 750 ? 'fulford' : ganges < 1800 ? 'harbour' : 'island';
-        const valley = besideRoad() && goal.r <= 2450 && distance >= 750 && nearRoad(goal.x, goal.z, 1200);
+        const valley = besideRoad() && goal.r <= 2450 && nearRoad(goal.x, goal.z, 1200);
         if (!valley && (region !== current || besideRoad())) {
           current = region;
           if (region === 'harbour') goal.y = 0;
