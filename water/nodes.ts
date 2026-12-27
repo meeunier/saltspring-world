@@ -54,16 +54,19 @@ fn shoreUV(p: vec2f, n: f32) -> vec2f {
 
 const shading = wgslFn(`
 fn harbourLight(V: vec3f, N: vec3f, d: f32, depth: f32, breeze: f32, lift: f32, mirror: vec3f,
-  sunlit: f32, water: vec3f, sun: vec3f, light: vec3f, day: f32, reflections: f32, closeWater:f32, contact:f32, disturbance:vec2f) -> vec3f {
+  sunlit: f32, water: vec3f, sun: vec3f, light: vec3f, day: f32, reflections: f32, closeWater:f32, contact:f32, disturbance:vec2f, ground:vec3f, bands:f32, wash:f32, lap:f32) -> vec3f {
   let shallow = 1.-smoothstep(.35,7.5,depth);
-  let shoal = mix(vec3f(.008,.16,.159),vec3f(.17,.285,.197),1.-smoothstep(.1,2.4,depth));
-  var body = mix(water,shoal,day*shallow);
+  let facing = clamp(dot(V,N),0.,1.);
+  let rays=smoothstep(.32,1.55,bands)*clamp(light.r*.42,0.,1.);
+  let bottom=ground*(.86+.75*rays*smoothstep(0.,.7,depth))*mix(vec3f(.6,.52,.44),vec3f(1.),smoothstep(0.,.55,depth));
+  // Red light goes first, so the sand turns green and then blue.
+  let clear=exp(-max(depth,0.)*(1.5-.7*facing)*vec3f(.72,.23,.28));
+  var body = mix(water,mix(vec3f(.008,.16,.159),bottom,clear),day*shallow);
   let sky = clamp(N.y*.5+.5,0.,1.);
   let lit = dot(N,sun);
   body *= sunlit*(.53+.21*sky+.46*lit+breeze*.52);
   let crest = smoothstep(.008,.13,lift)*max(0.,dot(-V,sun));
   body += vec3f(.012,.098,.100)*crest*sunlit*(.25+day);
-  let facing = clamp(dot(V,N),0.,1.);
   let fresnel=mix(.035+.89*pow(1.-facing,4.),.022+.978*pow(1.-facing,5.),closeWater);
   // Diffuse sky penetrates the upper water even at steep viewing angles.
   let scatter=vec3f(.006,.048,.054)*day*sunlit*(.26+.74*shallow)*facing;
@@ -74,7 +77,10 @@ fn harbourLight(V: vec3f, N: vec3f, d: f32, depth: f32, breeze: f32, lift: f32, 
   let a2 = .0023+.009*smoothstep(35.,230.,d);
   let den = 1.+nh*nh*(a2-1.);
   let glint = a2/(3.14159*den*den);
-  let waterLight=mix(body,mirror,min(1.,fresnel*reflections))+light*sunlit*glint*.043*smoothstep(0.,.16,lit);
+  var waterLight=mix(body,mirror,min(1.,fresnel*reflections))+light*sunlit*glint*.043*smoothstep(0.,.16,lit);
+  let edge=(1.-smoothstep(.02,.2+.12*sin(lap),depth))*step(0.,depth);
+  let foam=wash*(.24+.55*smoothstep(.14,1.2,bands))+edge*smoothstep(.35,1.1,bands)*.6;
+  waterLight=mix(waterLight,vec3f(.61,.77,.74)*sunlit,foam*day);
   return waterLight*(1.-clamp(.36*contact+disturbance.x,0.,.64))+day*sunlit*vec3f(.49,.66,.79)*disturbance.y;
 }`);
 
@@ -107,12 +113,19 @@ export function waterNodes(
     site.mul(vec2(0.004, 0.009)).add(seconds.mul(0.42).mul(vec2(0.004, 0.002))),
   ).rg.sub(0.5);
   const { wave: wake, close, contact, update: updateWakes, dispose } = otterNodes(u, seconds);
+  const map = u.floorMap.value;
+  const grid = shore(site, float(map.image.width)) as T.Node<'vec2'>;
+  const bed = texture(map, grid).r.mul(25.5).sub(16);
+  const depth = positionWorld.y.sub(
+    mix(bed, -12, smoothstep(4650, 4868, max(site.x.abs(), site.y.abs()))),
+  );
+  const fetch = smoothstep(.1, 4, depth).mul(.51).add(.49);
   const slope = chop.xy.add(
     mid
       .add(fine)
       .mul(chop.w.sqrt())
       .add(breeze.mul(0.57).mul(smoothstep(35, 180, d)))
-      .mul(ripples),
+      .mul(ripples).mul(fetch),
   ).mul(close.mul(.65).oneMinus()).sub(wake.xy);
   const N = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
   const projected = uniform(projection).mul(vec4(positionWorld, 1));
@@ -126,12 +139,12 @@ export function waterNodes(
   const movingUV = launch.xy.div(launch.w).mul(vec2(0.5, -0.5)).add(0.5).add(bend);
   const hull = texture(moving, movingUV);
   const reflected = background.mul(hull.a.mul(overlay).oneMinus()).add(hull.rgb.mul(overlay));
-  const map = u.floorMap.value;
-  const grid = shore(site, float(map.image.width)) as T.Node<'vec2'>;
-  const bed = texture(map, grid).r.mul(25.5).sub(16);
-  const depth = positionWorld.y.sub(
-    mix(bed, -12, smoothstep(4650, 4868, max(site.x.abs(), site.y.abs()))),
-  );
+  const at = site.add(N.xz.mul(depth.clamp(0, 2)).mul(.68)).div(32);
+  const drift = seconds.mul(vec2(.003, -.005));
+  const bedDetail = u.bedDetail.value;
+  const bands = texture(bedDetail, at.mul(1.7).add(drift)).a
+    .add(texture(bedDetail, at.yx.mul(1.32).sub(drift)).a);
+  const wash = texture(u.pileMask.value, site.add(vec2(96, 128)).div(192)).r;
   const sunlit = mix(0.32, 1, vec3(shade as unknown as T.Node<'vec3'>).x);
   material.colorNode = shading(
     normalize(eye),
@@ -147,6 +160,9 @@ export function waterNodes(
     uniform(u.sunColor.value as T.Color),
     daylight,
     reflections, close, contact, wake.zw,
+    // Two fixed layouts of the same bed meet in wide bands, which hides the repeat.
+    mix(texture(bedDetail, at).rgb, texture(bedDetail, at.yx.mul(.71).add(.37)).rgb, smoothstep(-.3, .3, site.x.mul(.041).add(site.y.mul(.037).sin().mul(2)).sin())),
+    bands, wash, seconds.mul(.7).add(site.dot(vec2(.21, .17))),
   ) as T.Node<'vec3'>;
   return {
     material,

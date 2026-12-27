@@ -37,6 +37,7 @@ export type Finish =
 
 // Keep live texture and uniform references out of serialised material.userData.
 // Importing these descriptions does not download the WebGPU renderer.
+export const waterline = { value: 0 };
 export const finishes = new WeakMap<Material, Finish>();
 export const coverageByMaterial = new WeakMap<Material, Uniform<number>>();
-export const paintByMaterial = new WeakMap<Material, 'land' | 'facade' | 'detail'>();
+export const paintByMaterial = new WeakMap<Material, 'land' | 'facade' | 'detail' | 'shore'>();

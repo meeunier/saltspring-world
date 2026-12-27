@@ -1,3 +1,4 @@
+import { pileWash, seabed } from './water/littoral.ts';
 import * as T from 'three';
 import { wakeShader, type Wake } from './otter-wake.ts';
 import { Water } from 'three/addons/objects/Water.js';
@@ -39,6 +40,8 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
   sea.material.uniforms.bounds = { value: wakes.map((w) => w.bounds) };
   sea.material.uniforms.impacts = { value: wakes.map((w) => w.impact) };
   sea.material.uniforms.jaws = { value: wakes.map((w) => w.jaw) };
+  sea.material.uniforms.bedDetail = { value: seabed() };
+  sea.material.uniforms.pileMask = { value: pileWash() };
   sea.material.uniforms.floorMap = { value: floor };
   sea.material.uniforms.seconds = { value: 0 };
   sea.material.uniforms.reflections = { value: 1 };
@@ -64,7 +67,25 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
   if (a < 0 || b < 0) throw Error('Water shader changed');
   sea.material.fragmentShader =
     `
-    uniform sampler2D floorMap;
+    uniform sampler2D floorMap, bedDetail, pileMask;
+
+    // The small waves affect refraction, never the position of the shoreline.
+    vec4 shallows(vec2 p, vec2 tilt, float depth, float elapsed, float sun, float facing){
+      vec2 at=(p+tilt*clamp(depth,0.,2.)*.68)/32.;
+      // Two fixed layouts of the same bed meet in wide bands, which hides the repeat.
+      vec3 ground=mix(texture2D(bedDetail,at).rgb,texture2D(bedDetail,at.yx*.71+.37).rgb,smoothstep(-.3,.3,sin(p.x*.041+2.*sin(p.y*.037))));
+      vec2 drift=elapsed*vec2(.003,-.005);
+      float bands=texture2D(bedDetail,at*1.7+drift).a
+        +texture2D(bedDetail,at.yx*1.32-drift).a;
+      float wash=texture2D(pileMask,(p+vec2(96.,128.))/192.).r;
+      float rays=smoothstep(.32,1.55,bands)*clamp(sun,0.,1.);
+      vec3 bottom=ground*(.86+.75*rays*smoothstep(0.,.7,depth))*mix(vec3(.6,.52,.44),vec3(1.),smoothstep(0.,.55,depth));
+      // Red light goes first, so the sand turns green and then blue.
+      vec3 clear=exp(-max(depth,0.)*(1.5-.7*facing)*vec3(.72,.23,.28));
+      float edge=(1.-smoothstep(.02,.2+.12*sin(elapsed*.7+p.x*.21+p.y*.17),depth))*step(0.,depth);
+      float foam=wash*(.24+.55*smoothstep(.14,1.2,bands))+edge*smoothstep(.35,1.1,bands)*.6;
+      return vec4(mix(vec3(.008,.16,.159),bottom,clear),foam);
+    }
     uniform float daylight, reflections, ripples;
     #define WAKE_COUNT ${wakes.length}
     uniform vec4 impacts[WAKE_COUNT];
@@ -111,6 +132,8 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
       #ifdef OTTERS
         otterWater(worldPosition.xz,caps,ripple,reach);
       #endif
+      float depth=worldPosition.y-seaFloor(worldPosition.xz);
+      noise.xy*=.49+.51*smoothstep(.1,4.,depth);
       noise.xy=mix(noise.xy,.135*noise.xy+.15*caps+.11*ripple,closeWater)*ripples+slopes;
       vec3 surfaceNormal =`,
       )
@@ -129,14 +152,9 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     vec2 p=worldPosition.xz;
     float grain=texture2D(normalSampler,p/146.+time*.002).r-.5;
     float strokes=texture2D(normalSampler,p*vec2(.012,.033)+vec2(.006,-.011)*time).g-.5;
-    float bed=seaFloor(p+noise.xy*2.);
-    float depth=worldPosition.y-bed+grain*9.;
-    // Use the existing illustrative shelf for the transition from submerged
-    // stone to green shallows and deeper blue water. No extra texture reads.
+    vec4 shelf=shallows(p,surfaceNormal.xz,depth,time/.42,sunColor.r*.42,clamp(theta,0.,1.));
     float shallow=1.-smoothstep(.35,7.5,depth);
-    vec3 jade=vec3(.008,.16,.159);
-    vec3 lagoon=mix(jade,vec3(.17,.285,.197),1.-smoothstep(.1,2.4,depth));
-    vec3 tint=mix(waterColor,lagoon,shallow*daylight);
+    vec3 tint=mix(waterColor,shelf.rgb,shallow*daylight);
     float light=mix(.36,1.,getShadowMask());
     float fresnel=.025+.85*pow(1.-clamp(theta,0.,1.),5.);
     // At a steep angle, less of the sky is reflected off the water.
@@ -157,6 +175,7 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     outgoingLight+=light*sunColor*glint*sparkle*.48;
     outgoingLight+=daylight*light*(vec3(.32,.51,.59)*sparkle
       +vec3(.10,.23,.25)*smoothstep(.047,.11,strokes+noise.y*.2)*.36);
+    outgoingLight=mix(outgoingLight,vec3(.61,.77,.74)*light,shelf.a*daylight);
     #ifdef OTTERS
       outgoingLight=otterLight(outgoingLight,eyeDirection.xz,daylight*light,caps,ripple);
     #endif

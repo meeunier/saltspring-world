@@ -24,6 +24,13 @@ import { streets, village } from './town';
 import * as T from 'three';
 import { Model, random, pick } from './model';
 
+// Rockweed grows on the stones that the higher tides cover, in a few even steps.
+const weed = new T.Color('#4d4a2c');
+function weathered(stone: string, height: number) {
+  const cover = Math.round(4 * (1 - T.MathUtils.smoothstep(height, -1.4, 0.9))) / 4;
+  return '#' + new T.Color(stone).lerp(weed, cover * 0.72).getHexString();
+}
+
 export async function landscape(scene: T.Scene, onTerrain: () => void) {
   const [grid, dataSet] = await Promise.all([loadTerrain(), streets()]);
   onTerrain();
@@ -100,7 +107,7 @@ export async function buildLandscape(
     const onRamp = rampAt(x, z);
     if (!yard && !onRamp && r < 980 && h > -2.4 && h < 2.4 && random() < 0.84) {
       const s = (2 + random() * 4.6) * (Math.hypot(x - 23, z - 388) < 16 ? 0.45 : 1);
-      const colour = pick(['#a6917d', '#8f8470', '#776f63', '#c6ae8b']);
+      const colour = weathered(pick(['#a6917d', '#8f8470', '#776f63', '#c6ae8b']), h);
       const a = x + Math.sin(x * 37 + z) * 1.9, b = z + Math.cos(z * 11 - x) * 1.8;
       if (!inStall(a, b, s * 0.6) && !inStreet(a, b, s * 0.6)) nearby.rock(
         a,

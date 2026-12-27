@@ -100,7 +100,9 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         vec2 fine=texture2D(windMap,p/${wind.spans[1]}).ba;
         // Filter subpixel waves and retain broad wind streaks at chart scale.
         vec2 breeze=texture2D(normalSampler,p*vec2(.004,.009)+time*vec2(.004,.002)).rg-.5;
-        vec2 slope=chop.xy+ripples*((mid+fine)*sqrt(chop.w)+breeze*.57*smoothstep(35.,180.,d));
+        float depth=worldPosition.y-seaFloor(p);
+        float fetch=.49+.51*smoothstep(.1,4.,depth);
+        vec2 slope=chop.xy+ripples*fetch*((mid+fine)*sqrt(chop.w)+breeze*.57*smoothstep(35.,180.,d));
         vec2 wind=p*mat2(.69,.72,-.72,.69);
         vec2 caps=texture2D(normalSampler,wind*vec2(.17,.64)+time*vec2(.013,-.069)).rg-.5;
         vec2 ripple=texture2D(normalSampler,wind*vec2(.41,1.27)-time*vec2(.018,.095)).rg-.5;
@@ -113,10 +115,9 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         bend=mix(bend*vec2(.67,1.38),N.xz*vec2(.087,.27)*(1.-.76*contact),closeWater);
         vec3 mirror=texture2D(mirrorSampler,uv+bend).rgb;
         float sunlit=mix(.32,1.,getShadowMask());
-        float depth=worldPosition.y-seaFloor(p);
+        vec4 shelf=shallows(p,N.xz,depth,time/.42,sunColor.r*.42,facing);
         float shallow=1.-smoothstep(.35,7.5,depth);
-        vec3 shoal=mix(vec3(.008,.16,.159),vec3(.17,.285,.197),1.-smoothstep(.1,2.4,depth));
-        vec3 body=mix(waterColor,shoal,daylight*shallow);
+        vec3 body=mix(waterColor,shelf.rgb,daylight*shallow);
         float sky=clamp(N.y*.5+.5,0.,1.);
         float lit=dot(N,sunDirection);
         body*=sunlit*(.53+.21*sky+.46*lit+breeze.x*.52);
@@ -132,6 +133,7 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         float den=1.+nh*nh*(a2-1.);
         float glint=a2/(3.14159*den*den);
         outgoingLight+=sunColor*sunlit*glint*.043*smoothstep(0.,.16,lit);
+        outgoingLight=mix(outgoingLight,vec3(.61,.77,.74)*sunlit,shelf.a*daylight);
         outgoingLight=otterLight(outgoingLight,V.xz,daylight*sunlit,caps,ripple);
         gl_FragColor = vec4( outgoingLight`),
   });
