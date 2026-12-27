@@ -7,6 +7,7 @@ import { dockLights } from '../gpu/lamps';
 import { windows } from '../gpu/places';
 import { scenery, brushNode } from '../gpu/finishes';
 import * as T from 'three/webgpu';
+import { texture, uniform, vec2 } from 'three/tsl';
 import { enamel, fleetPaint, shoreline } from './shore';
 import { computeWind } from './compute';
 import { skyNodes, wakeNodes, waterNodes } from './nodes';
@@ -50,6 +51,13 @@ export async function waterRenderer(
   // depth texture separate so a lost device can fall back on the same frame.
   const originalShadow = sun.shadow;
   const shadow = originalShadow.clone();
+  // Match the filter that lighting/shading.ts gives WebGL.
+  const blur = uniform(0);
+  Object.assign(shadow, {
+    filterNode: ({ depthTexture, shadowCoord }: { depthTexture: T.DepthTexture; shadowCoord: T.Node<'vec3'> }) =>
+      (sun.userData.taps as [number, number][]).map(([x, y]) => texture(depthTexture, shadowCoord.xy.add(blur.mul(vec2(x, y))))
+        .compare(shadowCoord.z) as unknown as T.Node<'float'>).reduce((sum, tap) => sum.add(tap)).div(5),
+  });
   const shade = new T.ShadowNode(sun, shadow);
   Object.assign(shadow, { shadowNode: shade });
   shadow.autoUpdate = false;
@@ -165,6 +173,7 @@ export async function waterRenderer(
       const changedScene = gl.shadowMap.needsUpdate;
       if (changedScene) {
         shadow.camera.copy(originalShadow.camera);
+        blur.value = originalShadow.radius / shadow.mapSize.x;
         shadow.bias = originalShadow.bias;
         shadow.normalBias = originalShadow.normalBias;
         shadow.needsUpdate = true;

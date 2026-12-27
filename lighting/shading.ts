@@ -4,6 +4,8 @@ import { ShaderChunk } from 'three';
 // cannot change the result. A light at zero intensity adds nothing, and a face
 // turned away from the sun is dark whether or not something shades it.
 type Chunk = 'lights_fragment_begin' | 'shadowmap_pars_fragment';
+// The WebGPU shadow filter reads the same taps from the sun.
+export const shadowTaps = [[0, 0], [0.35, 0.9], [-0.9, 0.35], [-0.35, -0.9], [0.9, -0.35]] as const;
 let done: boolean | undefined;
 
 // Returns false if an upgrade renamed something. That costs speed, never the picture.
@@ -27,14 +29,9 @@ export function leanShading() {
 ${line}`);
   edit('lights_fragment_begin', /directLight\.visible && receiveShadow(?= \) \? getShadow\( directionalShadowMap)/,
     (test) => `${test} && FACES_SUN`);
-  // Three turns the same five-point disk by a new angle at every pixel. Work out
-  // the disk once and rotate it, instead of taking five sines and cosines.
-  edit('shadowmap_pars_fragment', /float phi = interleavedGradientNoise\([^;]*;(?=\s*(?:\/\/[^\n]*\s*)*shadow = \()/,
-    (line) => `${line}\n\t\t\t\tfloat across = cos( phi ), along = sin( phi );\n\t\t\t\tmat2 spin = mat2( across, along, - along, across );`);
-  for (let i = 0; i < 5; i++) {
-    const r = Math.sqrt((i + 0.5) / 5), a = i * 2.399963229728653;
-    edit('shadowmap_pars_fragment', `vogelDiskSample( ${i}, 5, phi ) * radius`,
-      () => `spin * vec2( ${(r * Math.cos(a)).toFixed(9)}, ${(r * Math.sin(a)).toFixed(9)} ) * radius`);
-  }
+  // Three turns five taps by noise at every pixel, which leaves visible grain
+  // when nothing averages it over time. Fixed taps on a turned square have
+  // evenly spaced edges on both axes, so hardware filtering joins them.
+  edit('shadowmap_pars_fragment', /vogelDiskSample\( \d, 5, phi \)/g, (tap) => `vec2( ${shadowTaps[+tap[17]]} )`);
   return done;
 }

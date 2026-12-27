@@ -69,7 +69,14 @@ export function illumination(invalidate: () => void) {
   function illuminate(mat: T.NodeMaterial, walls: boolean) {
     const base = (mat.outputNode ?? output) as T.Node<'vec4'>;
     const sky = vec3(sample.r, sample.g, sample.g.mul(0.83).add(0.17));
-    const exposure = mix(vec3(1), sky, fade.mul(walls ? 0.68 : 0.94));
+    // The field estimates the visible sky. Apply most of its attenuation to
+    // indirect light only, preserving painted AO and the sun on exposed faces.
+    let exposure = mix(vec3(1), sky, fade.mul(walls ? 0.68 : 0.94)) as T.Node<'vec3'>;
+    if (mat.aoNode || !(mat as T.MeshStandardNodeMaterial).aoMap) {
+      const indirect = exposure.g.mul(0.72).add(0.28);
+      mat.aoNode = indirect.mul((mat.aoNode as T.Node<'float'>) ?? 1);
+      exposure = exposure.div(indirect);
+    }
     const height = positionWorld.y.sub(sample.b.mul(40));
     const falloff = smoothstep(-0.35, 2.3, height)
       .oneMinus()
