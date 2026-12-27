@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { drift, tarmac } from '../island/finishes.ts';
 import { cellSize, type Network, projection, type Segment } from './network.ts';
 
 // Store the index and the spans together in one nearest-filtered texture.
@@ -118,6 +119,7 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
   return `
   uniform highp usampler2D roadIndex;
   uniform highp sampler2D roadSpans;
+  ${drift + tarmac}
   uint roadEntry(uint i){return texelFetch(roadIndex,ivec2(i&1023u,i>>10),0).r;}
   struct Road {float edge,centre,axis,junction,kind,paved,crossing,pixel,aa,n,lip,tar;};
   void meet(inout Road r,vec2 p,uint span){
@@ -195,24 +197,13 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
     tar*=1.-.19*smoothstep(-.46,-.03,r.edge);
     float rubbed=1.;
     if(near>0.){
-      // Tar seals the older cracks in thin wandering lines.
-      float seal=0.;
-      if(r.pixel<.4){
-        vec2 wander=textureGrad(marks,p*.0173,footprint[0]*.0173,footprint[1]*.0173).rg-.5;
-        float width=abs(wander.r+.05*fleck.r);
-        seal=(1.-smoothstep(.0035,.0035+.004+r.pixel*.02,width))*smoothstep(.02,.09,wander.g)*(1.-smoothstep(.06,.4,r.pixel));
-      }
       vec3 worn=mix(vec3(.128,.129,.128),vec3(.186,.180,.166),access)*(1.+.42*grain.r+.2*grain.g+.12*fleck.g);
-      // Tyres polish two strips in each lane and leave the crown darker.
-      vec2 strip=(r.centre-vec2(.25,.66))/.1;
-      float tracks=exp(-strip.x*strip.x)+exp(-strip.y*strip.y);
-      worn*=1.+(1.-access)*(.15*tracks*(.7+grain.g)-.05);
-      worn*=.62+.38*pow(stone,1.35)*(1.+.3*smoothstep(1.25,1.9,stone));
-      worn=mix(worn,vec3(.032,.033,.035),seal*.78);
+      float seal=r.pixel<.4?crackSeal(drift(marks,p),r.pixel):0.;
+      worn=tarmac(worn,stone,tyres(r.centre),1.-access,seal,grain);
       // Grit and fallen leaves collect along the shoulder.
-      float drift=smoothstep(-.95,.1,r.edge+.62*grain.g+.5*fleck.g);
-      float leaves=drift*.62*smoothstep(.98,1.5,stone+.45*fleck.b+.3*drift);
-      if(drift>0.)worn=mix(worn,woodsColour(p,grain,fleck)*1.05,leaves);
+      float swept=smoothstep(-.95,.1,r.edge+.62*grain.g+.5*fleck.g);
+      float leaves=swept*.62*smoothstep(.98,1.5,stone+.45*fleck.b+.3*swept);
+      if(swept>0.)worn=mix(worn,woodsColour(p,grain,fleck)*1.05,leaves);
       tar=mix(tar,worn,near);
       groundRelief=mix(groundRelief,stone*.0042,near*r.tar);
       rubbed=mix(1.,smoothstep(.36,.92,stone+.5*fleck.g+.55*grain.b),near*.72);

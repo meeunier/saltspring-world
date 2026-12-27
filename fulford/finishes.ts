@@ -1,6 +1,8 @@
 import { reflectionUrl } from '../study/reflection.ts';
 import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
+import { dryFinish, drift, harbourRoad, tarmac, weather } from '../island/finishes.ts';
+import { pigment } from '../pigment.ts';
 import { closeGround, closeGroundShader, reliefShader, sheenShader } from '../street/ground.ts';
 
 // The same photographs as the Ganges streets, in the model's metre grid.
@@ -9,16 +11,16 @@ const broad = `
       float near = closeUp*(1.-smoothstep(70.,240.,length(vViewPosition)));
       vec3 tone = vec3(texture2D(shore,pt.xz/29.).b,texture2D(shore,pt.zx/17.).g,texture2D(shore,pt.xz/23.+.4).r)-vec3(.32,.37,.25);
       vec3 speck = texture2D(shore,pt.xz/6.1).gbr-vec3(.37,.32,.25);`;
+// Lane paint is part of the model and keeps its own colour.
 const asphalt = `${broad}
-      // Lane paint is part of the model and keeps its own colour.
-      float bare = 1.-smoothstep(.05,.16,max(vColor.r,vColor.g)-vColor.b);
-      bare *= 1.-smoothstep(.3,.5,vColor.r);
-      float stone = asphaltGrain(pt.xz,.5+tone.b*1.7);
-      vec3 worn = vec3(.140,.140,.137)*(1.+.7*tone.r+.5*tone.g+.2*speck.g)*(.6+.4*pow(stone,1.35));
-      vec3 marked = vColor.rgb*(.62+.5*smoothstep(.4,1.,stone));
-      diffuseColor.rgb = mix(diffuseColor.rgb,mix(marked,worn,bare),near);
-      groundRelief = near*stone*.0042;
-      tarSheen = near*bare;
+      if(near>0.){
+        float stone = asphaltGrain(pt.xz,.5+tone.b*1.7);
+        vec3 road = harbourRoad(pt.xz,vColor.rgb,tone,speck,stone,drift(marks,pt.xz),
+          max(length(footprint[0]),length(footprint[1])));
+        diffuseColor.rgb = mix(diffuseColor.rgb,road,near);
+        groundRelief = near*stone*.0042;
+        tarSheen = near*(1.-smoothstep(.22,.34,road.r));
+      }
       grain = mix(grain,0.,near);`;
 const gravel = `${broad}
       vec3 chips = untiled(litterMap,pt.xz,1.7,.5+speck.r);
@@ -68,8 +70,10 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
   root.traverse((obj) => {
     if (!(obj instanceof T.Mesh)) return;
     const kind = obj.name.replace(/^Finish_/, '');
+    const finish = dryFinish(kind);
     const ground = ['asphalt', 'gravel', 'meadow'].includes(kind);
     const timber = kind === 'wood' || kind === 'wood_vertical';
+    const relief = ground || !!finish?.height;
     const mapped = obj.geometry.hasAttribute('uv1');
     const material = new T.MeshStandardMaterial({
       side: T.DoubleSide,
@@ -147,7 +151,7 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       // The map places the harbour several kilometres from its local
       // origin. Sample baked contact shadows in the model’s own metre grid.
       const siteOrigin = { value: root.getWorldPosition(new T.Vector3()) };
-      Object.assign(shader.uniforms, ground ? closeGround : {}, { shore, cladding, apron: floor, exposureMap: faces, siteOrigin });
+      Object.assign(shader.uniforms, ground ? closeGround : {}, { marks: { value: pigment() }, shore, cladding, apron: floor, exposureMap: faces, siteOrigin });
       const shared = 'varying vec3 pt; varying vec2 atlas,uvM;\n';
       shader.vertexShader =
         shared + 'uniform vec3 siteOrigin;\n' +
@@ -174,8 +178,9 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
         );
       shader.fragmentShader =
         shared +
-        'uniform sampler2D shore,cladding,apron,exposureMap;\n' +
-        (ground ? closeGroundShader : '') +
+        'uniform sampler2D shore,cladding,apron,exposureMap,marks;\n' +
+        (ground ? closeGroundShader : 'float groundRelief=0.;') +
+        (kind === 'asphalt' ? drift + tarmac + harbourRoad : finish ? weather(kind) : '') + '\n' +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -185,6 +190,14 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
           float grain;
           ${surface}
           ${shade}
+          ${finish ? `
+          // The tidal tint on rock ends at 2.4 m. Weather only what stays dry above
+          // it, and let the wear go before it is finer than a pixel.
+          float dry = smoothstep(2.4,3.2,pt.y)*(1.-smoothstep(.03,.14,length(fwidth(pt))));
+          float up = abs(normalize(cross(dFdx(pt),dFdy(pt))).y);
+          vec3 broad = texture2D(shore,plane/9.,${kind === 'rock' ? '0.' : '4.'}).rgb-vec3(.25,.38,.32);
+          diffuseColor.rgb = mix(diffuseColor.rgb,weather(diffuseColor.rgb,grain,broad,up),dry);` : ''}
+          ${relief ? `groundRelief += grain*${finish ? `mix(${kind === 'rock' ? '.006' : '0.'},${finish.height},dry)` : '.006'};` : ''}
           ${kind === 'Tidal_rock_and_village_roads' ? `
           // Match the surrounding forest and taper the old rectangular silhouette.
           float fringe=smoothstep(170.,325.,length(pt.xz));
@@ -203,9 +216,11 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
           reflectedLight.indirectSpecular *= visibility;
         `,
           );
+      if (relief)
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader);
       if (ground)
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + reliefShader)
           .replace('#include <opaque_fragment>', sheenShader + '#include <opaque_fragment>');
       if (timber) {
         shader.fragmentShader = shader.fragmentShader
@@ -221,16 +236,12 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
             '#include <roughnessmap_fragment>',
             T.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'texelRoughness.b'),
           );
-      } else if (ground || kind === 'rock' || kind === 'roof') {
+      }
+      if (finish) {
         shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <normal_fragment_maps>',
-          `
-          vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition);
-          vec3 a=cross(dy,normal), b=cross(normal,dx);
-          float det=dot(dx,a);
-          normal=normalize(normal-sign(det)*(dFdx(grain)*a+dFdy(grain)*b)
-                         * .006/max(1.e-6,abs(det)));
-        `,
+          '#include <metalnessmap_fragment>',
+          `#include <metalnessmap_fragment>
+           roughnessFactor=mix(roughnessFactor,mix(${finish.rough},${finish.smooth},smoothstep(.23,.71,grain)),dry*${timber ? '.38' : '1.'});`,
         );
       }
     };

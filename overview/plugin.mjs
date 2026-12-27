@@ -185,12 +185,14 @@ export function overviewPlugin() {
           if (aerial) link.as = 'fetch';
           link.crossOrigin = 'anonymous';
           document.head.append(link);
-          const terrain = document.createElement('link');
-          terrain.rel = 'preload';
-          terrain.as = 'fetch';
-          terrain.crossOrigin = 'anonymous';
-          terrain.href = aerial ? ${assetPath('skyline.bin')} : ${assetPath('relief.bin')};
-          document.head.append(terrain);
+          for (const href of [aerial ? ${assetPath('skyline.bin')} : ${assetPath('relief.bin')}, ${assetPath('fulford-ganges-osm.json')}]) {
+            const terrain = document.createElement('link');
+            terrain.rel = 'preload';
+            terrain.as = 'fetch';
+            terrain.crossOrigin = 'anonymous';
+            terrain.href = href;
+            document.head.append(terrain);
+          }
           if (aerial) {
             // Only the small script. It asks for the picture once the controls are here.
             const module = document.createElement('link');

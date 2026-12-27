@@ -2334,7 +2334,7 @@ async function start() {
   const previousEye = new T.Vector3();
   let detour = false;
   let pendingDetail: ReturnType<typeof detailedScene> | undefined;
-  let pendingRelief: Promise<ArrayBuffer> | undefined;
+  let pendingRelief: ReturnType<typeof contours.fetchRelief> | undefined;
   async function refine() {
     try {
       // A dropped terrain stream should not rebuild a completed village.

@@ -114,7 +114,7 @@ test('island view keeps both village pins clear of the navigation bars', () => {
 test('the island mesh extends the local terrain without extrapolating the Ganges grid', () => {
   const local = decodeGrid(readFileSync('terrain.bin').buffer);
   const height = elevation(local.axis, local.heights, 'mesh');
-  const island = islandTerrain(gunzipSync(readFileSync('island/relief.bin')).buffer, height);
+  const island = islandTerrain({ bytes: gunzipSync(readFileSync('island/relief.bin')).buffer }, height);
   assert.equal(island.ground(34, 456), height(34, 456));
   assert.equal(island.ground(east + 65, south + 100), 3);
   assert.ok(island.ground(1900, 5900) > 10);

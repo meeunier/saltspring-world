@@ -19,9 +19,10 @@ export const closeGround = {
 };
 
 let request: Promise<void> | undefined, retryAt = 0;
-export function loadCloseGround(refresh: () => void) {
+// WebGPU shades its own planting and reads only the asphalt.
+export function loadCloseGround(refresh: () => void, names = Object.keys(files) as Photo[]) {
   if (request || performance.now() < retryAt) return;
-  request = Promise.allSettled((Object.keys(files) as Photo[]).map(async (name) => {
+  request = Promise.allSettled(names.map(async (name) => {
     const map = await new T.TextureLoader().loadAsync(files[name]);
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
@@ -37,7 +38,7 @@ export function loadCloseGround(refresh: () => void) {
       return;
     }
     for (const [name, map] of maps) closeGround[`${name}Map`].value = map;
-    closeGround.closeUp.value = 1;
+    if (closeGround.lawnMap.value !== blank) closeGround.closeUp.value = 1;
     refresh();
   });
 }
