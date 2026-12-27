@@ -1,11 +1,11 @@
 import { reliefTiles } from './tiles.ts';
-import { unpackMap } from '../network/read.ts';
+import { readMap, unpackMap } from '../network/read.ts';
 import * as T from 'three';
 import { decodeGrid } from '../terrain/grid.ts';
 import { elevation } from '../elevation.ts';
 import { terrainNormals } from '../terrain/normals.ts';
 import { lonLatToUtm10N } from './projection.ts';
-import road from './fulford-ganges-osm.json' with { type: 'json' };
+import { corridor } from './corridor.ts';
 import { east, south } from './navigation.ts';
 
 type Height = (x: number, z: number) => number;
@@ -14,12 +14,27 @@ export async function loadIsland(local: Height) {
 }
 
 export async function fetchRelief(url = '') {
-  return unpackMap(url || new URL('./relief.bin', import.meta.url));
+  const inset = url ? undefined : unpackMap(new URL('./corridor.bin', import.meta.url)).catch(() => undefined);
+  const line = readMap(new URL('./fulford-ganges-osm.json', import.meta.url), async response =>
+    (await response.json()).coordinates as number[][]).catch(() => undefined);
+  const bytes = await unpackMap(url || new URL('./relief.bin', import.meta.url));
+  // The map is complete without the finer inset or the drawn route, and each
+  // works without the other. Give them a moment once the island is here.
+  const late = new Promise<undefined>(resolve => setTimeout(resolve, 2500));
+  const [detail, road] = await Promise.all([Promise.race([inset, late]), Promise.race([line, late])]);
+  return { bytes, detail, road };
 }
 
-export function islandTerrain(bytes: ArrayBuffer, local: Height) {
+export function islandTerrain({ bytes, detail, road }: { bytes: ArrayBuffer; detail?: ArrayBuffer; road?: number[][] }, local: Height) {
   const grid = decodeGrid(bytes);
   const { axis, n, heights } = grid;
+  let patch: ReturnType<typeof corridor> | undefined;
+  try {
+    if (detail) patch = corridor(grid, decodeGrid(detail));
+  } catch (error) {
+    console.warn('Keeping the coarse valley', error);
+  }
+  const size = n * n + (patch ? patch.fine.n ** 2 : 0);
   const outer = elevation(axis, heights, 'mesh');
   const edge = 4868; // last sample of terrain.py
   function ground(x: number, z: number) {
@@ -33,12 +48,12 @@ export function islandTerrain(bytes: ArrayBuffer, local: Height) {
       const ramp = Math.max(0, Math.min((64 - v) * 0.21, 7.6, (55 + v) * 0.22));
       return 3 + Math.max(0, u - 144, -v - 55) * 0.27 + ramp * bank;
     }
-    return outer(x, z);
+    return patch?.height(x, z) ?? outer(x, z);
   }
   const mesh = new T.BufferGeometry();
   const inside: number[] = [];
-  const positions = new T.BufferAttribute(new Float32Array(n * n * 3), 3);
-  const colors = new T.BufferAttribute(new Uint8Array(n * n * 3), 3, true);
+  const positions = new T.BufferAttribute(new Float32Array(size * 3), 3);
+  const colors = new T.BufferAttribute(new Uint8Array(size * 3), 3, true);
   const indices: number[] = [];
   const pine = new T.Color('#224434'),
     rock = new T.Color('#968769'),
@@ -70,14 +85,45 @@ export function islandTerrain(bytes: ArrayBuffer, local: Height) {
   }
   for (let j = 0; j < n - 1; j++)
     for (let i = 0; i < n - 1; i++) {
+      if (patch?.stitch(i, j, indices)) continue;
       const inner = Math.max(Math.abs(axis[i] + 20), Math.abs(axis[j] + 20)) < 4840;
       const a = j * n + i;
       if (Math.max(heights[a], heights[a + 1], heights[a + n], heights[a + n + 1]) < -32) continue;
       (inner ? inside : indices).push(a, a + n, a + 1, a + n, a + n + 1, a + 1);
     }
+  const normals = new Float32Array(size * 3);
+  normals.set(terrainNormals(grid));
+  if (patch) {
+    const grainSeed = seed;
+    const { fine, vertex } = patch;
+    const m = fine.n;
+    normals.set(terrainNormals(fine), n * n * 3);
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const a = vertex(i, j);
+      const x = fine.axis[i], z = fine.axis[j] + 5040;
+      const h = fine.heights[j * m + i] / 10;
+      if (a >= n * n) {
+        positions.setXYZ(a, x, h, z);
+        // Bare ground belongs to the shore. The surveyed creek bed is lower than
+        // the contours there, but wooded.
+        tint.copy(rock).lerp(pine, T.MathUtils.smoothstep(outer(x, z), 0, 12));
+        // Along the join, continue the coarse shading between its vertices.
+        const [u, v] = j % (m - 1) === 0 ? [1, 0] : i % (m - 1) === 0 ? [0, 1] : [0, 0];
+        if (u + v) for (let k = 0; k < 3; k++)
+          normals[a * 3 + k] = (normals[vertex(i - u, j - v) * 3 + k] + normals[vertex(i + u, j + v) * 3 + k]) / 2;
+        const shade = 0.8 + 0.27 * random() + 0.1 * Math.sin(x * 0.01 + Math.sin(z * 0.017));
+        colors.setXYZ(a, tint.r * shade, tint.g * shade, tint.b * shade);
+      }
+      if (i < m - 1 && j < m - 1) {
+        const b = vertex(i, j + 1), c = vertex(i + 1, j);
+        indices.push(a, b, c, b, vertex(i + 1, j + 1), c);
+      }
+    }
+    seed = grainSeed;
+  }
   mesh.setAttribute('position', positions);
   mesh.setAttribute('color', colors);
-  mesh.setAttribute('normal', new T.BufferAttribute(terrainNormals(grid), 3));
+  mesh.setAttribute('normal', new T.BufferAttribute(normals, 3));
   mesh.setIndex(indices);
   // Mipmaps average the canopy at island scale instead of shimmering as the camera pans.
   const pixels = new Uint8Array(256 * 256 * 4);
@@ -115,7 +161,7 @@ export function islandTerrain(bytes: ArrayBuffer, local: Height) {
   // A narrow cartographic line, draped on the terrain between the hand-built streets.
   const points: T.Vector3[] = [];
   let previous: T.Vector3 | undefined;
-  for (const [lon, lat] of road.coordinates) {
+  for (const [lon, lat] of road ?? []) {
     const [e, north] = lonLatToUtm10N(lon, lat);
     const p = new T.Vector3(e - 463350, 0, 5411750 - north);
     if (previous) {

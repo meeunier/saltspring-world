@@ -248,7 +248,7 @@ function convert(
       break;
     case 'road':
       mat.vertexColors = false;
-      mat.colorNode = groundColour(source as T.MeshLambertMaterial, spec);
+      mat.colorNode = groundColour(source as T.MeshLambertMaterial, mat, spec);
       break;
     case 'grass':
     case 'pasture':

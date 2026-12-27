@@ -13,7 +13,8 @@ import { east, south } from './island/navigation.ts';
 const file = (path) => readFileSync(new URL(path, import.meta.url));
 const bytes = Uint8Array.from(gunzipSync(file('./road/corridor.bin'))).buffer;
 const ganges = decodeGrid(Uint8Array.from(file('./terrain.bin')).buffer);
-const island = islandTerrain(Uint8Array.from(gunzipSync(file('./island/relief.bin'))).buffer, elevation(ganges.axis, ganges.heights, 'mesh'));
+const unzip = (path) => Uint8Array.from(gunzipSync(file(path))).buffer;
+const island = islandTerrain({ bytes: unzip('./island/relief.bin'), detail: unzip('./island/corridor.bin') }, elevation(ganges.axis, ganges.heights, 'mesh'));
 const land = corridor(bytes, island.ground, ganges, island);
 const line = chainage(land.header.line);
 

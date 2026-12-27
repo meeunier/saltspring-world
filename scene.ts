@@ -186,7 +186,7 @@ export async function createScene(
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     breeze.value = reduced.matches ? 0 : seconds;
     waterline.value = level;
-    if (!spectralWater && radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
+    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh, spectralWater ? ['asphalt'] : undefined);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);

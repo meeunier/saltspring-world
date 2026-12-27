@@ -55,7 +55,7 @@ export default defineConfig({
         filter: { id: /^(?!.*node_modules).*\.ts$|node_modules\/three\/build\/.*\.js$/ },
         handler(code) {
           const bare = code.replace(/^[ \t]*\/\/ .*$/gm, '');
-          return { code: /#include <|gl_Position|gl_FragColor/.test(bare) ? bare.replace(/^[ \t]+/gm, '') : bare, map: null };
+          return { code: /#include <|\bvec[234]f?\(/.test(bare) ? bare.replace(/^[ \t]+/gm, '') : bare, map: null };
         },
       },
     },

@@ -1,7 +1,6 @@
 import * as T from 'three/webgpu';
 import {
   attribute,
-  bumpMap,
   cameraPosition,
   dFdx,
   dFdy,
@@ -9,6 +8,7 @@ import {
   mix,
   normalMap,
   normalWorld,
+  normalWorldGeometry,
   normalize,
   output,
   positionWorld,
@@ -23,6 +23,8 @@ import {
   vec4,
   wgslFn,
 } from 'three/tsl';
+import { dryFinish, harbourRoad, tarmac, weather, wgsl } from '../island/finishes';
+import { aggregate, drift, relief } from './relief';
 import type { Finish } from './bindings';
 
 const eye = normalize(cameraPosition.sub(positionWorld));
@@ -93,7 +95,7 @@ export function facade(mat: T.MeshStandardNodeMaterial, spec: Extract<Finish, { 
     pane = kind.sub(3).abs().lessThan(0.25);
   const finish = texture(spec.wood, board.select(uv().yx, uv()));
   const detail = board.select(finish.r, kind.lessThan(1.5).select(finish.g, finish.b));
-  const relief = board.select(
+  const depth = board.select(
     0.72,
     kind.lessThan(1.5).select(1.31, kind.lessThan(2.5).select(0.34, 0.09)),
   );
@@ -116,13 +118,13 @@ export function facade(mat: T.MeshStandardNodeMaterial, spec: Extract<Finish, { 
         .select(vec3(1.12, 1.14, 1.19), vec3(1)),
     );
   mat.vertexColors = false;
-  mat.colorNode = tint.mul(detail.sub(0.54).mul(relief).add(1).max(0.19)).mul(pane.select(0.22, 1));
+  mat.colorNode = tint.mul(detail.sub(0.54).mul(depth).add(1).max(0.19)).mul(pane.select(0.22, 1));
   mat.roughnessNode = pane.select(
     0.19,
     kind.greaterThan(3.5).select(0.41, float(0.85).sub(detail.mul(0.23)).clamp(0.48, 0.9)),
   );
   mat.metalnessNode = kind.greaterThan(3.5).select(0.42, 0);
-  mat.normalNode = bumpMap(detail, relief.mul(0.004));
+  mat.normalNode = relief(detail.mul(depth).mul(0.004));
   const id = uv().mul(vec2(8, 5)).floor();
   const coord = horizon(normalWorld).add(id.yx.mul(14.1).add(id.mul(7.9)).sin().mul(0.0024));
   const reflection = texture(spec.sky, coord).bias(float(-0.64)).rgb;
@@ -148,6 +150,7 @@ export function facade(mat: T.MeshStandardNodeMaterial, spec: Extract<Finish, { 
   );
 }
 
+const harbour = wgslFn(wgsl(harbourRoad + tarmac));
 export function fulford(mat: T.MeshStandardNodeMaterial, s: Extract<Finish, { type: 'fulford' }>) {
   const p = positionWorld.sub(uniform(s.root.getWorldPosition(new T.Vector3())));
   const plane = p.xz.add(p.y.mul(vec2(0.68, -0.89)));
@@ -173,7 +176,8 @@ export function fulford(mat: T.MeshStandardNodeMaterial, s: Extract<Finish, { ty
     grain = texture(s.cladding.value, metres.div(4.5)).g;
     tint = vec3(grain.mul(1.04).add(0.43));
   } else {
-    tint = vec3(texture(s.cladding.value, plane.div(3.8)).b.mul(0.25).add(0.86));
+    grain = texture(s.cladding.value, plane.div(3.8)).b;
+    tint = vec3(grain.mul(0.25).add(0.86));
   }
   if (s.kind === 'Tidal_rock_and_village_roads') {
     const edge = texture(s.shore.value, p.xz.div(240)).g;
@@ -193,10 +197,37 @@ export function fulford(mat: T.MeshStandardNodeMaterial, s: Extract<Finish, { ty
       ? uv().x.greaterThan(0).select(texture(s.faces.value, uv()).r, 0.94)
       : float(1);
   mat.aoNode = light.mul(0.75).add(0.25).pow(2);
-  if (s.ground || s.kind === 'rock' || s.kind === 'roof') mat.normalNode = bumpMap(grain, float(0.006));
-  mat.colorNode = (mat.colorNode ? (mat.colorNode as T.Node<'vec3'>) : vec3(1))
-    .mul(tint)
-    .mul(light.mul(0.32).add(0.68));
+  // Vertex colours are part of the wear here, so the colour node applies them.
+  let col = (mat.colorNode ? (mat.colorNode as T.Node<'vec3'>) : vec3(1)).mul(tint);
+  const finish = dryFinish(s.kind);
+  const shore = (at: T.Node<'vec2'>) => texture(s.shore.value, at);
+  if (finish || s.kind === 'asphalt') {
+    mat.vertexColors = false;
+    const paint = attribute('color', 'vec3');
+    col = col.mul(paint);
+    if (finish) {
+      const broad = shore(plane.div(9)).bias(float(s.kind === 'rock' ? 0 : 4)).rgb.sub(vec3(0.25, 0.38, 0.32));
+      const dry = smoothstep(2.4, 3.2, p.y).mul(smoothstep(0.03, 0.14, p.fwidth().length()).oneMinus());
+      const worn = wgslFn(wgsl(weather(s.kind)))(col, grain, broad, normalWorldGeometry.y.abs()) as T.Node<'vec3'>;
+      col = mix(col, worn, dry);
+      const original = (mat.roughnessNode as T.Node<'float'> | null) ?? float(mat.roughness);
+      const polish = mix(finish.rough, finish.smooth, smoothstep(0.23, 0.71, grain));
+      mat.roughnessNode = mix(original, polish, dry.mul(s.timber ? 0.38 : 1));
+      if (finish.height) mat.normalNode = relief(grain.mul(mix(s.kind === 'rock' ? 0.006 : 0, finish.height, dry)));
+    } else {
+      const near = smoothstep(70, 240, positionView.length()).oneMinus();
+      const tone = vec3(shore(p.xz.div(29)).b, shore(p.zx.div(17)).g, shore(p.xz.div(23).add(0.4)).r).sub(vec3(0.32, 0.37, 0.25));
+      const stone = aggregate(p.xz, tone.b.mul(1.7).add(0.5));
+      const road = harbour(
+        p.xz, paint, tone, shore(p.xz.div(6.1)).gbr.sub(vec3(0.37, 0.32, 0.25)), stone,
+        drift(p.xz),
+        p.xz.dFdx().length().max(p.xz.dFdy().length()),
+      ) as T.Node<'vec3'>;
+      col = mix(col, road, near);
+      mat.normalNode = relief(mix(grain.mul(0.006), stone.mul(0.0042), near));
+    }
+  } else if (s.ground) mat.normalNode = relief(grain.mul(0.006));
+  mat.colorNode = col.mul(light.mul(0.32).add(0.68));
 }
 
 // The same weed line and moving wet edge as stoneFinish in fulford/bank.ts.
