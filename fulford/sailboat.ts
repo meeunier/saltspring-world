@@ -21,6 +21,7 @@ export async function moorSailboat() {
   // terminal.py runs this float from (13.1, 140.8) to (-8.6, 129.4). Its guide piles stand 2.2 m out.
   const along = new T.Vector2(-21.7, -11.4), out = 2.35 + beam / 2;
   const boat = new T.Group().add(mesh);
+  boat.userData.tideAnchored = true;
   boat.rotation.y = Math.atan2(along.x, along.y);
   along.normalize();
   boat.position.set(13.1 + along.x * 7.5 + along.y * out, 0, 140.8 + along.y * 7.5 - along.x * out);
