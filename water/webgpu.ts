@@ -129,7 +129,7 @@ export async function waterRenderer(
     return batch;
   }
   const resident = new ResidentModels(scene, surfaces);
-  brushNode(resident.material, 'detail', '', resident.local);
+  brushNode(resident.material, 'shore', '', resident.local);
   light.illuminate(resident.material, true);
   const pipeline = new HarbourPipeline(camera, reflected, (mesh, source) => {
     if (

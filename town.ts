@@ -299,6 +299,8 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
           diffuseColor.rgb*=max(.29,1.+(grain-.5)*1.13+fine.g*.13);
         }
       }
+      float dry=smoothstep(.04,.83,surfacePos.y-tide+.26*tufts.r+.16*fine.g);
+      diffuseColor.rgb*=mix(vec3(.48,.57,.59),vec3(1.),dry);
       // The canopy has its own shade. The sun's map would end in a hard edge across it.
       #define receiveShadow (receiveShadow&&aloft<.98)
     `,

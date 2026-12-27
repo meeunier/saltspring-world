@@ -1,3 +1,7 @@
+import { brush } from './pigment.ts';
+import { waterline } from './gpu/bindings.ts';
+import { marinaFloats } from './boats/salt-spring.ts';
+import { dockFittings } from './marina/sites.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -235,4 +239,29 @@ test('original water keeps the half-float reflection and skips wind simulation w
   assert.equal(sea.userData.refreshReflection, true);
   assert.equal(sea.material.uniforms.mirrorSampler.value.type, T.HalfFloatType);
   assert.equal(water.height(), undefined);
+});
+
+test('the seabed repeats deterministically while foam stays at the actual float guides', () => {
+  const { bedDetail, pileMask } = waterScene().sea.material.uniforms;
+  const bed = bedDetail.value;
+  assert.equal(bed.wrapS, T.RepeatWrapping);
+  assert.equal(bed.wrapT, T.RepeatWrapping);
+  assert.equal(bed.generateMipmaps, true);
+  assert.deepEqual(bed.image.data, waterScene().sea.material.uniforms.bedDetail.value.image.data);
+  const { width, data } = pileMask.value.image;
+  const at = (x, z) => data[Math.floor((z + 128) * width / 192) * width + Math.floor((x + 96) * width / 192)];
+  for (const { x, z } of dockFittings(marinaFloats).piles) {
+    assert.equal(at(x, z), 255);
+    assert.ok(at(x + .55, z) > 0 && at(x + .55, z) < 255);
+  }
+  for (let i = 0; i < width; i++) {
+    assert.equal(data[i] + data[data.length - 1 - i] + data[i * width] + data[(i + 1) * width - 1], 0);
+  }
+});
+
+test('stones and piles follow the live waterline', () => {
+  const material = brush(new T.MeshLambertMaterial(), 'shore');
+  const shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.tide, waterline);
 });
