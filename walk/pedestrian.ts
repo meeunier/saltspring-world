@@ -99,12 +99,13 @@ function contactShadowTexture() {
       const u = (i + 0.5) / size * 2 - 1;
       const v = (j + 0.5) / size * 2 - 1;
       const d = Math.hypot(u, v);
-      const alpha = Math.max(0, 1 - d) ** 2.2 * 0.42;
+      // A broad penumbra under the body and a denser core across both
+      // soles. Keep the core continuous as the feet exchange positions.
+      const core = Math.exp(-9 * u * u - 6 * v * v);
+      const alpha = Math.max(0, 1 - d * d) ** 2 * (0.22 + 0.48 * core);
       const idx = (j * size + i) * 4;
-      data[idx] = 10;
-      data[idx + 1] = 28;
-      data[idx + 2] = 42;
-      data[idx + 3] = Math.round(alpha * 255);
+      // Linear values, darker than wet asphalt under cloud.
+      data.set([2, 4, 6, Math.round(alpha * 255)], idx);
     }
   }
   const tex = new T.DataTexture(data, size, size);

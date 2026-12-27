@@ -15,7 +15,7 @@ function develop(light: Uint16Array) {
   const step = (a: number, b: number, v: number) => T.MathUtils.smoothstep(v, a, b);
   for (let i = 0; i < light.length; i += 4) {
     const plain = [0, 1, 2].map(k => T.DataUtils.fromHalfFloat(light[i + k]));
-    for (let k = 0; k < 3; k++) c[k] = plain[k] * 1.17;
+    for (let k = 0; k < 3; k++) c[k] = plain[k] * 1.08;
     const luma = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
     for (let k = 0; k < 3; k++) c[k] = luma + (c[k] - luma) * 0.96;
     const [r, g, b] = c, most = Math.max(0.02, g);

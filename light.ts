@@ -4,7 +4,8 @@ import type { Wake } from './otter-wake';
 import { seascape } from './sea';
 import { bulbs } from './model';
 import { skies as presets, type Look } from './studio/look';
-import { leanShading } from './lighting/shading';
+import { leanShading, shadowTaps } from './lighting/shading';
+import { fitSun } from './lighting/sun';
 
 leanShading();
 
@@ -80,12 +81,9 @@ export function lighting(
   const fog = (scene.fog = new T.FogExp2('#dae4eb', 0.00075));
   const sun = new T.DirectionalLight();
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -500, right: 500, top: 490, bottom: -490, near: 10, far: 1800 });
-  sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera, { near: 10, far: 1800 });
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.00019;
-  sun.shadow.normalBias = 0.22;
-  sun.target.position.set(14, 0, 228);
+  sun.userData.taps = shadowTaps;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   const ambient = new T.HemisphereLight(0xffffff, 0x9ba398, 1.7);
@@ -169,7 +167,7 @@ export function lighting(
   const direction = new T.Vector3();
   let previousLook: Look | undefined;
   // Use the same shadow budget for the counter and hose details up close.
-  let shadowArea = 'wide';
+  let shadowArea = '';
   const reflectedLight = new T.PointLight(0xffecd2, 0, 30);
   const porchLight = new T.PointLight(0xffc581, 0, 8);
   scene.add(reflectedLight, porchLight);
@@ -184,9 +182,9 @@ export function lighting(
     shadowCenter?: { x: number; z: number },
     look?: Look,
   ) => {
-    if (look !== previousLook) {
+    const changed = look !== previousLook;
+    if (changed) {
       reflectedAt = -Infinity;
-      renderer.shadowMap.needsUpdate = true;
       previousLook = look;
     }
     // Move the shadow map in steps during pans. Keep the local lights at
@@ -198,18 +196,6 @@ export function lighting(
     const area = center
       ? [center.x, center.y, center.z, radius > 126].join()
       : shore ? 'marina' : closeDock ? 'fuel' : radius > 900 ? 'aerial' : 'wide';
-    if (area !== shadowArea) {
-      shadowArea = area;
-      const size = shore ? (center && radius > 126 ? 215 : 68) : closeDock ? 49 : area === 'aerial' ? 900 : 500;
-      Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size });
-      sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.normalBias = closeDock || shore ? 0.016 : 0.22;
-      sun.shadow.bias = closeDock || shore ? -0.000026 : -0.00019;
-      if (center) sun.target.position.set(center.x, center.y, center.z);
-      else if (shore) sun.target.position.set(-100, 5, -172);
-      else sun.target.position.set(closeDock ? -6 : 14, 0, closeDock ? 259 : 228);
-      renderer.shadowMap.needsUpdate = true;
-    }
     reflectedLight.position.set(1, level + 6, 255);
     reflectedLight.intensity = closeDock ? T.MathUtils.lerp(98, 21, phase / 2) : 0;
     porchLight.position.set(-8, level + 3.31, 255.4);
@@ -255,6 +241,16 @@ export function lighting(
     lights.position.y = level;
     direction.set(-0.82, look?.elevation ?? value(8), 0.59).normalize();
     if (look?.rotation) direction.applyAxisAngle(T.Object3D.DEFAULT_UP, T.MathUtils.degToRad(look.rotation));
+    const cloud = Math.min(1, (look?.clouds ?? 0) * 2);
+    if (changed || shadowArea !== area + phase) {
+      shadowArea = area + phase;
+      const size = shore ? (center && radius > 126 ? 215 : 68) : closeDock ? 49 : area === 'aerial' ? 900 : 500;
+      if (center) sun.target.position.set(center.x, center.y, center.z);
+      else if (shore) sun.target.position.set(-100, 5, -172);
+      else sun.target.position.set(closeDock ? -6 : 14, 0, closeDock ? 259 : 228);
+      fitSun(sun, direction, size, cloud);
+      renderer.shadowMap.needsUpdate = true;
+    }
     sun.position.copy(direction).multiplyScalar(915).add(sun.target.position);
     fog.color.copy(look ? new T.Color(look.horizon) : color(0));
     // Separate successive ridges in the aerial view without washing out the docks.
@@ -271,7 +267,9 @@ export function lighting(
     halo.opacity = 0.84 * Math.pow(phase / 2, 1.65);
     sun.intensity = look?.sun ?? value(6);
     ambient.color.copy(look ? new T.Color(look.skylight) : color(4));
-    ambient.intensity = (look?.ambient ?? value(7)) * (shore && followStop ? 1.37 : 1);
+    // Soil and timber return the colour of the sun, or of the sky under cloud.
+    ambient.groundColor.set(0xc4b491).multiply(sun.color).lerp(ambient.color, 0.12 + cloud * 0.26);
+    ambient.intensity = (look?.ambient ?? value(7)) * (shore && followStop ? 1.16 : 1);
     bulbs.color.copy(look ? new T.Color(look.lamps) : color(5));
     u.waterColor.value.copy(look ? new T.Color(look.water) : color(2));
     u.sunColor.value.copy(sun.color).multiplyScalar(sun.intensity * 0.53 * (look?.sparkle ?? 1));

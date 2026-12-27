@@ -51,7 +51,7 @@ export function film(renderer: T.WebGLRenderer) {
         vec3 b=p-eyeSpace(at-vec2(0.,texel.y)),t=eyeSpace(at+vec2(0.,texel.y))-p;
         vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
         float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-        float reach=mix(.75,2.6,smoothstep(8.,70.,d));
+        float reach=mix(.95,3.2,smoothstep(8.,70.,d));
         vec2 span=min(vec2(.16),reach/(d*lens.zw*2.));
         float sum=0.;
         const int taps=12;
@@ -60,9 +60,9 @@ export function film(renderer: T.WebGLRenderer) {
           vec3 v=eyeSpace(at+vec2(cos(a),sin(a))*span*f*f)-p;
           float q=dot(v,v);
           float fall=max(0.,1.-q/(reach*reach));
-          sum+=fall*fall*max(0.,dot(v,n)-.012*d*.12-.012)/(sqrt(q)+.02);
+          sum+=fall*fall*max(0.,dot(v,n)-.0012*d-.009)/(sqrt(q)+.02);
         }
-        float open=max(0.,1.-sum*2.3/float(taps));
+        float open=max(.26,1.-sum*2.65/float(taps));
         gl_FragColor=vec4(mix(open,1.,smoothstep(70.,150.,d)),d,0.,1.);
       }`,
   }));
@@ -80,7 +80,10 @@ export function film(renderer: T.WebGLRenderer) {
         if(d>150.){gl_FragColor=vec4(1.,d,0.,1.);return;}
         for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
           vec2 s=texelFetch(shadeMap,clamp(at+ivec2(i,j),ivec2(0),last),0).rg;
-          float w=1./(.02*d+abs(s.g-d));
+          // Suppress transfer across silhouettes without widening the kernel.
+          float w=1.;
+          float gap=(s.g-d)/(.012*d+.012);
+          w/=1.+gap*gap;
           sum+=w*s.r;
           total+=w;
         }
@@ -139,11 +142,13 @@ export function film(renderer: T.WebGLRenderer) {
             for(int j=0;j<2;j++)for(int i=0;i<2;i++){
               vec2 s=texelFetch(shadeMap,clamp(ivec2(floor(p))+ivec2(i,j),ivec2(0),last),0).rg;
               float w=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)+.02;
-              w/=.02*d+abs(s.g-d);
+              float gap=(s.g-d)/(.012*d+.012);
+              w/=1.+gap*gap;
               sum+=w*s.r;
               total+=w;
             }
-            open=sum/total;
+            // Thin objects can miss every half-resolution sample.
+            open=mix(1.,sum/total,min(1.,total*7.));
           }
           float bright=dot(c,vec3(.25,.65,.1));
           // Sunlight reaches into corners that the open sky cannot.
@@ -151,7 +156,7 @@ export function film(renderer: T.WebGLRenderer) {
           vec3 lit=c*mix(vec3(1.),mix(vec3(.10,.115,.14),vec3(1.),open),1.-.35*dusk);
           if(close>0.)lit+=max(vec3(0.),texture2D(glowMap,at).rgb-.5)*mix(.075,.17,dusk);
           // Open the deep shade, then set contrast around a mid grey.
-          lit*=mix(1.17,1.06,dusk);
+          lit*=1.08;
           float luma=dot(lit,vec3(.2126,.7152,.0722));
           lit=mix(vec3(luma),lit,.96);
           // Camera film and summer grass both keep sunlit greens below neon.
