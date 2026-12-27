@@ -1,4 +1,4 @@
-import { paintByMaterial } from './gpu/bindings.ts';
+import { paintByMaterial, waterline } from './gpu/bindings.ts';
 import * as T from 'three';
 import { marks, ripples } from './noise.ts';
 
@@ -45,15 +45,16 @@ export function pigment() {
   return texture ??= tile(marks());
 }
 
-export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' | 'detail') {
+export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' | 'detail' | 'shore') {
   paintByMaterial.set(material, mode);
   const apply = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => mode;
   material.onBeforeCompile = (shader, renderer) => {
     apply(shader, renderer);
     shader.uniforms.marks = { value: pigment() };
+    shader.uniforms.tide = waterline;
     shader.vertexShader =
-      'varying vec3 surfacePos;\n' +
+      'varying vec3 surfacePos; varying float surfaceY;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -63,10 +64,11 @@ export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' |
         here=instanceMatrix*here;
       #endif
       surfacePos=here.xyz;
+      surfaceY=(modelMatrix*here).y;
     `,
       );
     shader.fragmentShader =
-      'uniform sampler2D marks; varying vec3 surfacePos;\n' +
+      `${mode === 'shore' ? 'uniform float tide;' : ''} uniform sampler2D marks; varying vec3 surfacePos; varying float surfaceY;\n` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -101,6 +103,9 @@ export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' |
       `
             : `
         outgoingLight*=.99+.072*flecks;
+        ${mode === 'shore' ? `
+        // Stones, piles and the sides of floats stay wet just above the tide.
+        outgoingLight*=mix(vec3(.4,.45,.44),vec3(1.),smoothstep(.06,.46,surfaceY-tide+grain.g*.55));` : ''}
       `
       }
       #include <opaque_fragment>

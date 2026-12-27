@@ -1,6 +1,9 @@
 import * as T from 'three/webgpu';
+import { waterline } from './bindings';
 import {
   attribute,
+  uniform,
+  mix,
   positionWorld,
   positionView,
   texture,
@@ -130,7 +133,9 @@ export function groundColour(
     texture(data.index()),
   ) as T.Node<'vec3'>;
   const gardenUV = p.add(vec2(150, 340)).div(256);
-  return soil(
+  const tide = uniform(0).onRenderUpdate(() => waterline.value);
+  const dry = smoothstep(.04, .83, positionWorld.y.sub(tide).add(tufts.r.mul(.26)).add(fine.g.mul(.16)));
+  const terrain = soil(
     road,
     positionWorld,
     d,
@@ -143,4 +148,5 @@ export function groundColour(
     tufts,
     fine,
   ) as T.Node<'vec3'>;
+  return terrain.mul(mix(vec3(.48, .57, .59), vec3(1), dry));
 }

@@ -2,6 +2,7 @@ import { nearFulford } from './island/navigation';
 import { constrained } from './network/connection';
 import { receptionCat } from './hastings/george';
 import { prepareTextures } from './pigment';
+import { waterline } from './gpu/bindings';
 import { BoatView, type BoatTarget } from './boats/lod';
 import * as T from 'three';
 import { breeze, loadPlants } from './planting';
@@ -130,6 +131,7 @@ export async function createScene(
     tideOrigin = tideCamera ? originKey(tideCamera) : '';
     const surface = sample ?? water.height(tideCamera);
     wildlife.move(seconds, surface);
+    waterline.value = level;
     return tide(level, seconds, phase, surface);
   }
 

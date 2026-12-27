@@ -35,7 +35,7 @@ import {
 import { bank, facade, fulford } from './places';
 import { breeze } from '../planting';
 import { pigment } from '../pigment';
-import { finishes, paintByMaterial, coverageByMaterial } from './bindings';
+import { finishes, paintByMaterial, coverageByMaterial, waterline } from './bindings';
 import { groundColour } from './ground';
 
 const matrix = referenceAttribute('instanceMatrix', 'mat4') as unknown as T.Node<'mat4'> &
@@ -125,6 +125,10 @@ export function brushNode(mat: T.NodeMaterial, mode: string, key = '', site: T.N
     .floor()
     .div(3);
   let col = output.rgb.mul(flecks.mul(0.072).add(0.99));
+  if (mode === 'shore') {
+    const tide = uniform(0).onRenderUpdate(() => waterline.value);
+    col = col.mul(mix(vec3(0.4, 0.45, 0.44), vec3(1), smoothstep(0.06, 0.46, positionWorld.y.sub(tide).add(grain.g.mul(0.55)))));
+  }
   if (mode === 'land')
     col = output.rgb
       .mul(flecks.mul(0.16).add(0.85))
