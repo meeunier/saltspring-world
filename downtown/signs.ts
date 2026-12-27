@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { flags } from '../flag';
 
 // One texture and one draw call across the village, even from the harbour.
 export class Signs {
@@ -7,6 +8,8 @@ export class Signs {
   private vertices: number[] = [];
   private uv: number[] = [];
   private count = 0;
+  // Cloth on poles beside the signs.
+  readonly flags: T.Matrix4[] = [];
   private tiles = new Map<string, number>();
   constructor() {
     this.sheet.width = 2048;
@@ -87,5 +90,6 @@ export class Signs {
     map.anisotropy = 4;
     const material = new T.MeshLambertMaterial({ map, emissiveMap: map, emissive: 0x858585, alphaTest: 0.4 });
     scene.add(new T.Mesh(geo, material));
+    if (this.flags.length) flags(scene, this.flags);
   }
 }

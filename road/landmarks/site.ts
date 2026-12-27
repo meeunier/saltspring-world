@@ -1,3 +1,4 @@
+import { downwind, flagFrame, flags } from '../../flag.ts';
 import * as T from 'three';
 import type { Point } from '../../roads/network.ts';
 import type { Site } from '../places.ts';
@@ -62,28 +63,11 @@ export function bareTree(j: Joinery, x: number, y: number, z: number, h: number,
   grow(new T.Vector3(x, y - 0.2, z), new T.Vector3(random() * 0.3 - 0.15, 1, random() * 0.3 - 0.15).normalize(), h * 0.27, h * 0.036, 5);
 }
 
-// A white pole with the maple leaf, stirring in a light wind.
+// A white pole with the maple leaf in the island's breeze.
 export function flag(place: T.Group, x: number, y: number, z: number, h: number) {
   const pole = new T.Mesh(new T.CylinderGeometry(0.04, 0.07, h, 8), new T.MeshLambertMaterial({ color: '#dedfdc' }));
   pole.position.set(x, y + h / 2, z);
   pole.castShadow = true;
-  const sheet = document.createElement('canvas');
-  sheet.width = 256; sheet.height = 128;
-  const c = sheet.getContext('2d')!;
-  c.fillStyle = '#f4f2ee'; c.fillRect(0, 0, 256, 128);
-  c.fillStyle = '#c8202c'; c.fillRect(0, 0, 64, 128); c.fillRect(192, 0, 64, 128);
-  c.translate(128, 62); c.beginPath();
-  const leaf = [[0, -46], [9, -29], [20, -34], [15, -10], [28, -23], [31, -15], [45, -17], [39, -3], [46, 2], [23, 21], [26, 29], [3, 26], [3, 48]];
-  leaf.forEach(([u, v], i) => i ? c.lineTo(u, v) : c.moveTo(u, v));
-  [...leaf].reverse().forEach(([u, v]) => c.lineTo(-u, v));
-  c.fill();
-  const map = new T.CanvasTexture(sheet);
-  map.colorSpace = T.SRGBColorSpace;
-  const shape = new T.PlaneGeometry(1.8, 0.9, 12, 2), at = shape.getAttribute('position');
-  for (let i = 0; i < at.count; i++) { const u = at.getX(i) + 0.9; at.setZ(i, Math.sin(u * 3.4) * 0.12 * u); at.setY(i, at.getY(i) - u * u * 0.07); }
-  shape.computeVertexNormals();
-  const cloth = new T.Mesh(shape, new T.MeshLambertMaterial({ map, side: T.DoubleSide }));
-  cloth.position.set(x + 0.95, y + h - 0.6, z);
-  cloth.castShadow = true;
-  place.add(pole, cloth);
+  place.add(pole);
+  flags(place, [flagFrame(x, y + h - 0.12, z, 1.8, downwind - place.rotation.y)]);
 }
