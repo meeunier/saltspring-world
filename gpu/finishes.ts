@@ -6,6 +6,7 @@ import {
   cameraPosition,
   diffuseColor,
   faceDirection,
+  transformNormalToView,
   float,
   instanceColor,
   materialColor,
@@ -34,6 +35,7 @@ import {
 } from 'three/tsl';
 import { bank, facade, fulford } from './places';
 import { breeze } from '../planting';
+import { flagShaders } from '../flag';
 import { pigment } from '../pigment';
 import { finishes, paintByMaterial, coverageByMaterial, waterline } from './bindings';
 import { groundColour } from './ground';
@@ -166,6 +168,7 @@ fn meadowWind(m:mat4x4f,p:vec3f,time:f32,growth:f32)->vec3f {
   let sway=vec3f(.10,0.,.045)*(1.+gust)*pow(max(p.y,0.),2.)*m[1].y;
   return (m*vec4f(p-vec3f(0.,1.1*(1.-growth),0.),1.)).xyz+sway;
 }`);
+const flagPoint = wgslFn(flagShaders.point), flagNormal = wgslFn(flagShaders.normal);
 function changing(value: { value: number }) {
   return uniform(value.value).onRenderUpdate(() => value.value);
 }
@@ -313,6 +316,15 @@ function convert(
         ),
       );
       mat.colorNode = texture(mat.map!, coord).rgb.mul(uniform(mat.color));
+      break;
+    }
+    case 'flag': {
+      const seed = matrix[3].xyz.dot(vec3(0.71, 0.37, 0.53));
+      const at = [positionGeometry.x, positionGeometry.y.mul(-2), changing(breeze), seed] as const;
+      const normal = flagNormal(...at) as T.Node<'vec3'>;
+      mat.positionNode = matrix.mul(vec4(flagPoint(...at) as T.Node<'vec3'>, 1)).xyz;
+      mat.colorNode = texture(mat.map!, uv()).rgb.mul(varying(normal.x.negate()).clamp(-0.8, 0.5).mul(0.3).add(1));
+      mat.normalNode = varying(transformNormalToView(normalize(matrix.mul(vec4(normal, 0)).xyz))).normalize().mul(faceDirection);
       break;
     }
     case 'sash': {
