@@ -6,7 +6,7 @@ const tube = new T.CylinderGeometry(0.5, 0.5, 1, 6);
 const ball = new T.SphereGeometry(0.5, 10, 8);
 type Point = [number, number, number];
 
-function line(m: Model, a: Point, b: Point, diameter: number, colour: string) {
+export function line(m: Model, a: Point, b: Point, diameter: number, colour: string) {
   const [dx, dy, dz] = b.map((v, i) => v - a[i]);
   m.add(
     tube,

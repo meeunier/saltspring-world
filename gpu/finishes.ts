@@ -32,7 +32,7 @@ import {
   vec4,
   wgslFn,
 } from 'three/tsl';
-import { facade, fulford } from './places';
+import { bank, facade, fulford } from './places';
 import { pigment } from '../pigment';
 import { finishes, paintByMaterial, coverageByMaterial } from './bindings';
 import { groundColour } from './ground';
@@ -233,6 +233,9 @@ function convert(
       if (spec.timber)
         planks(mat, key, (spec.mapped ? attribute('metres', 'vec2') : positionWorld.xz).div(vec2(1.36, 2.4)));
       fulford(mat, spec);
+      break;
+    case 'bank':
+      bank(mat, spec);
       break;
     case 'road':
       mat.vertexColors = false;

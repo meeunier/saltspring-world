@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-// terminal.py exports by finish, so the pontoons, boats and gangways share
+// terminal.py exports by finish, so the pontoons and gangways share
 // buffers with the stationary trestles. Work in the original local metres.
 export function floatTide(root: T.Object3D) {
   const batches = ['Fulford_ferry_landing', 'Finish_wood'].map((name) => {

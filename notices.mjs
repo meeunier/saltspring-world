@@ -44,6 +44,16 @@ notices.push(`Forest Leaves 02 by Rob Tuytel, Poly Haven, CC0 1.0
 https://polyhaven.com/a/forest_leaves_02
 https://creativecommons.org/publicdomain/zero/1.0/
 Diffuse map encoded as WebP for the woodland floor.`);
+notices.push(`Namaqualand Boulder 03 by Jenelle van Heerden and Dario Barresi, Poly Haven, CC0 1.0
+https://polyhaven.com/a/namaqualand_boulder_03
+Namaqualand Boulder 04 by Jenelle van Heerden, Poly Haven, CC0 1.0
+https://polyhaven.com/a/namaqualand_boulder_04
+Namaqualand Boulder 05 by Jenelle van Heerden and Dario Barresi, Poly Haven, CC0 1.0
+https://polyhaven.com/a/namaqualand_boulder_05
+Namaqualand Boulder 06 by Greg Zaal and Jenelle van Heerden, Poly Haven, CC0 1.0
+https://polyhaven.com/a/namaqualand_boulder_06
+https://creativecommons.org/publicdomain/zero/1.0/
+Reduced, regraded to one grey-brown and packed as WebP for the Fulford harbour bank.`);
 notices.push(`Fulford-Ganges Road centerline (island/fulford-ganges-osm.json)
 Map data © OpenStreetMap contributors, Open Database License (ODbL 1.0)
 https://www.openstreetmap.org/copyright

@@ -7,6 +7,7 @@ import {
   dFdy,
   float,
   mix,
+  normalMap,
   normalWorld,
   normalize,
   output,
@@ -196,4 +197,16 @@ export function fulford(mat: T.MeshStandardNodeMaterial, s: Extract<Finish, { ty
   mat.colorNode = (mat.colorNode ? (mat.colorNode as T.Node<'vec3'>) : vec3(1))
     .mul(tint)
     .mul(light.mul(0.32).add(0.68));
+}
+
+// The same weed line and moving wet edge as stoneFinish in fulford/bank.ts.
+export function bank(mat: T.MeshStandardNodeMaterial, s: Extract<Finish, { type: 'bank' }>) {
+  const stone = texture(mat.map!, uv()).rgb, packed = texture(mat.normalMap!, uv());
+  const tide = uniform(0).onRenderUpdate(() => s.tide.value);
+  const ragged = positionWorld.y.add(stone.g.sub(0.2).mul(1.6));
+  const bare = smoothstep(-0.3, 1.15, ragged), dry = smoothstep(0.08, 0.5, ragged.sub(tide));
+  mat.colorNode = stone.mul(mix(vec3(0.43, 0.47, 0.33), vec3(1), bare)).mul(mix(0.6, 1, dry));
+  const xy = packed.rg.mul(2).sub(1);
+  mat.normalNode = normalMap(vec3(packed.rg, xy.dot(xy).oneMinus().saturate().sqrt().add(1).mul(0.5)), vec2(1, -1));
+  mat.roughnessNode = mix(0.4, packed.b, dry);
 }
