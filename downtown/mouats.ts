@@ -1,6 +1,7 @@
 import { pane } from './mouats-glass';
 import { displayWindow } from './displays';
 import * as T from 'three';
+import { downwind, flagFrame } from '../flag';
 import { Front, iron, silver, white } from '../waterfront/front';
 import type { Signs } from './signs';
 import {
@@ -43,8 +44,7 @@ const green = '#154137',
   siding = '#f6f2df',
   yellow = '#ffcd37',
   red = '#b62930';
-const flagRed = '#c21b29',
-  brass = '#be965a';
+const brass = '#be965a';
 const face = new T.Shape();
 face.moveTo(-0.5, 0);
 face.lineTo(0.5, 0);
@@ -70,52 +70,8 @@ function canopy(b: Front, x: number, y: number, z: number, w: number, d: number,
   for (let a = x - w / 2 + 0.05; a < x + w / 2; a += 0.42)
     b.box(a, y + 0.16 * d + 0.055, z + d / 2, 0.026, 0.03, d * 1.05, color, 0, 0.31);
 }
-function flag(b: Front, signs: Signs, x: number, y: number, z: number, width: number) {
-  const frame = b.root.matrix
-    .clone()
-    .multiply(new T.Matrix4().makeTranslation(x, y, z))
-    .multiply(new T.Matrix4().makeRotationY(-0.41));
-  signs.add(
-    frame,
-    width / 2,
-    -width / 4,
-    0,
-    width,
-    width / 2,
-    (c) => {
-      c.fillStyle = flagRed;
-      c.fillRect(-256, -48, 512, 96);
-      c.fillStyle = '#fff';
-      c.fillRect(-128, -48, 256, 96);
-      c.fillStyle = flagRed;
-      c.scale(2.55, 0.94);
-      c.beginPath();
-      c.moveTo(0, -42);
-      for (const s of [1, -1]) {
-        const pts = [
-          [8, -25],
-          [17, -29],
-          [12, -5],
-          [26, -17],
-          [27, -10],
-          [42, -13],
-          [38, 1],
-          [43, 4],
-          [22, 21],
-          [25, 27],
-          [2, 24],
-          [2, 40],
-        ];
-        for (const [u, v] of s === 1 ? pts : pts.reverse()) c.lineTo(s * u, v);
-      }
-      c.fill();
-    },
-    flagRed,
-    white,
-    undefined,
-    false,
-    'canada',
-  );
+function flag(b: Front, signs: Signs, x: number, y: number, z: number, width: number, turn = -0.41) {
+  signs.flags.push(b.root.matrix.clone().multiply(flagFrame(x, y + 0.02, z, width, turn)));
 }
 function doors(b: Front, x: number, z: number, frame: string) {
   b.glass(x, 1.39, z, 2.26, 2.63, frame, 2);
@@ -187,7 +143,7 @@ export function mouats(b: Front, signs: Signs) {
   b.post(-14.3, 9.92, -1.81, 0.078, 4.74, silver);
   b.post(-14.3, 7.88, -1.81, 0.24, 0.26, '#6e7372');
   b.post(-14.3, 12.33, -1.81, 0.13, 0.13, MOUATS_BRASS);
-  flag(b, signs, -14.3, 12.22, -1.81, 2.22);
+  flag(b, signs, -14.3, 12.22, -1.81, 2.22, downwind - b.root.rotation.y);
   b.box(0, -0.4, 0.76, 39, 0.82, 4.33, '#776f60');
   // Concrete joints, with a darker strip sheltered beneath the canopy.
   for (let i = 0; i < 20; i++) {

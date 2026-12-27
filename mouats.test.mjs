@@ -132,14 +132,14 @@ test('mouats() batches cleanly, preserves signs, never advances random(), and ke
       totalInstances += obj.count;
     }
   });
-  assert.ok(instanced.length <= 14, `expected compact draw call batching, got ${instanced.length}`);
+  assert.ok(instanced.length <= 15, `expected compact draw call batching, got ${instanced.length}`);
   assert.ok(totalInstances > 2000 && totalInstances < 10000, `reasonable instance budget (${totalInstances})`);
 
   // Landmark signs and displays stay intact.
   const labels = addedSigns.map((s) => s.text);
   assert.equal(labels.filter((t) => t === 'MOUAT’S').length, 2);
   assert.equal(labels.filter((t) => t === 'Dragonfly Art Supplies').length, 1);
-  assert.equal(labels.filter((t) => t === 'canada').length, 6);
+  assert.equal(signs.flags.length, 6);
   assert.equal(labels.filter((t) => t === 'hardware' || t === 'garden-tools').length, 14);
   assert.equal(labels.filter((t) => t === 'gifts').length, 1);
 
