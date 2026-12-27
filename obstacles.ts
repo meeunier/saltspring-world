@@ -64,6 +64,19 @@ export class Obstacles {
       }
   }
 
+  // Drop the trees in an area that a closer survey replaces.
+  forget(area: (x: number, z: number) => boolean) {
+    for (const bin of this.bins.values()) {
+      if (!bin.trees.length) continue;
+      const kept: number[] = [];
+      for (let i = 0; i < bin.trees.length; i += 4) if (!area(bin.trees[i], bin.trees[i + 1])) kept.push(...bin.trees.slice(i, i + 4));
+      if (kept.length === bin.trees.length) continue;
+      bin.trees = kept;
+      bin.ceiling = Math.max(...bin.solids.map((s) => s.top), -Infinity);
+      for (let i = 3; i < kept.length; i += 4) bin.ceiling = Math.max(bin.ceiling, kept[i]);
+    }
+  }
+
   // Use the actual roof triangles so courtyards and alleys remain open.
   roof(a: number[], b: number[], c: number[], top: number, bottom = -Infinity) {
     const triangle = new T.Triangle(...[a, b, c].map(([x, z]) => new T.Vector3(x, 0, z)));

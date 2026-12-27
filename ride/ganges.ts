@@ -30,6 +30,7 @@ export function gangesGround(
   terrain: (x: number, z: number) => number,
   tide: () => number,
   obstacles?: Obstacles,
+  far = 4000,
 ): Ground {
   const meshHeight = (x: number, z: number) => Math.max(terrain(x, z), deckHeight(x, z));
   const reach = new Set<number>();
@@ -73,7 +74,7 @@ export function gangesGround(
     }
     return gravel || trail.has(id(Math.floor(x / 2), Math.floor(z / 2))) ? 'gravel' : ((paint && painted(paint, x, z)) ?? 'grass');
   }
-  const bounds = { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000, minGroundY: 1.3 };
+  const bounds = { minX: -4000, maxX: 4000, minZ: -4000, maxZ: far, minGroundY: 1.3 };
   return {
     surface,
     height: (x, z) => walkGroundHeight(x, z, meshHeight, obstacles),

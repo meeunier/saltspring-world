@@ -5,6 +5,7 @@ import { wheelInput, type WheelPreference } from './wheel';
 import { rememberMap, constrained } from './network/connection';
 import { crossingLift, east, fulford, islandView, legacyView, lens, maxRadius, nearFulford, south, travelDuration, worldPose } from './island/navigation';
 import { FULFORD_STOPS } from './fulford/views';
+import { nearRoad, roadStops } from './road/places';
 import { georgeAt } from './hastings/george-path';
 import { rescueLaunch, rescueLaunchPose } from './boats/rescue-launch';
 import { expedition, expeditionPose } from './boats/expedition';
@@ -290,6 +291,7 @@ async function start() {
   const world = first ?? (await detailedScene());
   let wildlife = 'wildlife' in world ? world.wildlife : undefined;
   let { scene, terrain, tide, updateCamera, draw } = world;
+  let openRoad = 'openRoad' in world ? world.openRoad : undefined;
   const refreshMap = () => {
     lastFrame = '';
     renderer.shadowMap.needsUpdate = true;
@@ -307,6 +309,7 @@ async function start() {
       .then(model => {
         village = model;
         scene.add(model.village);
+        road?.join(model.village);
         // Link the few approach shaders while the camera is still high.
         // Leave a frame between decoding the terminal and compiling it.
         requestAnimationFrame(() => {
@@ -337,6 +340,30 @@ async function start() {
         refreshMap();
       });
     return pendingVillage;
+  }
+  // Fulford-Ganges Road has its own ground, woods, farms and churches. The
+  // WebGPU preview lacks its shaders and keeps the plain island between villages.
+  let road: import('./road').LoadedRoad | undefined;
+  let pendingRoad: Promise<typeof road> | undefined, roadFailedAt = -Infinity;
+  function requestRoad(): Promise<typeof road> {
+    if (spectralWater || aerial || !openRoad || !('axis' in terrain)) return Promise.resolve(undefined);
+    const ganges = terrain;
+    return pendingRoad ??= import('./road')
+      .then(({ loadRoad }) => loadRoad({ scene, terrain: ganges, island, refresh: refreshMap, still: () => reduced.matches }))
+      .then(loaded => {
+        road = loaded;
+        openRoad!(loaded);
+        if (village) loaded.join(village.village);
+        if (import.meta.env.DEV) Object.assign(window, { road });
+        refreshMap();
+        return loaded;
+      })
+      .catch(error => {
+        console.warn('Road unavailable', error);
+        roadFailedAt = performance.now();
+        pendingRoad = undefined;
+        return undefined;
+      });
   }
   const sample = (x: number, z: number) => terrain.meshHeight(x, z);
   let island = contours.islandTerrain(opening && !aerial ? await contours.fetchRelief() : contours.data, sample);
@@ -436,7 +463,8 @@ async function start() {
   let tracking: 'boat' | 'otter' | 'otters' | undefined;
   let aircraftView: string | undefined;
   const downtown = shopStops(terrain.ground);
-  const allStops = [...shoreStops, ...estateStops, ...downtown, ...fulford];
+  const between = spectralWater ? [] : roadStops;
+  const allStops = [...shoreStops, ...estateStops, ...downtown, ...fulford, ...between];
   let shoreTarget = pickFronts(allStops);
   let stops = shoreStops;
   function isFreeOverview() {
@@ -786,18 +814,19 @@ async function start() {
     clearPreview(false);
     hideBuildError();
     const entering = !shore || pins.contains(document.activeElement);
-    const southern = fulford.includes(stop);
+    const valley = between.includes(stop);
+    const southern = valley || fulford.includes(stop);
     if (stop === fulford[0]) return go('fulford');
     const village = downtown.includes(stop);
     const region = southern ? 'fulford' : village ? 'harbour' : 'marina';
     if (!shore || current !== region) go(region);
     const estate = estateStops.includes(stop);
-    stops = southern ? fulford : village ? downtown : estate ? estateStops : shoreStops;
+    stops = valley ? between : southern ? fulford : village ? downtown : estate ? estateStops : shoreStops;
     if (shoreSelect.options[0]?.value !== stops[0].name) {
       shoreSelect.replaceChildren(...stops.map((s) => new Option(s.name, s.name)));
       shoreSelect.setAttribute(
         'aria-label',
-        southern ? 'Fulford Harbour stops' : village ? 'Downtown shops' : estate ? 'Hastings House stops' : 'Waterfront stops',
+        valley ? 'Fulford–Ganges Road stops' : southern ? 'Fulford Harbour stops' : village ? 'Downtown shops' : estate ? 'Hastings House stops' : 'Waterfront stops',
       );
     }
     shore = stop;
@@ -810,7 +839,9 @@ async function start() {
     travel(stopPose(stop));
     syncMapControls();
     const back = get('#leave-shore');
-    back.title = southern
+    back.title = valley && stop !== stops[0]
+      ? 'Back to the valley'
+      : southern
       ? 'Back to Fulford Harbour'
       : village
       ? stop === stops[0]
@@ -883,6 +914,7 @@ async function start() {
     const span = Math.hypot(goal.x - from.x, goal.z - from.z);
     if (goal.r >= 4200 || from.r >= 4200) prepareApproach();
     if (Math.hypot(goal.x - east, goal.z - south) < 2400 && goal.r < 6000) void requestVillage();
+    if (goal.r < 4200 && nearRoad(goal.x, goal.z, 700)) void requestRoad();
     duration = travelDuration(span, from.r, goal.r);
     started = performance.now();
   }
@@ -1067,6 +1099,7 @@ async function start() {
           }
           return requestVillage().then(() => village?.village);
         },
+        road: requestRoad,
       }));
       if (import.meta.env.DEV) Object.assign(window, { ride });
       if (location.hash !== '#ride') return;
@@ -1311,7 +1344,7 @@ async function start() {
     { label: 'Village', symbol: 'Shops', keywords: downtown[0].name, open: () => showShore(downtown[0]) },
     { label: 'Marina', symbol: 'Marine', keywords: 'Salt Spring Marina', open: () => go('marina') },
     { label: 'Walk downtown Ganges', symbol: 'pin', open: enterWalk },
-    { label: 'Ride a bike', detail: 'Ganges, the marina and Fulford', symbol: 'pin', keywords: 'cycle bicycle', open: () => void enterRide() },
+    { label: 'Ride a bike', detail: 'Ganges, the marina, and the road to Fulford', symbol: 'pin', keywords: 'cycle bicycle', open: () => void enterRide() },
     {
       label: 'Fulford Harbour',
       detail: 'Village and ferry landing · illustrative',
@@ -1340,6 +1373,7 @@ async function start() {
     }
   }
   addStops('Fulford Harbour', fulford.slice(1));
+  addStops('Fulford–Ganges Road', between);
   addStops('Village', downtown.slice(1));
   addStops('Marina waterfront', shoreStops);
   addStops('Hastings House', estateStops);
@@ -2022,7 +2056,7 @@ async function start() {
     else if (tiltDelta)
       goal.tilt = T.MathUtils.clamp(
         goal.tilt + tiltDelta,
-        (shore && (stops === downtown || stops === fulford)) || sharedViewActive
+        (shore && (stops === downtown || stops === fulford || stops === between)) || sharedViewActive
           ? -0.12
           : shore || selected?.key === 'place/harbour-house-hotel'
             ? 0.012
@@ -2318,7 +2352,7 @@ async function start() {
       while (performance.now() - lastControl < 160 || (!reduced.matches && performance.now() - started < duration))
         await new Promise(requestAnimationFrame);
       wildlife = next.wildlife;
-      ({ scene, terrain, tide, pedestrian, movingBoats, updateCamera, draw } = next);
+      ({ scene, terrain, tide, pedestrian, movingBoats, updateCamera, openRoad, draw } = next);
       mover = walkController = new WalkController(terrain.meshHeight, terrain.obstacles);
       // Preserve stop identity for pins, selections and the Walk return route.
       shopStops(terrain.ground).forEach((stop, i) => Object.assign(downtown[i], stop));
@@ -2542,6 +2576,7 @@ async function start() {
       previousEye.copy(camera.position);
       updateCamera(camera);
       village?.update(camera.position, level);
+      road?.update(camera.position, seconds);
       island.update(walk.cameraDistance, phase, level);
       native?.detail();
       studio?.detail();
@@ -2702,7 +2737,11 @@ async function start() {
       camera.updateProjectionMatrix();
       if (r < 4200) updateCamera(camera);
     }
-    if (r < 4200) village?.update(camera.position, level);
+    if (r < 4200) {
+      village?.update(camera.position, level);
+      road?.update(camera.position, seconds);
+      if (!pendingRoad && now - roadFailedAt > 30_000 && nearRoad(pose.x, pose.z, 400 + r * 0.3)) void requestRoad();
+    }
     island.update(r, phase, level);
     if (!aerial && !spectralWater) {
       warmIslandAt ??= now + 1100;

@@ -81,6 +81,8 @@ export class Structures {
     private obstacles: Obstacles,
     private palette: Palette,
     private inLane: (x: number, z: number) => boolean = () => false,
+    // Show windows everywhere, not only around the harbour.
+    private glazed = false,
   ) {}
 
   private triangle(a: Point, b: Point, c: Point, ya: number, yb: number, yc: number, colour: T.Color) {
@@ -256,7 +258,7 @@ export class Structures {
           const r = highest(at);
           this.wall(a, b, floor + r.height(...a), floor + r.height(...b), siding, bottom);
         }
-        if (Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, (p) => (bare(p) ? 0 : highest(p).height(...p)));
+        if (this.glazed || Math.abs(x) < 360 && z > -320 && z < 720) this.windows(wall[i - 1], wall[i], floor, (p) => (bare(p) ? 0 : highest(p).height(...p)));
       }
     // Where a tall block meets a low one, its wall carries on above the lower
     // roof, as far as the walls outside.
@@ -292,12 +294,12 @@ export class Structures {
       if (insideFront(x, z, 1.4)) continue;
       const top = height([x, z]);
       for (let level = 1.45; level < top - 0.7; level += 2.85)
-        if (z > 100 && x > -270 && x < 210) this.details.add(sash, x, floor + level, z, 1.7, 1.22, 0.19, '#e9e0ce', yaw);
+        if (this.glazed || z > 100 && x > -270 && x < 210) this.details.add(sash, x, floor + level, z, 1.7, 1.22, 0.19, '#e9e0ce', yaw);
         else this.details.light(x, floor + level, z, 1.6, 1.06, 0.16, '#fff0c5', yaw);
     }
   }
 
-  finish(scene: T.Scene) {
+  finish(scene: T.Object3D) {
     if (!this.vertices.length) return;
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.vertices, 3));
