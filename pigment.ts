@@ -68,7 +68,7 @@ export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' |
     `,
       );
     shader.fragmentShader =
-      `${mode === 'shore' ? 'uniform float tide;' : ''} uniform sampler2D marks; varying vec3 surfacePos; varying float surfaceY;\n` +
+      'uniform float tide; uniform sampler2D marks; varying vec3 surfacePos; varying float surfaceY;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `

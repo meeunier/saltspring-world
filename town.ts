@@ -1,5 +1,5 @@
 import { readMap } from './network/read.ts';
-import { finishes, waterline } from './gpu/bindings.ts';
+import { finishes } from './gpu/bindings.ts';
 import { yieldToInput } from './refine';
 import { crossings, drives, network, projection, type Road } from './roads/network';
 import { roadGrid, roadShader, roadTexture } from './roads/surface';
@@ -190,7 +190,6 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   surface.userData.pasture = { value: null };
   finishes.set(surface, { type: 'road', index: () => (roadsMap ??= roadTexture(streets)), streets, turf: lawnDetail });
   surface.onBeforeCompile = (shader) => {
-    shader.uniforms.tide = waterline;
     shader.uniforms.contacts = surface.userData.contacts;
     shader.uniforms.soil = surface.userData.soil;
     shader.uniforms.pasture = surface.userData.pasture;
@@ -201,7 +200,7 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
     Object.assign(shader.uniforms, closeGround);
     shader.fragmentShader =
       closeGroundShader + canopyShader + roadShader(streets, roadMaps.longest) +
-      'uniform float tide;\nuniform sampler2D turf, soil, contacts, pasture;\n' +
+      'uniform sampler2D turf, soil, contacts, pasture;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', '').replace(
         '#include <color_fragment>',
         `
