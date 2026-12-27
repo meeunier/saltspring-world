@@ -121,7 +121,7 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
   uniform highp sampler2D roadSpans;
   ${drift + tarmac}
   uint roadEntry(uint i){return texelFetch(roadIndex,ivec2(i&1023u,i>>10),0).r;}
-  struct Road {float edge,centre,axis,junction,kind,paved,crossing,pixel,aa,n,lip,tar,seal;};
+  struct Road {float edge,centre,axis,junction,kind,paved,crossing,pixel,aa,n,lip,tar;};
   void meet(inout Road r,vec2 p,uint span){
     ivec2 at=ivec2(span&511u,span>>9);
     vec4 ends=texelFetch(roadSpans,at,0),profile=texelFetch(roadSpans,at+ivec2(1,0),0);
@@ -149,8 +149,7 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
     }
   }
   Road findRoad(vec2 p,vec3 grain,vec3 fleck){
-    Road r=Road(100.,0.,100.,100.,0.,100.,0.,max(length(dFdx(p)),length(dFdy(p))),0.,0.,0.,0.,0.);
-    r.seal=crackSeal(drift(marks,p),r.pixel);
+    Road r=Road(100.,0.,100.,100.,0.,100.,0.,max(length(dFdx(p)),length(dFdy(p))),0.,0.,0.,0.);
     vec2 place=p/${cellSize}.-vec2(${left},${top});
     ivec2 cell=ivec2(floor(place));
     if(cell.x<0||cell.y<0||cell.x>=${width}||cell.y>=${height})return r;
@@ -199,11 +198,12 @@ export function roadShader({ left, top, width, height }: Network, longest: numbe
     float rubbed=1.;
     if(near>0.){
       vec3 worn=mix(vec3(.128,.129,.128),vec3(.186,.180,.166),access)*(1.+.42*grain.r+.2*grain.g+.12*fleck.g);
-      worn=tarmac(worn,stone,tyres(r.centre),1.-access,r.seal,grain);
+      float seal=r.pixel<.4?crackSeal(drift(marks,p),r.pixel):0.;
+      worn=tarmac(worn,stone,tyres(r.centre),1.-access,seal,grain);
       // Grit and fallen leaves collect along the shoulder.
-      float drift=smoothstep(-.95,.1,r.edge+.62*grain.g+.5*fleck.g);
-      float leaves=drift*.62*smoothstep(.98,1.5,stone+.45*fleck.b+.3*drift);
-      if(drift>0.)worn=mix(worn,woodsColour(p,grain,fleck)*1.05,leaves);
+      float swept=smoothstep(-.95,.1,r.edge+.62*grain.g+.5*fleck.g);
+      float leaves=swept*.62*smoothstep(.98,1.5,stone+.45*fleck.b+.3*swept);
+      if(swept>0.)worn=mix(worn,woodsColour(p,grain,fleck)*1.05,leaves);
       tar=mix(tar,worn,near);
       groundRelief=mix(groundRelief,stone*.0042,near*r.tar);
       rubbed=mix(1.,smoothstep(.36,.92,stone+.5*fleck.g+.55*grain.b),near*.72);

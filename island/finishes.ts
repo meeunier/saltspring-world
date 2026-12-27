@@ -31,11 +31,13 @@ vec3 weather(vec3 col,float grain,vec3 broad,float up){${kind === 'rock' ? `
 }`;
 
 // Slow noise in x and y, then the change in x over 12 cm each way. Close up, a
-// screen derivative of the 8-bit texture is mostly rounding error.
+// screen derivative of the 8-bit texture is mostly rounding error. The caller sets
+// footprint, so this can wait inside a branch until someone is near enough to see.
 export const drift = `
 vec4 drift(sampler2D map,vec2 p){
-  vec2 n=texture2D(map,p*.0173).rg;
-  return vec4(n-.5,texture2D(map,(p+vec2(.12,0.))*.0173).r-n.r,texture2D(map,(p+vec2(0.,.12))*.0173).r-n.r);
+  mat2 reach=footprint*.0173;
+  vec2 n=textureGrad(map,p*.0173,reach[0],reach[1]).rg;
+  return vec4(n-.5,textureGrad(map,(p+vec2(.12,0.))*.0173,reach[0],reach[1]).r-n.r,textureGrad(map,(p+vec2(0.,.12))*.0173,reach[0],reach[1]).r-n.r);
 }`;
 
 // Tar seals the older cracks in thin wandering lines, 4 cm wide at most. Dividing

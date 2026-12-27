@@ -13,12 +13,14 @@ const broad = `
       vec3 speck = texture2D(shore,pt.xz/6.1).gbr-vec3(.37,.32,.25);`;
 // Lane paint is part of the model and keeps its own colour.
 const asphalt = `${broad}
-      float stone = asphaltGrain(pt.xz,.5+tone.b*1.7);
-      vec3 road = harbourRoad(pt.xz,vColor.rgb,tone,speck,stone,drift(marks,pt.xz),
-        max(length(footprint[0]),length(footprint[1])));
-      diffuseColor.rgb = mix(diffuseColor.rgb,road,near);
-      groundRelief = near*stone*.0042;
-      tarSheen = near*(1.-smoothstep(.22,.34,road.r));
+      if(near>0.){
+        float stone = asphaltGrain(pt.xz,.5+tone.b*1.7);
+        vec3 road = harbourRoad(pt.xz,vColor.rgb,tone,speck,stone,drift(marks,pt.xz),
+          max(length(footprint[0]),length(footprint[1])));
+        diffuseColor.rgb = mix(diffuseColor.rgb,road,near);
+        groundRelief = near*stone*.0042;
+        tarSheen = near*(1.-smoothstep(.22,.34,road.r));
+      }
       grain = mix(grain,0.,near);`;
 const gravel = `${broad}
       vec3 chips = untiled(litterMap,pt.xz,1.7,.5+speck.r);

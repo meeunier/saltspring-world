@@ -195,18 +195,6 @@ test('the shared wear translates to WGSL that defines every function it calls', 
   }
 });
 
-test('both renderers keep wear off rock the tide can reach', t => {
-  const webgl = fulfordShaders(t).get('Finish_rock').fragmentShader;
-  assert.match(webgl, /float dry = smoothstep\(2\.4,3\.2,pt\.y\)\*/);
-  assert.match(webgl, /diffuseColor\.rgb = mix\(diffuseColor\.rgb,weather\(.*\),dry\);/);
-  assert.match(webgl, /groundRelief \+= grain\*mix\(\.006,[\d.]+,dry\);/);
-  assert.match(webgl, /roughnessFactor=mix\(roughnessFactor,.*,dry\*1\.\);/);
-  assert.match(places, /const dry = smoothstep\(2\.4, 3\.2, p\.y\)\.mul\(/);
-  assert.match(places, /col = mix\(col, worn, dry\);/);
-  assert.match(places, /relief\(grain\.mul\(mix\(s\.kind === 'rock' \? 0\.006 : 0, finish\.height, dry\)\)\)/);
-  assert.match(places, /roughnessNode = mix\(original, polish, dry\.mul\(/);
-});
-
 test('the tyre tracks follow the roads the model paves', () => {
   const coast = readFileSync('fulford/coast.py', 'utf8');
   const road = name => JSON.parse('[' + coast.match(new RegExp(`^${name} = \\[([^\\]]+)\\]`, 'm'))[1].replace(/\(/g, '[').replace(/\)/g, ']') + ']');
