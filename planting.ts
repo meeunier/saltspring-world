@@ -1,13 +1,14 @@
 import { finishes } from './gpu/bindings.ts';
-import { fir } from './foliage';
+import { fir, paintTree } from './foliage';
 import * as T from 'three';
-import { sprig } from './sprigs';
+import { petals } from './sprigs';
 
+export const breeze = { value: 0 };
 const V = T.Vector3;
 // Keep the procedural textures as a fallback if a visitor loses connection.
 // Each downloaded map contains two different sprays, side by side.
 function fallback(kind: 'leaf' | 'fir') {
-  const t = sprig(kind);
+  const t = paintTree(kind === 'leaf', true);
   t.wrapS = T.RepeatWrapping;
   t.repeat.x = 2;
   return t;
@@ -17,13 +18,13 @@ const goldenAngle = 2.399963;
 
 // Build in a unit box, Y up. Keep a single indexed mesh per plant type so
 // the renderer can instance a whole stand, including its woody branches.
-function plant(kind: 'fir' | 'maple' | 'shrub' | 'flower') {
+type PlantKind = 'fir' | 'maple' | 'shrub' | 'flower';
+function plantGeometry(kind: PlantKind, form?: 'redcedar' | 'oak' | 'alder') {
   const fir = kind === 'fir',
     tree = fir || kind === 'maple',
     flower = kind === 'flower';
-  const texture = fir ? fallback('fir') : flower ? sprig('petal') : leaves;
   const rnd = T.MathUtils.seededRandom;
-  rnd(fir ? 480 : 139);
+  rnd(form === 'redcedar' ? 601 : form === 'oak' ? 712 : form === 'alder' ? 229 : fir ? 480 : 139);
   const positions: number[] = [],
     normals: number[] = [],
     uv: number[] = [],
@@ -80,7 +81,8 @@ function plant(kind: 'fir' | 'maple' | 'shrub' | 'flower') {
     // youngest shoots rise around the leader. A hanging fan below each
     // bough gives it volume even when seen edge-on from the lawn.
     for (let i = 0; i < 112; i++) {
-      const t = i / 112,
+      // Five staggered branches per tier leave slivers of sky between fans.
+      const t = (Math.floor(i / 5) * 5 + (i % 5) * 0.42) / 112,
         a = i * goldenAngle + rnd() * 0.93;
       const radial = new V(Math.cos(a), 0, Math.sin(a));
       const side = new V(-radial.z, 0, radial.x);
@@ -88,9 +90,16 @@ function plant(kind: 'fir' | 'maple' | 'shrub' | 'flower') {
       const root = new V(0, -0.26 + 0.745 * t + (rnd() - 0.5) * 0.024 * (1 - t), 0);
       const tip = root.clone().addScaledVector(radial, extent);
       tip.y += extent * (rnd() * 0.16 - 0.245 + 0.21 * t) + 0.016;
+      // Western redcedar retains low, hanging fans below the leader.
+      if (form === 'redcedar') {
+        root.y -= 0.056 * (1 - t);
+        tip.y -= 0.21 * extent;
+      }
       const light = (0.71 + 0.71 * rnd()) * (0.86 + 0.81 * t);
       const wing = side.clone().multiplyScalar(extent * (0.32 + 0.2 * rnd()));
       wing.y = extent * (rnd() - 0.5) * 0.27;
+      // The lower scaffold remains visible from the trail.
+      if (i < 54 && i % 3 === 0) limb(root, root.clone().lerp(tip, 0.78), 0.007 * (1 - t));
       spray(root, tip, wing, light);
       if (i % 3 !== 0) {
         const base = root.clone().lerp(tip, 0.13);
@@ -111,7 +120,24 @@ function plant(kind: 'fir' | 'maple' | 'shrub' | 'flower') {
       const centre = tree
         ? new V(r * Math.cos(a), -0.04 + t * 0.4 + (rnd() - 0.5) * 0.08, r * Math.sin(a))
         : new V();
-      if (tree) limb(new V(0, -0.32 + t * 0.41, 0), centre, 0.013 * (1 - 0.58 * t));
+      if (form === 'oak') {
+        // Broad, low forks with a flatter top than bigleaf maple.
+        centre.x *= 1.12;
+        centre.z *= 1.12;
+        centre.y = 0.09 + centre.y * 0.74;
+      } else if (form === 'alder') {
+        centre.x *= 0.76;
+        centre.z *= 0.76;
+        centre.y -= 0.1 * (1 - t);
+      }
+      if (tree) {
+        // Rising maple forks spread into separate clusters above the bole.
+        const fork = new V(0, -0.32 + t * 0.41, 0);
+        const elbow = fork.clone().lerp(centre, 0.53);
+        elbow.y += form === 'oak' ? -0.045 : 0.067;
+        limb(fork, elbow, 0.018 * (1 - 0.58 * t));
+        limb(elbow, centre, 0.007);
+      }
       const count = tree ? 8 : flower ? 4 : 12;
       for (let j = 0; j < count; j++) {
         const u = (j + rnd()) / count,
@@ -144,7 +170,15 @@ function plant(kind: 'fir' | 'maple' | 'shrub' | 'flower') {
   geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  return { geometry, material: leafMaterial(texture, tree, flower) };
+  return geometry;
+}
+
+function plant(kind: PlantKind) {
+  const texture = kind === 'fir' ? fallback('fir') : kind === 'flower' ? petals() : leaves;
+  return {
+    geometry: plantGeometry(kind),
+    material: leafMaterial(texture, kind === 'fir' || kind === 'maple', kind === 'flower'),
+  };
 }
 
 function leafMaterial(texture: T.Texture, tree = false, flower = false) {
@@ -168,7 +202,8 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
     );
     if (tree) {
       // Perturb the taper, lean and outline per trunk without cloning meshes.
-      shader.vertexShader = shader.vertexShader.replace(
+      shader.uniforms.breeze = breeze;
+      shader.vertexShader = 'uniform float breeze;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
@@ -176,7 +211,8 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
         float seed = fract(dot(base,vec2(.3917,.7381)));
         float h = position.y+.5;
         transformed.xz *= .92 + seed*.29 + .13*sin(27.*h + seed*35.);
-        transformed.xz += vec2(seed-.5, .32-seed)*.083*h*h;
+        float gust = sin(dot(base,vec2(.092,.057))-breeze*1.35);
+        transformed.xz += (vec2(seed-.5,.32-seed)*.083 + vec2(.019,.009)*gust)*h*h;
         transformed.y += dot(position.xz, vec2(seed-.5,.31-seed))*.093;
       `,
       );
@@ -208,7 +244,7 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
       #if NUM_DIR_LIGHTS > 0
         float through = max(0.,-dot(normal,directionalLights[0].direction));
         float rim = pow(max(0.,-dot(normalize(vViewPosition), directionalLights[0].direction)),4.);
-        outgoingLight += diffuseColor.rgb*directionalLights[0].color*(.016+.047*through+.10*rim);
+        outgoingLight += diffuseColor.rgb*directionalLights[0].color*(.012+.083*through+.16*rim);
       #endif
       #include <opaque_fragment>
     `,
@@ -217,6 +253,10 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
   return material;
 }
 
+// Variants share the original materials and texture swaps.
+export const redcedar = plantGeometry('fir', 'redcedar'),
+  oak = plantGeometry('maple', 'oak'),
+  alder = plantGeometry('maple', 'alder');
 export const cedar = plant('fir'),
   broadleaf = plant('maple'),
   shrub = plant('shrub'),

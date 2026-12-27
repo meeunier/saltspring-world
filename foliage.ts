@@ -3,11 +3,12 @@ import * as T from 'three';
 
 // Draw individual boughs once. Every stand uses the same cutouts, with its own
 // scale, bearing and colour. The crossed boughs stay fixed when the camera moves.
-function paintTree(broad: boolean) {
+export function paintTree(broad: boolean, spray = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 768;
+  canvas.width = canvas.height = spray ? 256 : 768;
   const c = canvas.getContext('2d')!;
-  c.scale(2, 2);
+  // Fill the smaller branch atlas without painting a second trunk.
+  c.scale(canvas.width / 384, canvas.height / (spray ? 337 : 384));
   let state = broad ? 591 : 377;
   function rnd() {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -23,7 +24,7 @@ function paintTree(broad: boolean) {
     c.fill();
   }
   ink(85);
-  c.fillRect(188, 50, 8, 331);
+  if (!spray) c.fillRect(188, 50, 8, 331);
   if (broad) {
     for (let i = 0; i < 89; i++) {
       const a = rnd() * Math.PI * 2,
@@ -74,6 +75,10 @@ function paintTree(broad: boolean) {
         }
       }
     }
+  }
+  if (spray) {
+    ink(189);
+    c.fillRect(184, 160, 16, 16);
   }
   return new T.CanvasTexture(canvas);
 }

@@ -33,6 +33,7 @@ import {
   wgslFn,
 } from 'three/tsl';
 import { bank, facade, fulford } from './places';
+import { breeze } from '../planting';
 import { pigment } from '../pigment';
 import { finishes, paintByMaterial, coverageByMaterial } from './bindings';
 import { groundColour } from './ground';
@@ -147,10 +148,11 @@ export function brushNode(mat: T.NodeMaterial, mode: string, key = '', site: T.N
 }
 
 const bend = wgslFn(`
-fn foliageShape(m:mat4x4f,p:vec3f)->vec3f {
+fn foliageShape(m:mat4x4f,p:vec3f,time:f32)->vec3f {
   let seed=fract(dot(m[3].xz,vec2f(.3917,.7381)));
   let h=p.y+.5;
-  let v=p.xz*(.92+seed*.29+.13*sin(27.*h+seed*35.))+vec2f(seed-.5,.32-seed)*.083*h*h;
+  let gust=sin(dot(m[3].xz,vec2f(.092,.057))-time*1.35);
+  let v=p.xz*(.92+seed*.29+.13*sin(27.*h+seed*35.))+(vec2f(seed-.5,.32-seed)*.083+vec2f(.019,.009)*gust)*h*h;
   return (m*vec4f(v.x,p.y+dot(p.xz,vec2f(seed-.5,.31-seed))*.093,v.y,1.)).xyz;
 }`);
 const flutter = wgslFn(`
@@ -267,7 +269,7 @@ function convert(
         const sample = texture(mat.map!, uv()).bias(bias);
         mat.colorNode = sample;
         if (spec.type === 'foliage') {
-          if (spec.tree) mat.positionNode = bend(matrix, positionGeometry) as T.Node<'vec3'>;
+          if (spec.tree) mat.positionNode = bend(matrix, positionGeometry, changing(breeze)) as T.Node<'vec3'>;
           const shade = mix(
             vec3(0.44, 0.5, 0.5),
             vec3(1.4, 1.2, 0.84),
@@ -279,7 +281,7 @@ function convert(
           mat.colorNode = vec4(spray.mul(shade), sample.a);
           const dir = normalize(uniform(sun.position).sub(uniform(sun.target.position)));
           const rim = view.negate().dot(dir).max(0).pow(4);
-          const transmission = normalWorld.negate().dot(dir).max(0).mul(0.047).add(0.016).add(rim.mul(0.1));
+          const transmission = normalWorld.negate().dot(dir).max(0).mul(0.083).add(0.012).add(rim.mul(0.16));
           mat.emissiveNode = diffuseColor.rgb
             .mul(uniform(sun.color))
             .mul(uniform(sun.intensity).onRenderUpdate(() => sun.intensity))

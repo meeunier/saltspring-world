@@ -1,6 +1,7 @@
 import { brush } from './pigment';
 import { nativeTree } from './study/native';
 import {
+  alder, oak, redcedar,
   nativeFir,
   nativeArbutus,
   arbutusBark,
@@ -130,11 +131,11 @@ export class Model {
     const crown = near ? (broad ? broadleaf : cedar) : broad ? maple : fir;
     this.add(crown.geometry, x, y + h * 0.5, z, w, h, w, tint, yaw);
   }
-  specimen(species: 'arbutus' | 'douglas', x: number, y: number, z: number, h: number) {
+  specimen(species: 'arbutus' | 'douglas', x: number, y: number, z: number, h: number, width?: number) {
     const yaw = x * 17 + z;
     const conifer = species === 'douglas';
     const tree = treeModels()[(conifer ? 0 : 2) + (Math.sin(x * 137 + z * 71) > 0 ? 1 : 0)];
-    const spread = h * (conifer ? 0.49 : 0.86);
+    const spread = width ?? h * (conifer ? 0.49 : 0.86);
     const tone = conifer ? (x < 0 ? '#426344' : '#345749') : x < 0 ? '#5d7734' : '#526b37';
     this.add(tree.geometry, x, y + h * 0.5, z, spread, h, spread, tone, yaw);
   }
@@ -159,6 +160,8 @@ export class Model {
         ? specimen.species === 'douglas'
           ? cedar
           : broadleaf
+        : shape === redcedar ? cedar
+        : shape === oak || shape === alder ? broadleaf
         : [fir, maple, cedar, broadleaf, shrub, bloom, grass].find((p) => shape === p.geometry);
       const distant = foliage === cedar ? fir : foliage === broadleaf ? maple : null;
       // Cull distant vegetation in blocks instead of drawing the entire forest on every close-up.
@@ -240,7 +243,9 @@ export class Model {
             far.instanceColor = mesh.instanceColor;
             far.castShadow = shadow;
             far.receiveShadow = false;
-            lod.addLevel(far, 151, 0.07);
+            // Neighbouring stands and species change at different distances.
+            // Hysteresis prevents flicker when the camera stops at a boundary.
+            lod.addLevel(far, 143 + 15 * Math.sin(lod.position.x + lod.position.z), 0.1);
           } else lod.addLevel(new T.Group(), 160, 0.08);
           parent.add(lod);
         } else parent.add(mesh);

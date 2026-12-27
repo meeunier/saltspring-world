@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { habitat } from '../vegetation/habitat';
 import { fir, maple } from '../foliage';
 import {
   arbutusBark,
@@ -45,7 +46,12 @@ export function plantHarbour(root: T.Object3D, refresh: () => void, ground: (x: 
     if (distance < -12 || random() < T.MathUtils.smoothstep(distance, 0, 480)) continue;
     const h = ground(x,z);
     if (h < 4) continue;
-    records.push([random() < .93 ? 'fir' : 'maple', x*10, (h-2)*10, z*10, 145+random()*165]);
+    const site = habitat(x, z, ground);
+    const mix = random(), size = 145 + random() * 165;
+    // Use the same two random draws even where rock breaks up the canopy.
+    if ((site === 'rock' || site === 'open') && mix < 0.32) continue;
+    const broad = mix > (site === 'damp' ? 0.7 : site === 'upland' ? 0.93 : 0.81);
+    records.push([broad ? 'maple' : 'fir', x*10, (h-2)*10, z*10, size]);
   }
   const group = new T.Group();
   group.name = 'Fulford woodland';

@@ -136,6 +136,7 @@ export async function buildLandscape(
       yardAt(x, z) || rampAt(x, z) || estateClearing(x, z) || jacksonLawn(x, z) || hotelCourt(x, z) ||
       insideFront(x, z, 1.2) || inStall(x, z, 0.5) || inStreet(x, z),
     shadeTree,
+    aerial,
   );
   // Share vertex buffers across tiles so the camera can skip hills outside the view.
 
