@@ -1,3 +1,4 @@
+import { reflectionUrl } from '../study/reflection.ts';
 import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { closeGround, closeGroundShader, reliefShader, sheenShader } from '../street/ground.ts';
@@ -252,7 +253,7 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
     }
     planks(new URL('../marina/dock-planks-color.webp', import.meta.url).href, false);
     planks(new URL('../marina/dock-planks-surface.webp', import.meta.url).href, true);
-    loader.load(new URL('../study/reflection.webp', import.meta.url).href, (map) => {
+    loader.load(reflectionUrl(), (map) => {
       map.wrapS = T.RepeatWrapping;
       const panes = new T.ShaderMaterial({
         uniforms: { horizon: { value: map } },

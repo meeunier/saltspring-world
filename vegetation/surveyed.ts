@@ -31,13 +31,14 @@ export function plantSurvey(
     const village = x > -330 && x < 240 && z > -440 && z < 760;
     const close = !aerial || village;
     const crown = conifer ? (close ? cedar : fir) : close ? broadleaf : maple;
+    const yaw = seed % 628 / 100;
     shade(x, z, Math.max(1.6, width * 0.62));
     let shape = crown.geometry;
     // Keep managed village plantings and the opening bake unchanged.
     if (!aerial && !village) {
       const site = habitat(x, z, ground);
       if (site === 'rock' && !conifer && seed % 3) {
-        model.specimen('arbutus', x, y - 0.25, z, height, width);
+        model.specimen('arbutus', x, y - 0.25, z, height, width, yaw);
         continue;
       }
       if (site === 'damp' && seed % 3) {
@@ -54,6 +55,6 @@ export function plantSurvey(
         tint = '#7b823a';
       }
     }
-    model.add(shape, x, y - 0.25 + height / 2, z, width, height, width, tint, seed % 628 / 100);
+    model.add(shape, x, y - 0.25 + height / 2, z, width, height, width, tint, yaw);
   }
 }

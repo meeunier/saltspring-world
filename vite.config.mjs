@@ -33,9 +33,6 @@ export default defineConfig({
   envDir: false,
   assetsInclude: ['**/*.glb'],
   build: {
-    // Share this reflection across the four scene chunks that otherwise
-    // embed independent copies. Keep Vite's defaults for other assets.
-    assetsInlineLimit: path => path.endsWith('/study/reflection.webp') ? false : undefined,
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),

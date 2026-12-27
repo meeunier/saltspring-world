@@ -54,6 +54,7 @@ export function verge(
 ) {
   const { meshHeight, obstacles, streets } = terrain;
   // Squares that can come within reach of the eye. Bare ones take no slot.
+  let needsWoodland = false;
   const cells = new Map<string, { i: number; j: number; slot: number }>();
   const far = Math.ceil(reach / square), within = reach / square + 1.3;
   const ring: [number, number][] = [];
@@ -122,6 +123,7 @@ export function verge(
     const cx = (ci + 0.5) * square, cz = (cj + 0.5) * square;
     const site = habitat(cx, cz, meshHeight);
     const rocky = site === 'rock', sunny = site === 'open';
+    if (rocky) needsWoodland = true;
     let planted = 0, grown = 0;
     // Skip roofs, decks and water outright.
     for (let i = 0; i < tufts; i++) {
@@ -166,7 +168,7 @@ export function verge(
         const at = slot * coverPerCell + grown++;
         const fern = site === 'damp' ? patch > -0.52 : site === 'upland' && patch > 0.68;
         if (fern) {
-          loadWoodland(invalidate);
+          needsWoodland = true;
           pose.scale.setScalar(0.73 + size * 0.49 + patch * 0.19);
           pose.updateMatrix();
           undergrowth.setMatrixAt(at, pose.matrix);
@@ -218,7 +220,7 @@ export function verge(
     touch(slot);
   }
   let ci = NaN, cj = NaN, next = 0;
-  return function update(eye: T.Vector3, seconds: number) {
+  return function update(eye: T.Vector3, seconds: number, allowTextures: boolean) {
     const near = eye.y - meshHeight(eye.x, eye.z) < 14;
     group.visible = near;
     if (!near) return;
@@ -237,6 +239,11 @@ export function verge(
     }
     // Plant the nearest squares first, a few at a time.
     const until = performance.now() + 2.5;
+    // Retry after movement or boat loading, even if all cells are ready.
+    if (needsWoodland && allowTextures) {
+      loadWoodland(invalidate);
+      needsWoodland = false;
+    }
     if (next >= ring.length) return;
     while (next < ring.length) {
       const [di, dj] = ring[next++], id = ci + di + ',' + (cj + dj);
@@ -250,6 +257,6 @@ export function verge(
     const count = used.lastIndexOf(1) + 1;
     if (blades) grass.count = count * tufts;
     brush.count = undergrowth.count = count * coverPerCell;
-    return next < ring.length;
+    return next < ring.length || (needsWoodland && allowTextures);
   };
 }

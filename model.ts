@@ -131,8 +131,7 @@ export class Model {
     const crown = near ? (broad ? broadleaf : cedar) : broad ? maple : fir;
     this.add(crown.geometry, x, y + h * 0.5, z, w, h, w, tint, yaw);
   }
-  specimen(species: 'arbutus' | 'douglas', x: number, y: number, z: number, h: number, width?: number) {
-    const yaw = x * 17 + z;
+  specimen(species: 'arbutus' | 'douglas', x: number, y: number, z: number, h: number, width?: number, yaw = x * 17 + z) {
     const conifer = species === 'douglas';
     const tree = treeModels()[(conifer ? 0 : 2) + (Math.sin(x * 137 + z * 71) > 0 ? 1 : 0)];
     const spread = width ?? h * (conifer ? 0.49 : 0.86);

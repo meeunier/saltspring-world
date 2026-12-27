@@ -58,25 +58,38 @@ test('surveyed trees on outlying trails retain their placement at both distances
       trees: [1700, -5100, 140, 35, 1, 1900, -5100, 90, 32, 0, 1800, -5100, 120, 30, 1],
       palette: { leaves: ['#426344'], turning: ['#ba8437', '#819152'] },
     };
-    function stand(aerial) {
+    function stand(aerial, ground = () => 4) {
       const model = new Model(), group = new Group();
-      plantSurvey(model, survey, () => 4, x => x === 180, () => {}, aerial);
+      plantSurvey(model, survey, ground, x => x === 180, () => {}, aerial);
       model.bake(group);
       assert.equal(group.children.length, 2);
       return group.children;
     }
-    const overview = stand(true);
-    for (const tree of stand(false)) {
-      const [near, far] = tree.levels;
-      const mesh = near.object;
-      assert.equal(mesh.count, 1);
-      assert.equal(mesh.instanceMatrix, far.object.instanceMatrix);
-      assert.equal(mesh.instanceColor, far.object.instanceColor);
-      assert.ok(mesh.geometry.index.count <= 550 * 3);
-      const original = overview.find(item => item.geometry === far.object.geometry);
-      assert.deepEqual(mesh.instanceMatrix.array, original.instanceMatrix.array);
-      assert.deepEqual(mesh.instanceColor.array, original.instanceColor.array);
-      assert.ok(far.hysteresis > 0 && far.distance > 110);
+    // Exercise the same trees on flat land, in a hollow, on a rock ledge
+    // and on a sunny slope. The wider broadleaf qualifies for the oak form.
+    const flat = () => 4;
+    for (const [ground, radius] of [
+      [flat, 32],
+      [(_, z) => 40 + (z + 510) * 0.2, 32],
+      [(_, z) => 4 - (z + 510) * 0.25, 32],
+      [(_, z) => 40 - (z + 510) * 0.2, 35],
+    ]) {
+      survey.trees[8] = radius;
+      const overview = stand(true, ground);
+      for (const tree of stand(false, ground)) {
+        assert.ok(tree.isLOD);
+        assert.ok(tree.levels[0].object.userData.tree);
+        const [near, far] = tree.levels;
+        const mesh = near.object;
+        assert.equal(mesh.count, 1);
+        assert.equal(mesh.instanceMatrix, far.object.instanceMatrix);
+        assert.equal(mesh.instanceColor, far.object.instanceColor);
+        assert.ok(mesh.geometry.index.count <= (mesh.children.length ? 3300 : 550) * 3);
+        const original = overview.find(item => item.geometry === far.object.geometry);
+        assert.deepEqual(mesh.instanceMatrix.array, original.instanceMatrix.array);
+        if (ground === flat) assert.deepEqual(mesh.instanceColor.array, original.instanceColor.array);
+        assert.ok(far.hysteresis > 0 && far.distance > 110);
+      }
     }
   } finally {
     await build.close();

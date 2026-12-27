@@ -1,3 +1,4 @@
+import { reflectionUrl } from '../study/reflection.ts';
 import * as T from 'three';
 
 // An instanced layer in front of the recesses but behind the sash bars.
@@ -58,7 +59,7 @@ export function shopGlass(scene: T.Scene, refresh: () => void) {
     }
     if ((!needed && !warm) || requested) return;
     requested = true;
-    new T.TextureLoader().load(new URL('../study/reflection.webp', import.meta.url).href, (t) => {
+    new T.TextureLoader().load(reflectionUrl(), (t) => {
       t.wrapS = T.RepeatWrapping;
       warm?.initTexture(t);
       horizon.value = t;
