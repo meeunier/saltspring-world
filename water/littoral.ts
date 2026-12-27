@@ -30,7 +30,8 @@ export function seabed() {
   }
   function dab(cx: number, cy: number, a: number, b: number, angle: number, rgb: number[], cover = 1) {
     const c = Math.cos(angle), s = Math.sin(angle);
-    for (let y = Math.floor(cy - a); y <= cy + a; y++) for (let x = Math.floor(cx - a); x <= cx + a; x++) {
+    const w = Math.hypot(a * c, b * s), h = Math.hypot(a * s, b * c);
+    for (let y = Math.floor(cy - h); y <= cy + h; y++) for (let x = Math.floor(cx - w); x <= cx + w; x++) {
       const u = ((x - cx) * c + (y - cy) * s) / a;
       const v = ((y - cy) * c - (x - cx) * s) / b;
       const mix = cover * Math.min(1, 2.4 * (1 - u * u - v * v));

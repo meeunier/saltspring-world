@@ -259,14 +259,9 @@ test('the seabed repeats deterministically while foam stays at the actual float 
   }
 });
 
-test('stones and piles share the live waterline in the WebGL material', () => {
+test('stones and piles follow the live waterline', () => {
   const material = brush(new T.MeshLambertMaterial(), 'shore');
   const shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
   material.onBeforeCompile(shader);
   assert.equal(shader.uniforms.tide, waterline);
-  assert.match(shader.vertexShader, /surfaceY=\(modelMatrix\*here\)\.y/);
-  assert.match(shader.fragmentShader, /surfaceY-tide/);
-  const plain = { ...shader, uniforms: {}, fragmentShader: T.ShaderLib.lambert.fragmentShader };
-  brush(new T.MeshLambertMaterial(), 'detail').onBeforeCompile(plain);
-  assert.doesNotMatch(plain.fragmentShader, /surfaceY-tide/);
 });

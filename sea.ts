@@ -70,10 +70,10 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     uniform sampler2D floorMap, bedDetail, pileMask;
 
     // The small waves affect refraction, never the position of the shoreline.
-    vec4 shallows(vec2 p, vec2 tilt, float depth, float elapsed, float sun, float facing, float patches){
+    vec4 shallows(vec2 p, vec2 tilt, float depth, float elapsed, float sun, float facing){
       vec2 at=(p+tilt*clamp(depth,0.,2.)*.68)/32.;
-      // Two layouts of the same bed trade places, which hides the repeat.
-      vec3 ground=mix(texture2D(bedDetail,at).rgb,texture2D(bedDetail,at.yx*.71+.37).rgb,smoothstep(-.06,.06,patches));
+      // Two fixed layouts of the same bed meet in wide bands, which hides the repeat.
+      vec3 ground=mix(texture2D(bedDetail,at).rgb,texture2D(bedDetail,at.yx*.71+.37).rgb,smoothstep(-.3,.3,sin(p.x*.041+2.*sin(p.y*.037))));
       vec2 drift=elapsed*vec2(.003,-.005);
       float bands=texture2D(bedDetail,at*1.7+drift).a
         +texture2D(bedDetail,at.yx*1.32-drift).a;
@@ -152,7 +152,7 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
     vec2 p=worldPosition.xz;
     float grain=texture2D(normalSampler,p/146.+time*.002).r-.5;
     float strokes=texture2D(normalSampler,p*vec2(.012,.033)+vec2(.006,-.011)*time).g-.5;
-    vec4 shelf=shallows(p,surfaceNormal.xz,depth,time/.42,sunColor.r*.42,clamp(theta,0.,1.),grain);
+    vec4 shelf=shallows(p,surfaceNormal.xz,depth,time/.42,sunColor.r*.42,clamp(theta,0.,1.));
     float shallow=1.-smoothstep(.35,7.5,depth);
     vec3 tint=mix(waterColor,shelf.rgb,shallow*daylight);
     float light=mix(.36,1.,getShadowMask());

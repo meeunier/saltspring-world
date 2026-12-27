@@ -160,8 +160,8 @@ export function waterNodes(
     uniform(u.sunColor.value as T.Color),
     daylight,
     reflections, close, contact, wake.zw,
-    // Two layouts of the same bed trade places, which hides the repeat.
-    mix(texture(bedDetail, at).rgb, texture(bedDetail, at.yx.mul(.71).add(.37)).rgb, smoothstep(-.06, .06, breeze.x)),
+    // Two fixed layouts of the same bed meet in wide bands, which hides the repeat.
+    mix(texture(bedDetail, at).rgb, texture(bedDetail, at.yx.mul(.71).add(.37)).rgb, smoothstep(-.3, .3, site.x.mul(.041).add(site.y.mul(.037).sin().mul(2)).sin())),
     bands, wash, seconds.mul(.7).add(site.dot(vec2(.21, .17))),
   ) as T.Node<'vec3'>;
   return {

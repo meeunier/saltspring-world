@@ -115,7 +115,7 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         bend=mix(bend*vec2(.67,1.38),N.xz*vec2(.087,.27)*(1.-.76*contact),closeWater);
         vec3 mirror=texture2D(mirrorSampler,uv+bend).rgb;
         float sunlit=mix(.32,1.,getShadowMask());
-        vec4 shelf=shallows(p,N.xz,depth,time/.42,sunColor.r*.42,facing,breeze.x);
+        vec4 shelf=shallows(p,N.xz,depth,time/.42,sunColor.r*.42,facing);
         float shallow=1.-smoothstep(.35,7.5,depth);
         vec3 body=mix(waterColor,shelf.rgb,daylight*shallow);
         float sky=clamp(N.y*.5+.5,0.,1.);
