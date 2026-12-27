@@ -63,6 +63,8 @@ test('each landmark stands beside the road, on dry measured ground, and has a st
   }
   assert.ok(Object.values(Cover).includes(land.cover(...sites.hall.at)));
   assert.ok(!nearRoad(0, 0) && !nearRoad(east, south));
+  // The harbour view and the middle of town, at the reach Ride uses.
+  assert.ok(!nearRoad(87, 388, 700) && !nearRoad(48, 453.6, 700));
 });
 
 test('riders change ground once at each village', () => {

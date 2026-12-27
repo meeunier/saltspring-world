@@ -12,39 +12,41 @@ const shape = new T.PlaneGeometry(1, 0.5, 30, 8).translate(0.5, -0.25, 0);
 shape.boundingSphere = new T.Sphere(new T.Vector3(0.5, -0.45, 0), 0.85);
 shape.userData.ignoreObstacle = true;
 
-// Shared by both renderers: xyz is the point, or the slopes along and down.
-const body = (vec3: string, slope: boolean) => `
+// Shared by both renderers: the point, or a normal that still needs its length.
+const body = (vec3: string, normal: boolean) => `
   float gust=.5+.3*sin(t*.41+seed)+.2*sin(t*.93+seed*2.1);
-  float sag=mix(.58,.17,gust), swell=.05+.035*gust;
-  float near=u*7.5+v*1.4-t*3.4+seed, fine=u*13.-v*2.-t*5.1+seed*1.7;
-  float fold=sin(near)+.3*sin(fine), swing=.17*sin(t*.53+seed);
-  ${slope
-    ? `return ${vec3}(swell*fold+swell*u*(7.5*cos(near)+3.9*cos(fine))+2.*u*swing,swell*u*(1.4*cos(near)-.6*cos(fine)),0.);`
+  float sag=mix(.58,.17,gust);
+  float swell=.05+.035*gust;
+  float near=u*7.5+v*1.4-t*3.4+seed;
+  float fine=u*13.-v*2.-t*5.1+seed*1.7;
+  float fold=sin(near)+.3*sin(fine);
+  float swing=.17*sin(t*.53+seed);
+  ${normal
+    ? `float along=swell*fold+swell*u*(7.5*cos(near)+3.9*cos(fine))+2.*u*swing;
+  float down=swell*u*(1.4*cos(near)-.6*cos(fine));
+  float drop=sag*u;
+  float draw=1.-.3*v*sag;
+  return ${vec3}(4.*drop*down-along,.6*drop*along+2.*(draw-1.8*drop*drop)*down,draw-.6*drop*drop);`
     // The cloth keeps its length, so the fly draws in as it sags.
     : `return ${vec3}(u-.6*sag*sag*u*u*u-.3*v*sag*u,-.5*v-sag*u*u,swell*u*fold+u*u*swing);`}`;
-const glsl = `
-uniform float breeze;
-vec3 flagPoint(float u,float v,float t,float seed){${body('vec3', false)}}
-vec3 flagSlope(float u,float v,float t,float seed){${body('vec3', true)}}
-#define flagSeed dot(instanceMatrix[3].xyz,vec3(.71,.37,.53))
-`;
-const wgsl = (name: string, slope: boolean) =>
-  `fn ${name}(u:f32,v:f32,t:f32,seed:f32)->vec3f{${body('vec3f', slope)
-    .replaceAll('float ', 'let ')
-    // One statement for each name.
-    .replace(/let [^;]+;/g, (line) => line.slice(4, -1).split(/,(?=\s*[a-z]+=)/).map((part) => `let ${part.trim()};`).join(''))}}`;
-export const flagShaders = { point: wgsl('flagPoint', false), slope: wgsl('flagSlope', true) };
+const args = '(float u,float v,float t,float seed)';
+const wgsl = (name: string, normal: boolean) =>
+  `fn ${name}(u:f32,v:f32,t:f32,seed:f32)->vec3f{${body('vec3f', normal).replaceAll('float ', 'let ')}}`;
+export const flagShaders = { point: wgsl('flagPoint', false), normal: wgsl('flagNormal', true) };
 
-function flutter(material: T.Material, key: string) {
+function flutter(material: T.Material, key: string, shaded: boolean) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.breeze = breeze;
-    shader.vertexShader = 'varying float flagFold;\n' + glsl + shader.vertexShader
+    const at = '(position.x,-2.*position.y,breeze,dot(instanceMatrix[3].xyz,vec3(.71,.37,.53)))';
+    shader.vertexShader = `uniform float breeze;\nvec3 flagPoint${args}{${body('vec3', false)}}\n` + shader.vertexShader
+      .replace('#include <begin_vertex>', `vec3 transformed=flagPoint${at};`);
+    if (!shaded) return;
+    shader.vertexShader = `varying float flagFold;\nvec3 flagNormal${args}{${body('vec3', true)}}\n` + shader.vertexShader
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        vec3 slope=flagSlope(position.x,-2.*position.y,breeze,flagSeed);
-        flagFold=slope.x;
-        objectNormal=normalize(vec3(-slope.x,2.*slope.y,1.));`)
-      .replace('#include <begin_vertex>', 'vec3 transformed=flagPoint(position.x,-2.*position.y,breeze,flagSeed);');
+        objectNormal=flagNormal${at};
+        flagFold=-objectNormal.x;
+        objectNormal=normalize(objectNormal);`);
     // Folds still show when the whole cloth is in shade.
     shader.fragmentShader = 'varying float flagFold;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=1.+.3*clamp(flagFold,-.8,.5);');
@@ -70,8 +72,8 @@ function materials() {
   map.anisotropy = 8;
   const material = new T.MeshLambertMaterial({ map, side: T.DoubleSide });
   const depth = new T.MeshDepthMaterial({ side: T.DoubleSide });
-  flutter(material, 'flag');
-  flutter(depth, 'flag-shadow');
+  flutter(material, 'flag', true);
+  flutter(depth, 'flag-shadow', false);
   finishes.set(material, { type: 'flag' });
   return cloth = { material, depth };
 }

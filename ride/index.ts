@@ -125,7 +125,7 @@ export async function createRide(host: Host) {
   let jump: { to: 'ganges' | 'fulford'; clock: number; moved: boolean; ready: boolean } | undefined;
   let loading: Promise<boolean> | undefined;
   let scouted = false, between: LoadedRoad | undefined;
-  let trips = 0;
+  let trips = 0, askAgain = 0;
 
   function prepareFulford() {
     return loading ??= host.fulford().then(async (village) => {
@@ -394,7 +394,10 @@ export async function createRide(host: Host) {
     const leavingTown = town === 'ganges' ? bike.z > 480 && bike.x < 60 : town === 'fulford' && bike.x - east < -20;
     if (leavingTown && !scouted) void prepareRoad().then((found) => { if (!found && town === 'ganges') void prepareFulford(); });
     scouted = leavingTown;
-    if (town === 'road' && !grounds.fulford && nearRoad(bike.x, bike.z) && Math.hypot(bike.x - east, bike.z - south) < 2600) void prepareFulford();
+    if (town === 'road' && !grounds.fulford && nearRoad(bike.x, bike.z) && Math.hypot(bike.x - east, bike.z - south) < 2600 && performance.now() > askAgain) {
+      askAgain = performance.now() + 30_000;
+      void prepareFulford();
+    }
     if (between && !jump) {
       const next = passing(town, bike);
       // The village meets the road at the same height, so nothing shows.

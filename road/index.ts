@@ -3,7 +3,7 @@ import { parking } from '../downtown/car.ts';
 import { detailLevel } from '../detail.ts';
 import { yieldToInput } from '../refine.ts';
 import { unpackMap } from '../network/read.ts';
-import { network, projection, type Network } from '../roads/network.ts';
+import { network, type Network } from '../roads/network.ts';
 import type { Obstacles } from '../obstacles.ts';
 import { verge } from '../street/verge.ts';
 import { chainage, corridor, Cover, tileSize } from './corridor.ts';
@@ -48,7 +48,8 @@ export async function loadRoad({ scene, terrain, island, refresh, still }: Host)
   terrain.obstacles.forget(measured);
   island.ground = ground;
   const coarse = terrain.meshHeight;
-  terrain.meshHeight = (x, z) => land.height(x, z) ?? coarse(x, z);
+  // The Ganges grid only repeats its last sample beyond this edge.
+  terrain.meshHeight = (x, z) => land.height(x, z) ?? (Math.max(Math.abs(x), Math.abs(z)) > 4868 ? base : coarse)(x, z);
   scene.add(root);
 
   const planted = verge(root, refresh, true, { surface, meshHeight: ground, obstacles: terrain.obstacles, streets }, (x, z) => {
@@ -86,7 +87,6 @@ export async function loadRoad({ scene, terrain, island, refresh, still }: Host)
       trimmed = true;
       trimVillage(village, measured);
     },
-    onRoad: (x: number, z: number) => streets.nearby(x, z).some((s) => s[6] > 0 && projection(s, x, z) < 0),
     // Is everything around this point standing?
     settled: (eye: T.Vector3, within = 300) => blocks.every((b) => b.group || away(b, eye) > within),
     update(eye: T.Vector3, seconds: number) {
@@ -105,4 +105,3 @@ export async function loadRoad({ scene, terrain, island, refresh, still }: Host)
   };
 }
 export type LoadedRoad = Awaited<ReturnType<typeof loadRoad>>;
-export { block };
