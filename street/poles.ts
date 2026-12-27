@@ -7,7 +7,7 @@ import { projection, type Network, type Road } from '../roads/network.ts';
 // Wooden power poles follow the main roads, as they do across the island. The
 // spacing is illustrative. Spans keep clear of shops, lots and side streets.
 type Height = (x: number, z: number) => number;
-type Pole = { x: number; z: number; y: number; yaw: number; height: number; side: number };
+type Pole = { x: number; z: number; y: number; yaw: number; height: number; side: number; wires?: boolean };
 const spacing = 36;
 
 export function polePlaces(roads: Road[], streets: Network, ground: Height, obstacles?: Obstacles) {
@@ -59,19 +59,21 @@ export function utilityPoles(scene: T.Object3D, m: Model, runs: Pole[][]) {
   let count = 0;
   for (const run of runs) {
     run.forEach((p, i) => {
-      const wood = ['#6d5a49', '#75655a', '#645344'][count++ % 3];
-      m.post(p.x, p.y + p.height / 2 - 0.4, p.z, 0.29, p.height + 0.8, wood);
-      m.box(...at(p, 0, p.height - 0.55), 2.3, 0.12, 0.1, '#66564a', p.yaw);
-      for (const side of [-1, 1]) m.box(...at(p, side * 0.4, p.height - 0.85), 0.85, 0.045, 0.03, '#7d7f7f', p.yaw, 0, -side * 0.72);
-      for (const across of [-1.02, 0.1, 1.02]) m.post(...at(p, across, p.height - 0.4), 0.08, 0.2, '#8d9896');
-      if (count % 4 === 0) {
-        m.post(...at(p, 0.42, p.height - 1.75), 0.48, 0.92, '#8b9390');
-        m.post(...at(p, 0.42, p.height - 1.24), 0.09, 0.2, '#6e4a3a');
-      }
-      // Some carry a street light over the lane.
-      if (count % 3 === 0) {
-        m.box(...at(p, 0.95 * p.side, p.height - 2.6), 1.8, 0.055, 0.055, '#8e9494', p.yaw, 0, 0.12 * p.side);
-        m.box(...at(p, 1.95 * p.side, p.height - 2.47), 0.55, 0.1, 0.2, '#a3a9a8', p.yaw);
+      if (!p.wires) {
+        const wood = ['#6d5a49', '#75655a', '#645344'][count++ % 3];
+        m.post(p.x, p.y + p.height / 2 - 0.4, p.z, 0.29, p.height + 0.8, wood);
+        m.box(...at(p, 0, p.height - 0.55), 2.3, 0.12, 0.1, '#66564a', p.yaw);
+        for (const side of [-1, 1]) m.box(...at(p, side * 0.4, p.height - 0.85), 0.85, 0.045, 0.03, '#7d7f7f', p.yaw, 0, -side * 0.72);
+        for (const across of [-1.02, 0.1, 1.02]) m.post(...at(p, across, p.height - 0.4), 0.08, 0.2, '#8d9896');
+        if (count % 4 === 0) {
+          m.post(...at(p, 0.42, p.height - 1.75), 0.48, 0.92, '#8b9390');
+          m.post(...at(p, 0.42, p.height - 1.24), 0.09, 0.2, '#6e4a3a');
+        }
+        // Some carry a street light over the lane.
+        if (count % 3 === 0) {
+          m.box(...at(p, 0.95 * p.side, p.height - 2.6), 1.8, 0.055, 0.055, '#8e9494', p.yaw, 0, 0.12 * p.side);
+          m.box(...at(p, 1.95 * p.side, p.height - 2.47), 0.55, 0.1, 0.2, '#a3a9a8', p.yaw);
+        }
       }
       if (!i) return;
       const q = run[i - 1];

@@ -21,7 +21,6 @@ export type Header = {
   water: { ring: Point[]; level: number }[];
   vines: Point[][];
   graves: Point[][];
-  courts: [string, Point[]][];
   palette: Survey['palette'];
   tiles: number[];
   stands: number[];

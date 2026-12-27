@@ -109,8 +109,9 @@ export async function scenery(setting: Setting) {
     run.push(poles[i]);
     const next = poles[i + 1];
     if (next && Math.floor(next.x / block) === Math.floor(poles[i].x / block) && Math.floor(next.z / block) === Math.floor(poles[i].z / block)) continue;
-    const mine = next ? [...run, next] : run;
-    if (mine.length > 1) put(poles[i].x, poles[i].z, (m, group) => { utilityPoles(group, m, [mine]); });
+    // The next block builds the pole that these wires end on.
+    const mine = next ? [...run, { ...next, wires: true }] : run;
+    put(poles[i].x, poles[i].z, (m, group) => { utilityPoles(group, m, [mine]); });
     run = [];
   }
 

@@ -467,6 +467,7 @@ async function start() {
   const allStops = [...shoreStops, ...estateStops, ...downtown, ...fulford, ...between];
   let shoreTarget = pickFronts(allStops);
   let stops = shoreStops;
+  const besideRoad = () => !!shore && stops === between;
   function isFreeOverview() {
     if (walking || selected || tracking || fuelView || activeBuild) return false;
     if (shore) return shore === stops[0];
@@ -819,7 +820,7 @@ async function start() {
     if (stop === fulford[0]) return go('fulford');
     const village = downtown.includes(stop);
     const region = southern ? 'fulford' : village ? 'harbour' : 'marina';
-    if (!shore || current !== region) go(region);
+    if (!shore || current !== region) go(region, valley ? stopPose(stop) : undefined);
     const estate = estateStops.includes(stop);
     stops = valley ? between : southern ? fulford : village ? downtown : estate ? estateStops : shoreStops;
     if (shoreSelect.options[0]?.value !== stops[0].name) {
@@ -1177,7 +1178,7 @@ async function start() {
     else go(backTo.view);
     if (focusBack) canvas.focus({ preventScroll: true });
   }
-  function go(view: View) {
+  function go(view: View, to = overview(view)) {
     stopWalk();
     sharedViewActive = false;
     sharedZoom = 1;
@@ -1203,7 +1204,7 @@ async function start() {
     panorama.hidden = true;
     panel.hidden = true;
     current = view;
-    travel(overview(view));
+    travel(to);
     syncMapControls();
     if (focusBack) canvas.focus({ preventScroll: true });
   }
@@ -1855,10 +1856,11 @@ async function start() {
       const button = document.createElement('button');
       button.className = 'pin';
       button.style.display = 'none';
+      const landmark = between.includes(stop);
       const kind = fulfordShops.has(stop.key) ? 'Shops' : stop.key === 'fulford-rock-salt'
         ? 'Food & drink' : businesses.find((b) => b.key === 'place/' + stop.key)?.entry.kind ?? 'Marine';
-      button.innerHTML = icon(kind);
-      button.style.setProperty('--tint', 'var(--color-' + colors[kind] + ')');
+      button.innerHTML = icon(landmark ? 'pin' : kind);
+      button.style.setProperty('--tint', 'var(--color-' + (landmark ? 'primary' : colors[kind]) + ')');
       button.append(stop.key === 'manor-dining' || stop.key === 'wellspring-spa' ? stop.name : stop.label);
       button.setAttribute('aria-label', stop.name);
       const marker = { place: stop, button, y: stop.y + 2.2, dialog: false };
@@ -1910,7 +1912,7 @@ async function start() {
     const active = !personal.visible && !activeSpot && !activeBuild && !walking && !tracking && !aircraftView && !fuelView && !selected;
     const minDistance = minPinDistance();
     const nearFulford = Math.hypot(pose.x - east, pose.z - south) < 750;
-    const wide = pose.r > 2450 || (!nearFulford && Math.hypot(pose.x, pose.z) > 1800);
+    const wide = pose.r > 2450 || (!nearFulford && !besideRoad() && Math.hypot(pose.x, pose.z) > 1800);
     experience.classList.toggle('wide', wide);
     const projected = active
       ? allMarkers.flatMap(({ place, button, y, dialog }) => {
@@ -2078,7 +2080,8 @@ async function start() {
       // A drag changes the local pins without starting a new camera journey.
       if (goal.r > 2450 || ganges > 1800 || current === 'island' || current === 'fulford') {
         const region = goal.r > 2450 ? 'island' : distance < 750 ? 'fulford' : ganges < 1800 ? 'harbour' : 'island';
-        if (region !== current) {
+        const valley = besideRoad() && goal.r <= 2450 && distance >= 750 && nearRoad(goal.x, goal.z, 1200);
+        if (!valley && (region !== current || besideRoad())) {
           current = region;
           if (region === 'harbour') goal.y = 0;
           shore = undefined;
@@ -2765,7 +2768,7 @@ async function start() {
     // Once a trip ends, dragging must keep the full harbour on screen.
     const arriving = from.r >= 4200 && (current === 'fulford' || current === 'harbour') &&
       !aerial && (t < 1 || waitingForVillage || !!native?.pending(southern));
-    const preview = arriving && (southern || approach) ? () => drawApproach(southern, level) : undefined;
+    const preview = arriving && (southern || approach && !besideRoad()) ? () => drawApproach(southern, level) : undefined;
     if (wideIsland) {
       studio?.wide();
       if (!native?.drawIsland(camera, phase)) renderer.render(island.wide, camera);

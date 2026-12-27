@@ -56,8 +56,9 @@ export const roadStops: ShoreStop[] = [
 const route = [[-172, 890], [60, 1340], [155, 1554], [396, 2005], [554, 2420], [909, 2846], [1500, 2979], [1762, 3243], [1635, 3794],
   [1180, 4292], [1480, 5000], [1520, 5419], [1425, 5889], [1395, 6624], [900, 7000], [207, 7078], [-42, 7657], [144, 7961], [528, 8395],
   [1216, 8797], [1846, 9250], [2440, 9522], [2946, 9545], [3312, 9634]];
+// Ganges and Fulford own their streets, up to where each hands over to the road.
 export function nearRoad(x: number, z: number, reach = 500) {
-  if (Math.hypot(x - east, z - south) < 500) return false;
+  if (z < 872 || Math.hypot(x - east, z - south) < 500) return false;
   return route.slice(1).some(([u, v], i) => {
     const [a, b] = route[i], dx = u - a, dz = v - b;
     const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
