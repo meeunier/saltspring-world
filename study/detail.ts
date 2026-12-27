@@ -1,3 +1,4 @@
+import { reflectionUrl } from './reflection.ts';
 import { unpackMap } from '../network/read.ts';
 import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
@@ -214,7 +215,7 @@ export function buildings(
       loading = true;
       shared ??= Promise.all([
         texture(new URL('./cladding.webp', import.meta.url).href),
-        texture(new URL('./reflection.webp', import.meta.url).href),
+        texture(reflectionUrl()),
       ]).catch(error => {
         shared = undefined;
         throw error;

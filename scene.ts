@@ -4,7 +4,7 @@ import { receptionCat } from './hastings/george';
 import { prepareTextures } from './pigment';
 import { BoatView, type BoatTarget } from './boats/lod';
 import * as T from 'three';
-import { loadPlants } from './planting';
+import { breeze, loadPlants } from './planting';
 import { buildings } from './study/detail';
 import { shopGlass } from './downtown/mouats-glass';
 import { CLAPBOARD_GEO } from './downtown/mouats-detail';
@@ -95,7 +95,7 @@ export async function createScene(
   const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
   const cars = parking(scene, refresh);
   // Its blades light themselves in a WebGL shader.
-  const updateVerge = spectralWater ? undefined : verge(scene, terrain);
+  const updateVerge = verge(scene, invalidate, !spectralWater, terrain);
   const updateSheep = meadow(scene, terrain, renderer, invalidate);
   const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
   const pedestrian = createPedestrian();
@@ -168,7 +168,9 @@ export async function createScene(
   }
 
   function draw(camera: T.PerspectiveCamera, frame: Frame) {
+    let deferScenery = false;
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
+    breeze.value = reduced.matches ? 0 : seconds;
     if (!spectralWater && radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
@@ -179,7 +181,7 @@ export async function createScene(
       const loadingBoat = (!firstFrame || frame.boatTarget) && boats.queue.run(invalidate, frame.moving, slow);
       // During a boat visit, avoid sharing its download with car models
       // and close-up textures. On a slow link keep the distant scenery.
-      const deferScenery = loadingBoat || (slow && (frame.moving || !!frame.boatTarget));
+      deferScenery = loadingBoat || (slow && (frame.moving || !!frame.boatTarget));
       // Prepare the close street materials once the harbour has settled.
       // A boat visit or a constrained connection keeps the on-demand path.
       if (performance.now() >= warmStreetAt && !loadingBoat && !frame.moving &&
@@ -220,7 +222,7 @@ export async function createScene(
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
       // Keep drawing until the grass has grown in.
-      if (updateVerge?.(camera.position, reduced.matches ? 0 : seconds)) invalidate();
+      if (updateVerge(camera.position, breeze.value, !deferScenery)) invalidate();
       updateGlass(camera.position, phase);
       gather?.(camera.position, camera.zoom);
     }
