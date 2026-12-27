@@ -74,7 +74,8 @@ export async function fulfordGround(
   inverse.copy(village.matrixWorld).invert();
   village.traverse((mesh) => {
     // Trees and parked cars are instanced. Their records are read below. Signs hang on walls and rails.
-    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges|signs|willow/i.test(mesh.name)) return;
+    // The original bank stays in the model, hidden or not, and stands for the scanned one.
+    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || /bulbs|ridges|signs|willow|bank/i.test(mesh.name)) return;
     meshes.push({ mesh, matrix: local.multiplyMatrices(inverse, mesh.matrixWorld).clone() });
   });
   // Someone is usually riding meanwhile, so work in short slices.

@@ -32,6 +32,7 @@ export type Finish =
       floor: Image;
       faces: Image;
     }
+  | { type: 'bank'; tide: Channel<number> }
   | { type: 'trawler'; shadeMap: Texture; projection: Matrix3 };
 
 // Keep live texture and uniform references out of serialised material.userData.

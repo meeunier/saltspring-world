@@ -1272,92 +1272,8 @@ def _build_vehicles():
 
 
 # ---------------------------------------------------------------------------
-# 8. Long North Pier (Community Float Pier) + Floating Dock + Small Boats
+# 8. Long North Pier (Community Float Pier) + Floating Dock
 # ---------------------------------------------------------------------------
-def _build_small_boat(cx, cz, angle, length, beam_w, hull_color,
-                      is_sailboat=False, cabin_color=COL_WALL_WHITE,
-                      stripe_color=COL_BCF_BLUE):
-    """Build a small moored Gulf Islands sailboat or cabin cruiser at h = 0."""
-    # Pointed bow hull using planar deck + flared hull sides via box & poly
-    hl = length * 0.5
-    hw = beam_w * 0.5
-    h_wl = -0.17
-    h_gun = 0.72 if is_sailboat else 0.68
-
-    def bp(u, v, h):
-        wx, wz = _local_pt(cx, cz, angle, u, v)
-        return (wx, wz, h)
-
-    # Hull deck polygon (pointed bow at +hl, transom at -hl)
-    hull_pts = [
-        (-hl, -hw * 0.82),
-        (hl * 0.35, -hw),
-        (hl, 0.0),
-        (hl * 0.35, hw),
-        (-hl, hw * 0.82),
-    ]
-    # Extruded hull sides & deck
-    top_ring = [bp(u, v, h_gun) for u, v in hull_pts]
-    bot_ring = [bp(u * 0.90, v * 0.76, h_wl) for u, v in hull_pts]
-    poly(top_ring, COL_WALL_WHITE)
-    n = len(hull_pts)
-    for i in range(n):
-        j = (i + 1) % n
-        poly([bot_ring[i], bot_ring[j], top_ring[j], top_ring[i]], hull_color)
-    # Colored sheer stripe near gunwale
-    stripe_top = [bp(u * 1.005, v * 1.01, h_gun - 0.06) for u, v in hull_pts]
-    stripe_bot = [bp(u * 0.99, v * 0.98, h_gun - 0.18) for u, v in hull_pts]
-    for i in range(n):
-        j = (i + 1) % n
-        poly([stripe_bot[i], stripe_bot[j], stripe_top[j], stripe_top[i]], stripe_color)
-
-    # Grab rails, fenders and cleats run along each sheer.
-    for side in (-1,1):
-        prev=None
-        for u,v in [(-.89,.80),(-.38,.88),(.25,.94),(.55,.64),(.93,.07)]:
-            at=bp(u*hl,side*v*hw,h_gun)
-            cap=bp(u*hl,side*v*hw,h_gun+.39)
-            beam(at,cap,.033,COL_STEEL_LIGHT)
-            if prev: beam(prev,cap,.025,COL_STEEL_LIGHT)
-            prev=cap
-        for u in (-.66,.19):
-            px,pz,_=bp(u*hl,side*hw*1.04,h_gun)
-            cone(px,pz,h_gun-.47,.085,.105,.4,'#e1dbca',8)
-            cone(px,pz,h_gun-.08,.105,.045,.076,'#345585',8)
-            beam((px,pz,h_gun),bp(u*hl,side*hw*.9,h_gun+.39),.018,COL_TIMBER_DECK)
-    if is_sailboat:
-        # Low streamlined cabin coachroof + dark portlights + cockpit coaming
-        _box_local(cx, cz, angle, 0.15, 0.0, h_gun, length * 0.42, beam_w * 0.62,
-                   0.42, cabin_color)
-        _box_local(cx, cz, angle, 0.15, 0.0, h_gun + 0.14, length * 0.30,
-                   beam_w * 0.64, 0.14, COL_GLASS)
-        # Tall tapered aluminum mast + boom + stays
-        mast_h = length * 1.08
-        mx, mz = _local_pt(cx, cz, angle, length * 0.06, 0.0)
-        cone(mx, mz, h_gun + 0.40, 0.085, 0.045, mast_h, COL_STEEL_LIGHT, sides=8)
-        # Furled boom extending aft
-        b0 = (mx, mz, h_gun + 1.25)
-        bx, bz = _local_pt(cx, cz, angle, -length * 0.34, 0.0)
-        beam(b0, (bx, bz, h_gun + 1.20), 0.10, COL_BCF_BLUE_LIGHT)
-        # Forestay & backstay
-        bow_pt = bp(hl * 0.92, 0.0, h_gun + 0.05)
-        stern_pt = bp(-hl * 0.92, 0.0, h_gun + 0.05)
-        mast_top = (mx, mz, h_gun + 0.40 + mast_h * 0.95)
-        beam(mast_top, bow_pt, 0.022, COL_STEEL)
-        beam(mast_top, stern_pt, 0.022, COL_STEEL)
-    else:
-        # Cabin cruiser / Gulf Islands workboat wheelhouse
-        _box_local(cx, cz, angle, 0.25, 0.0, h_gun, length * 0.46, beam_w * 0.68,
-                   0.82, cabin_color)
-        _box_local(cx, cz, angle, 0.32, 0.0, h_gun + 0.32, length * 0.48,
-                   beam_w * 0.70, 0.34, COL_GLASS)
-        _box_local(cx, cz, angle, 0.20, 0.0, h_gun + 0.82, length * 0.52,
-                   beam_w * 0.74, 0.10, COL_WALL_WHITE)
-        # Outboard / stern transom motor
-        _box_local(cx, cz, angle, -hl - 0.18, 0.0, h_gun - 0.25, 0.34, 0.32,
-                   0.62, COL_RUBBER)
-
-
 def _deck(p0,p1,width,level,shades=None):
     """Individual transverse timbers on a recessed dark subdeck."""
     x,z=p0
@@ -1497,25 +1413,9 @@ def _build_north_pier():
             cone(px + nx * side, pz + nz * side, -2.5, 0.19, 0.17, 6.7,
                  COL_PILING, sides=8)
 
-    # 6 Detailed Small Boats moored along the North Float (matching aerial)
-    boats = [
-        # (along_float_t, lateral_offset, length, beam, hull_col, is_sail, stripe_col)
-        (0.18, -3.5, 8.2, 2.6, '#f0eee8', True,  COL_BCF_BLUE),
-        (0.52, -3.3, 7.6, 2.4, '#ebe8df', True,  '#8c2d28'),
-        (0.86, -3.4, 6.4, 2.2, '#e6e4dc', False, '#2e5942'),
-        (0.22,  3.3, 6.8, 2.3, '#ecebe4', False, COL_BCF_BLUE),
-        (0.58,  3.5, 8.6, 2.7, '#f2f0ea', True,  '#2b4f6e'),
-        (0.88,  3.4, 7.2, 2.4, '#e8e5dc', False, '#7c3a2b'),
-    ]
-    for bt, blat, blen, bwid, hcol, sail, scol in boats:
-        bx = f0[0] + (f1[0] - f0[0]) * bt + nx * blat
-        bz = f0[1] + (f1[1] - f0[1]) * bt + nz * blat
-        _build_small_boat(bx, bz, pang, blen, bwid, hcol,
-                          is_sailboat=sail, stripe_color=scol)
-
 
 # ---------------------------------------------------------------------------
-# 9. Government South Wharf + Gangway + Floating Dock + Small Boats
+# 9. Government South Wharf + Gangway + Floating Dock
 # ---------------------------------------------------------------------------
 def _build_south_wharf():
     # A. Access Trestle from SW paved spur (35.7, 128.8) -> north edge of wharf head (30.2, 139.8)
@@ -1601,16 +1501,7 @@ def _build_south_wharf():
         for side in (-2.0, 2.0):
             cone(px + snx * side, pz + snz * side, -2.5, 0.19, 0.17, 6.6,
                  COL_PILING, sides=8)
-
-    # 2 Small Boats moored at the South Float (facing WNW along float)
-    b1x = sf0[0] + sdx * 0.78 - snx * 3.1
-    b1z = sf0[1] + sdz * 0.78 - snz * 3.1
-    _build_small_boat(b1x, b1z, sang, 6.2, 2.1, '#eceae2',
-                      is_sailboat=False, stripe_color='#2a5a44')
-    b2x = sf0[0] + sdx * 0.56 + snx * 3.2
-    b2z = sf0[1] + sdz * 0.56 + snz * 3.2
-    _build_small_boat(b2x, b2z, sang, 7.8, 2.4, '#f0eee8',
-                      is_sailboat=True, stripe_color=COL_BCF_BLUE)
+    # sailboat.ts moors the one boat here.
 
 
 # ---------------------------------------------------------------------------

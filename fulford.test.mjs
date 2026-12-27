@@ -20,6 +20,7 @@ import {
 import { car, parking } from './downtown/car.ts';
 import dimensions from './downtown/vehicles.json' with { type: 'json' };
 import { floatTide } from './fulford/floats.ts';
+import { offshore, shoreline } from './fulford/shore.ts';
 import { gunzipSync } from 'node:zlib';
 import {
   crossingLift,
@@ -280,7 +281,7 @@ test('fulford/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', as
       );
     }
   }
-  // No triangle on a boat, float or the fixed shore may stretch as the tide changes.
+  // No triangle on a float or the fixed shore may stretch as the tide changes.
   // Only the two gangways span a fixed hinge and a moving float.
   const tide = floatTide(gltf.scene);
   for (const name of ['Fulford_ferry_landing', 'Finish_wood']) {
@@ -293,7 +294,7 @@ test('fulford/fulford.glb parses cleanly with GLTFLoader and MeshoptDecoder', as
       tide(level);
       const offsets = Array.from({ length: position.count }, (_, i) => position.getY(i) - rest.getY(i));
       const moved = (i) => Math.abs(offsets[i] - level) < 1e-5;
-      assert.ok(offsets.filter((_, i) => moved(i)).length > 1000);
+      assert.ok(offsets.filter((_, i) => moved(i)).length > 400);
       for (let i = 0; i < index.count; i += 3) {
         const face = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
         if (!face.some(moved) || face.every(moved)) continue;
@@ -340,6 +341,41 @@ test('Fulford signs hang clear of the walls and boards behind them', async () =>
     const ray = new T.Raycaster(centre.clone().addScaledVector(out, 0.04), out.clone().negate(), 0, 0.039);
     const hits = ray.intersectObjects(backing);
     assert.equal(hits.length, 0, `sign ${i / 4} is covered at ${centre.toArray().map((v) => v.toFixed(2))}`);
+  }
+});
+
+// Rebuilding fulford.glb with a moved shoreline or wharf, without running
+// build-bank.mjs again, would leave bare core, or boulders in the road or the water.
+test('the scanned boulders cover the shore in fulford.glb and stay off the land', async () => {
+  await MeshoptDecoder.ready;
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const [village, bank] = await Promise.all(['fulford/fulford.glb', 'fulford/bank.glb'].map((file) => io.read(file)));
+  const [part] = village.getRoot().listNodes().find((n) => n.getName() === 'Finish rock').getMesh().listPrimitives();
+  const rock = new T.BufferGeometry().setIndex(new T.BufferAttribute(part.getIndices().getArray(), 1));
+  rock.setAttribute('position', new T.BufferAttribute(part.getAttribute('POSITION').getArray(), 3));
+  const { slope, line } = shoreline(rock);
+  // Two triangles for each length, and none of the faceted stones.
+  assert.equal(slope.length, line.length * 6);
+  const covered = new Set();
+  for (const node of bank.getRoot().listNodes().filter((n) => /^boulder\d$/.test(n.getName()))) {
+    const poses = node.getExtension('EXT_mesh_gpu_instancing').getAttribute('TRANSLATION');
+    for (let i = 0; i < poses.getCount(); i++) {
+      const [x, y, z] = poses.getElement(i, []);
+      const { out, crown, along } = offshore(line, x, z);
+      assert.ok(out > -0.3 && y < crown + 0.5, `boulder inland at ${x}, ${y}, ${z}`);
+      if (out < 2.5) covered.add(Math.floor(along / 3));
+    }
+  }
+  let start = 0;
+  for (const [[a, , b], [c, , d]] of line) {
+    const length = Math.hypot(c - a, d - b);
+    for (let s = 1.5; s < length; s += 3) {
+      const x = a + ((c - a) * s) / length;
+      if (x > -133 && x < 151) assert.ok(covered.has(Math.floor((start + s) / 3)), `bare bank near ${x}`);
+    }
+    start += length;
   }
 });
 
