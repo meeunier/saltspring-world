@@ -178,6 +178,7 @@ export async function buildLandscape(
       tile.boundingBox = box;
       const terrain = new T.Mesh(tile, surface);
       terrain.userData.reliefTile = true;
+      terrain.userData.fine = tile;
       terrain.userData.coarse = coarseTile(tile, row, col, n, heights);
       terrain.userData.switchAt = 280;
       terrain.receiveShadow = true;

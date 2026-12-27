@@ -1,6 +1,6 @@
 # Salt Spring World
 
-Explore [Salt Spring Island](https://saltspring.world/) in a browser. Walk around Ganges, follow the road to Fulford Harbour or watch the tide change at the marina. We should have Fulford–Ganges Road paved before July 1st.
+Explore [Salt Spring Island](https://saltspring.world/) in a browser. Walk around Ganges, ride all 13 km of Fulford–Ganges Road past Burgoyne Valley and Fulford Hall, or watch the tide change at the marina.
 
 Antoine Meunier created Salt Spring World. The [original code is open source under MIT](LICENSE). [Boat models and other assets have separate terms](ASSETS.md). You can run the map locally without an account or API key.
 
@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open the address Vite prints. Try [Ganges](http://localhost:5173/#downtown-ganges), [Fulford](http://localhost:5173/#fulford), [the island](http://localhost:5173/#island), [a walk](http://localhost:5173/#walk) or [a bike ride](http://localhost:5173/#ride). Open Places to choose a destination. The public build uses generated parked cars and procedural vegetation. The optional creator portrait loads from meunier.co when you search for Antoine.
+Open the address Vite prints. Try [Ganges](http://localhost:5173/#downtown-ganges), [Fulford](http://localhost:5173/#fulford), [the island](http://localhost:5173/#island), [Fulford Hall](http://localhost:5173/#fulford-hall), [a walk](http://localhost:5173/#walk) or [a bike ride](http://localhost:5173/#ride). Open Places to choose a destination. The public build uses generated parked cars and procedural vegetation. The optional creator portrait loads from meunier.co when you search for Antoine.
 
 The scenery is illustrative. The boats, aircraft and tides are simulated. Positions do not indicate actual occupants, reservations or current movements. Do not use this map for navigation.
 

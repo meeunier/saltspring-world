@@ -5,8 +5,10 @@ import dimensions from '../downtown/vehicles.json' with { type: 'json' };
 import { deckHeight } from '../ride/decks.ts';
 import { villageGround, type VillageGround } from '../ride/fulford.ts';
 import { east, nearFulford, south } from '../island/navigation.ts';
+import { nearRoad } from '../road/places.ts';
 import type { Obstacles } from '../obstacles.ts';
 import type { Point, Road } from '../roads/network.ts';
+import type { LoadedRoad } from '../road/index.ts';
 import { walkGroundHeight } from '../walk/bounds.ts';
 import { traffic, type Car, type Focus, type Person } from './drive.ts';
 import { lanes, makeRoom, type Path } from './lanes.ts';
@@ -61,6 +63,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
   const heights = {
     ganges: (x: number, z: number) => walkGroundHeight(x, z, (u, v) => Math.max(terrain.meshHeight(u, v), deckHeight(u, v)), terrain.obstacles),
     fulford: (x: number, z: number) => harbourGround?.height(x, z) ?? 0,
+    road: (x: number, z: number) => walkGroundHeight(x, z, terrain.meshHeight, terrain.obstacles),
   };
   let ground: Height = heights.ganges;
   const clear = (x: number, z: number) => {
@@ -70,10 +73,12 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
   // Bends keep their pace. Turns are too short to move over in.
   const fits = (free: typeof clear) => (path: Path) => 'to' in path ? path.points.every(([x, z]) => free(x, z)) : makeRoom(path, free, Math.max(...path.pace));
   const clearHarbour = (x: number, z: number) => !!harbourGround?.room(x, z, 0.95);
-  const towns = {
+  const towns: Record<'ganges' | 'fulford' | 'road', ReturnType<typeof traffic>> = {
     ganges: traffic(lanes(roads), { open: fits(clear), clear, hidden, random }),
     fulford: traffic(lanes(fulfordRoads), { open: fits(clearHarbour), clear: clearHarbour, hidden, random }),
+    road: traffic([], { open: () => false, clear, hidden, random }),
   };
+  let between: LoadedRoad | undefined;
   let town: keyof typeof towns = 'ganges';
 
   const finish = carFinish();
@@ -184,8 +189,9 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
     get crew() { return crew; },
     // Returns true when a nearby shadow has moved.
     update(eye: T.PerspectiveCamera, seconds: number, phase: number, person: Person | undefined) {
-      const fulford = nearFulford(eye.position);
-      const next = fulford ? 'fulford' : 'ganges';
+      const middle = !!between && nearRoad(eye.position.x, eye.position.z, 420);
+      const fulford = !middle && nearFulford(eye.position);
+      const next = middle ? 'road' : fulford ? 'fulford' : 'ganges';
       const dt = Number.isNaN(last) ? 0 : Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
       let shadow = false;
@@ -215,7 +221,7 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
         const old = people[0], still = !dt || !old;
         people[0] = { ...person, vx: still ? 0 : (person.x - old.x) / dt, vz: still ? 0 : (person.z - old.z) / dt };
       } else people.length = 0;
-      const sim = towns[town], wanted = fulford ? 3 : crew.length;
+      const sim = towns[town], wanted = fulford ? 3 : middle ? Math.min(7, crew.length) : crew.length;
       sim.update(dt, focus, people);
       for (const c of crew) if (c.car && !sim.cars.includes(c.car)) { c.car = undefined; shadow ||= casting; }
       // Start with cars already on the road. Later ones drive in from out of sight.
@@ -282,6 +288,11 @@ export function createTraffic(scene: T.Object3D, terrain: Terrain, roads: Road[]
       return shadow;
     },
     stop: hide,
+    // Cars also use the road between the villages, once it is there.
+    open(road: LoadedRoad) {
+      between = road;
+      towns.road = traffic(lanes(road.land.header.roads), { open: fits(clear), clear, hidden, random });
+    },
   };
 
   function runningGearOf(name: Vehicle) { return fleet.find((f) => f.name === name)!.gear; }

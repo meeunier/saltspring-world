@@ -7,7 +7,7 @@ import { fronts } from './layout';
 // map buildings. A single textured frame replaces each glowing rectangle.
 export const sash = new T.BoxGeometry();
 
-export function finishSashes(scene: T.Scene) {
+export function finishSashes(scene: T.Object3D) {
   const mat = new T.MeshLambertMaterial();
   mat.defines = { USE_UV: '' };
   finishes.set(mat, { type: 'sash', light: bulbs.color });

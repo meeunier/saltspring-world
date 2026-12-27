@@ -3,7 +3,7 @@ import * as T from 'three';
 // A static batch is ordered once at construction. Reduce its instance count
 // when fittings, window trim and flowers project to less than a pixel.
 // Keep the full buffers and collision footprints intact for the next close-up.
-export function detailLevel(scene: T.Scene) {
+export function detailLevel(scene: T.Object3D) {
   scene.updateMatrixWorld();
   const updates: ((eye: T.Vector3) => void)[] = [];
   scene.traverse((mesh) => {

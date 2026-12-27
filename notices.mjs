@@ -60,6 +60,12 @@ https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 Ordered 256-node highway centerline from Purvis Lane to Morningside Road (21 OSM ways).
 Elevations are estimated and corridor scenery is illustrative.`);
+notices.push(`Fulford-Ganges Road corridor (road/corridor.bin)
+Contains information licensed under the Open Government Licence - British Columbia (LidarBC)
+https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc
+Roads, fields and building outlines © OpenStreetMap contributors, Open Database License (ODbL 1.0)
+https://opendatacommons.org/licenses/odbl/1-0/
+Heights are smoothed and joined to each village. Buildings, signs, fences and cars are illustrative.`);
 notices.push(`Ganges trees and roof shapes (ganges-survey.json)
 Contains information licensed under the Open Government Licence - British Columbia (LidarBC)
 https://www2.gov.bc.ca/gov/content/data/policy-standards/open-data/open-government-licence-bc

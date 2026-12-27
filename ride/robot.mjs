@@ -15,6 +15,17 @@ try {
     const { parked, pedal, wrap } = await import('/ride/bike.ts');
     const { ride } = window;
     await ride.prepareFulford();
+    await ride.prepareRoad();
+    // Build every stretch of the road first, so that all its walls and cars stand.
+    const { road } = window, route = { right: [], left: [] };
+    for (let s = 0; s < road.line.length; s += 400) {
+      const p = road.line.pose(s), eye = road.root.position.clone().set(p.x, p.y + 2, p.z), until = performance.now() + 2000;
+      while (!road.settled(eye, 260) && performance.now() < until) { road.update(eye, 0); await new Promise((done) => setTimeout(done, 4)); }
+    }
+    for (let s = 170; s < road.line.length - 5; s += 4) for (const [side, right] of [['right', 2.1], ['left', -2.1]]) {
+      const p = road.line.pose(s, right);
+      route[side].push([p.x, p.z]);
+    }
     const town = await (await fetch('/ganges-osm.json')).json();
     // Follow a line as a person would: look ahead, slow for corners, and back
     // up and swing around whatever is in the way.
@@ -70,6 +81,7 @@ try {
         return { kind: 'parking', path: ring.map((p) => p.map((v, k) => v + (centre[k] - v) * 0.35)), ground: ride.grounds.ganges };
       }),
       ...fulford.map(({ kind, path }) => ({ kind, path: path.map(([x, z]) => [x + 3550, z + 9750]), ground: ride.grounds.fulford })),
+      ...Object.values(route).map((path) => ({ kind: 'between', path, ground: ride.grounds.road })),
     ];
     const totals = {}, stuck = [];
     let slice = performance.now();
