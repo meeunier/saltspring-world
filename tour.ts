@@ -1,4 +1,5 @@
 import { mapRenderer } from './gpu/preference';
+import { usage } from './usage';
 import { buildWorldUrl } from './world/codec';
 import { personalWorld } from './personal-world';
 import { wheelInput, type WheelPreference } from './wheel';
@@ -250,6 +251,8 @@ async function start() {
       refreshMap();
     } catch (error) {
       console.warn('Keeping WebGL', error);
+    } finally {
+      if (!native) usage('g');
     }
   }
   // Ask for the opening picture now. It shares the line with the mesh, not with the controls.
@@ -359,6 +362,7 @@ async function start() {
         return loaded;
       })
       .catch(error => {
+        usage('e', 3);
         console.warn('Road unavailable', error);
         roadFailedAt = performance.now();
         pendingRoad = undefined;
@@ -475,6 +479,7 @@ async function start() {
     return true;
   }
   let adjustedOverview = false;
+  let lastRoamX = 0, lastRoamZ = 0, roamMetres = 0, nextMilestone = 0;
   function showIsland() {
     orbitMode = false;
     go('island');
@@ -556,6 +561,7 @@ async function start() {
     if (!storefrontMatch && anchor.frame === 'world') {
       storefrontMatch = resolveStorefrontAtWorldPoint(new T.Vector3(anchor.x, anchor.y, anchor.z), terrain.ground);
     }
+    usage('p', storefrontMatch ? 3 : anchor.frame === 'boat' ? 2 : anchor.frame === 'tide' ? (anchor.label && anchor.label !== 'Water' ? 2 : 1) : 0);
     if (storefrontMatch) {
       spotTitle.textContent = storefrontMatch.storefront.name;
       spotSubtitle.textContent = storefrontMatch.storefront.address;
@@ -710,6 +716,7 @@ async function start() {
   async function handleCopy(includePin: boolean) {
     const url = buildLiveShareUrl(includePin);
     const { outcome } = await copyShareUrl(url);
+    usage('s', includePin ? 1 : 0, 0, outcome);
     const statusEl = includePin ? spotStatus : viewStatus;
     const fallbackBox = includePin ? spotFallback : shareViewPopover;
     const fallbackInput = includePin ? spotUrlInput : viewUrlInput;
@@ -731,14 +738,14 @@ async function start() {
     const fallbackBox = includePin ? spotFallback : shareViewPopover;
     const fallbackInput = includePin ? spotUrlInput : viewUrlInput;
     const which = includePin ? 'spot' : 'view';
-    const { outcome } = await nativeShareUrl(url, title);
+    let { outcome } = await nativeShareUrl(url, title);
     if (outcome === 'shared') {
       fallbackBox.hidden = true;
       setStatus(statusEl, 'Shared', which);
       if (!includePin) hideSharePopover();
     } else if (outcome === 'fallback') {
-      const copied = await copyShareUrl(url);
-      if (copied.outcome === 'copied') {
+      outcome = (await copyShareUrl(url)).outcome;
+      if (outcome === 'copied') {
         fallbackBox.hidden = true;
         setStatus(statusEl, includePin ? 'Link copied' : 'Copied', which);
       } else {
@@ -746,6 +753,7 @@ async function start() {
         if (includePin) setStatus(statusEl, 'Copy link below', which);
       }
     }
+    usage('s', includePin ? 1 : 0, 1, outcome);
   }
   spotCopyLink.onclick = () => void handleCopy(true);
   spotNativeShare.onclick = () => void handleNativeShare(true);
@@ -836,7 +844,7 @@ async function start() {
     panorama.textContent = stop.name;
     shoreSelect.value = stop.name;
     get('#shore-nav span').textContent = stop.label;
-    link(shoreLink(stop));
+    link(shoreLink(stop), valley ? 6 : southern ? 5 : village ? 3 : estate ? 4 : 2);
     travel(stopPose(stop));
     syncMapControls();
     const back = get('#leave-shore');
@@ -919,8 +927,10 @@ async function start() {
     duration = travelDuration(span, from.r, goal.r);
     started = performance.now();
   }
-  function link(name: string) {
-    history.replaceState(null, '', '#' + slug(name));
+  function link(name: string, group = 0) {
+    const destination = slug(name);
+    history.replaceState(null, '', '#' + destination);
+    usage('d', destination, group);
   }
   const focusPin = get('#focus-pin');
   const tenants = get<HTMLDialogElement>('#tenants');
@@ -1071,6 +1081,7 @@ async function start() {
   let underway = false, learned = false;
   function stopWalk() {
     if (!walking) return;
+    usage('r', 3, Math.round(roamMetres));
     walking = false;
     heldKeys.clear();
     walkPad.reset();
@@ -1085,7 +1096,7 @@ async function start() {
   }
   async function enterRide() {
     if (!pedestrian || !('surface' in terrain)) return enterWalk('ride');
-    link('ride');
+    link('ride', -1);
     try {
       const { createRide } = await import('./ride');
       ride = await (pendingRide ??= createRide({
@@ -1118,10 +1129,11 @@ async function start() {
     }
   }
   function enterWalk(mode = 'walk') {
+    const m = mode === 'ride' ? 1 : 0;
     clearPreview();
     if (!pedestrian) {
       clearSpotPin(false);
-      link(mode);
+      link(mode, -1);
       walkPending.textContent = `Preparing ${mode}…`;
       if (!document.getElementById('retry-detail')) walkPending.hidden = false;
       return;
@@ -1130,7 +1142,9 @@ async function start() {
     sharedZoom = 1;
     clearSpotPin(false);
     const next = mode === 'ride' ? ride! : walkController;
+    const entering = !walking || mover !== next;
     if (walking && mover !== next) {
+      usage('r', 3, Math.round(roamMetres));
       pedestrian.root.visible = false;
       if (mover === ride) ride!.stop();
       // Riding has its own keys to show.
@@ -1163,7 +1177,11 @@ async function start() {
     lastWalkLandmark = mover.state.landmark;
     walkArea.textContent = lastWalkLandmark;
     lastWalkPoseKey = '';
-    link(mode);
+    link(mode, -1);
+    if (entering) {
+      lastRoamX = mover.state.x; lastRoamZ = mover.state.z; roamMetres = nextMilestone = 0;
+      usage('r', 1, m);
+    }
     syncMapControls();
     renderer.shadowMap.needsUpdate = true;
     lastFrame = '';
@@ -1227,6 +1245,7 @@ async function start() {
           : place.name === 'Ganges'
             ? 'ganges-viewpoint'
             : place.name,
+      8,
     );
     panorama.hidden = true;
     tracking = undefined;
@@ -1264,11 +1283,11 @@ async function start() {
     if (waterfront) {
       showShore(waterfront);
       focusPin.textContent = entry.name;
-      link(key);
+      link(key, 1);
       return;
     }
     go('harbour');
-    link(key);
+    link(key, 1);
     selected = { name: entry.name, key };
 
     focusPin.textContent = entry.name;
@@ -1468,7 +1487,7 @@ async function start() {
     if (fuel) setFuelView(fuel);
     tracking = name === 'River otters' ? 'otters' : name === 'River otter' ? 'otter'
       : name === 'Grand Banks 42' ? 'boat' : undefined;
-    link(name);
+    link(name, fuel ? 7 : 8);
     aircraftView = dockViews.includes(name) ? name : undefined;
     const next = fuel ? fuelPose(fuel, camera.aspect) : aircraftView ? flightPose(name) : panoramas[name];
     panorama.hidden = false;
@@ -1554,6 +1573,7 @@ async function start() {
     );
 
     sharedViewActive = true;
+    usage('c');
     sharedZoom = adapted.zoom;
     const nextPose: Pose = {
       x: adapted.x,
@@ -1609,6 +1629,7 @@ async function start() {
     const storefront = getStorefrontContext(build.shopKey, terrain.ground);
     if (!storefront) {
       go('harbour');
+      usage('d', '');
       showBuildError(`Couldn’t find storefront "${build.shopKey}" in Ganges.`);
       return;
     }
@@ -1679,14 +1700,20 @@ async function start() {
     buildTitle.textContent = build.title;
     buildSubtitle.textContent = storefront.name + ' · Preview';
     buildCard.hidden = false;
+    usage('c');
+    usage('w', 1, build.shopKey);
     syncMapControls();
     lastFrame = '';
   }
   function fromLink(snap = false) {
+    usage('l', snap ? 1 : 0);
     clearPreview();
     if (location.hash.toLowerCase().startsWith('#world?')) {
       const world = personal.open(location.hash, snap);
       if (world) {
+        usage('c');
+        const firstKind = world.items[0].kind;
+        usage('w', 0, world.items.every(i => i.kind === firstKind) ? firstKind : 'mixed', world.items.length);
         const label = world.items[0].label;
         proposal = { label, url: buildWorldUrl(location.href, world) };
         buildTitle.textContent = label;
@@ -1695,6 +1722,7 @@ async function start() {
         return;
       }
       go('harbour');
+      usage('d', '');
       showBuildError('Ask your chat to resend the full map link. This one won’t open.');
       return;
     }
@@ -1702,6 +1730,7 @@ async function start() {
       const parsed = parseStorefrontBuildHash(location.hash);
       if (parsed.ok) return applyStorefrontBuild(parsed.build, snap);
       go('harbour');
+      usage('d', '');
       showBuildError('This storefront link won’t open. Ask your chat to fix it.');
       return;
     }
@@ -1716,7 +1745,10 @@ async function start() {
         }
         return;
       }
-      return go('harbour');
+      usage('e', 6);
+      go('harbour');
+      usage('d', '');
+      return;
     }
     const stop = location.hash.slice(1).toLowerCase();
     if (stop === 'island') return showIsland();
@@ -1750,6 +1782,7 @@ async function start() {
       started = -Infinity;
     }
   } else syncMapControls();
+  usage('i', aerial ? 0 : 1);
   window.addEventListener('hashchange', () => fromLink());
   const landmarks = sites.flatMap((site) => {
     const point = locationOf(site);
@@ -1768,7 +1801,7 @@ async function start() {
     // pending Walk here too, so it cannot take over after that move.
     if (!walkPending.hidden) {
       walkPending.hidden = true;
-      link(current);
+      link(current, -1);
     }
     const next = pillApproach(camera.position, target, pose, camera.aspect, minPinDistance());
     if (!next) return open();
@@ -2553,6 +2586,11 @@ async function start() {
       if (walk.landmark !== lastWalkLandmark) {
         lastWalkLandmark = walk.landmark;
         walkArea.textContent = walk.landmark;
+      }
+      const stepDist = Math.hypot(walk.x - lastRoamX, walk.z - lastRoamZ);
+      lastRoamX = walk.x; lastRoamZ = walk.z;
+      if (stepDist < 50 && (roamMetres += stepDist) >= [0.5, 25, 100, 500, 1000, 2000, 5000, 10000][nextMilestone]) {
+        usage('r', 2, nextMilestone++, walkPad.forward || walkPad.right);
       }
       const walkPoseKey = [
         walk.x.toFixed(2),

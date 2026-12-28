@@ -1,5 +1,6 @@
 import './ride.css';
 import * as T from 'three';
+import { usage } from '../usage.ts';
 import { finishes } from '../gpu/bindings.ts';
 import { harbourHeight } from '../water/harbour.ts';
 import { east, nearFulford, south } from '../island/navigation.ts';
@@ -173,6 +174,7 @@ export async function createRide(host: Host) {
   }
   let audio: AudioContext | undefined;
   function bell() {
+    usage('R', 0);
     try {
       audio ??= new AudioContext();
       const now = audio.currentTime;
@@ -192,6 +194,7 @@ export async function createRide(host: Host) {
   }
   function setView(over: boolean) {
     cockpit = over;
+    usage('R', 1, over ? 1 : 0);
     // On foot, keep looking the same way.
     chaseYaw = vehicle === 'foot' ? wrap(chaseYaw + yaw) : bike.heading;
     yaw = pitch = 0;
@@ -231,7 +234,7 @@ export async function createRide(host: Host) {
   }
   // Only the latest pick counts when a slow download finishes late.
   const after = (kind: Vehicle) => vehicles[(vehicles.indexOf(kind) + 1) % vehicles.length];
-  async function pick(kind: Vehicle, show = true) {
+  async function pick(kind: Vehicle, show = true, src?: 6 | 7) {
     const mine = ++wish;
     chosen = kind;
     if (kind === vehicle) { uncover(); return; }
@@ -239,7 +242,8 @@ export async function createRide(host: Host) {
       const next = await build(kind);
       if (mine !== wish) return;
       // Going aboard or ashore is a move across town, behind a dark screen.
-      if (active && (kind === 'cruiser') !== (vehicle === 'cruiser')) {
+      const swap = active && (kind === 'cruiser') !== (vehicle === 'cruiser');
+      if (swap) {
         jump = undefined;
         crossing = mine;
         shade.textContent = kind === 'cruiser' ? 'To the dinghy dock' : 'Back ashore';
@@ -252,10 +256,14 @@ export async function createRide(host: Host) {
         else put(ashore?.pose ?? home, ashore?.town ?? 'ganges');
         setTimeout(() => { if (crossing === mine) uncover(); }, still ? 100 : 350);
       } else { mount(kind, next); uncover(); }
+      const area = kind === 'cruiser' ? 'harbour' : town;
+      if (src) usage('R', 4, kind, area, src);
+      if (swap) usage('R', 5, area, 2);
       try { localStorage.setItem(vehicleKey, kind); } catch { /* Keep the session choice. */ }
       // Step back to see the new machine.
       if (show && active) { cockpit = false; chaseYaw = bike.heading; yaw = pitch = 0; }
     } catch (error) {
+      usage('e', 5);
       console.error('Vehicle unavailable', error);
       // V moves past the failed one, and past the one in use.
       if (mine === wish && after(kind) === vehicle) chosen = vehicle;
@@ -271,7 +279,7 @@ export async function createRide(host: Host) {
     const kind = (event.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
     if (!kind) return;
     more.hidePopover();
-    void pick(kind);
+    void pick(kind, true, 6);
   });
   // Level street with room to set off, not a doorstep or a parked car.
   function clear({ x, z, heading }: Pose, on = grounds.ganges) {
@@ -286,6 +294,7 @@ export async function createRide(host: Host) {
   // Return to the nearest lane after getting wedged behind something.
   function rescue() {
     if (jump || crossing) return;
+    usage('R', 3);
     if (vehicle === 'cruiser') { put(berth, 'ganges'); return; }
     if (town === 'road') { put(lane(bike.x, bike.z, bike.heading), town); return; }
     const street = town === 'ganges' && nearestStreet(streets, bike.x, bike.z, bike.heading, (p) => clear(p));
@@ -307,7 +316,7 @@ export async function createRide(host: Host) {
     if (action === 'bell') bell();
     if (action === 'view') setView(!cockpit);
     // A tap in the panel lifts the wheel for a moment. Space holds it up.
-    if (action === 'wheelie') raise(1800);
+    if (action === 'wheelie') { usage('R', 2); raise(1800); }
     if (action === 'view' || action === 'wheelie') more.hidePopover();
   });
   // Double-tap the scene to do what Space does, and hold to keep it up. A
@@ -332,7 +341,7 @@ export async function createRide(host: Host) {
   });
   function letGo() { clearTimeout(lowering); wheelie = false; tapped = held = undefined; }
   more.addEventListener('toggle', (event) => { if (event.newState === 'open') letGo(); });
-  function lift() { clearTimeout(lowering); if (garage[vehicle].lift) wheelie = true; else if (garage[vehicle].sound) bell(); }
+  function lift() { clearTimeout(lowering); if (garage[vehicle].lift) { if (!wheelie) usage('R', 2); wheelie = true; } else if (garage[vehicle].sound) bell(); }
   const busy = (e: KeyboardEvent) => !active || e.metaKey || e.ctrlKey || e.altKey ||
     !!document.querySelector('dialog[open], :popover-open') ||
     (e.target instanceof Element && !!e.target.closest('input, textarea, select, button, a, [role=radio]'));
@@ -342,7 +351,7 @@ export async function createRide(host: Host) {
     else if (e.repeat) return;
     else if (e.code === 'KeyC') setView(!cockpit);
     else if (e.code === 'KeyB') { if (garage[vehicle].sound) bell(); }
-    else if (e.code === 'KeyV') void pick(after(chosen));
+    else if (e.code === 'KeyV') void pick(after(chosen), true, 7);
     else if (e.code === 'KeyR') rescue();
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') wheelie = false; });
@@ -401,7 +410,7 @@ export async function createRide(host: Host) {
     if (between && !jump) {
       const next = passing(town, bike);
       // The village meets the road at the same height, so nothing shows.
-      if (next !== town && grounds[next]) { town = next; ground = grounds[next]!; walker?.reset(bike.speed, bike.heading); }
+      if (next !== town && grounds[next]) { town = next; ground = grounds[next]!; walker?.reset(bike.speed, bike.heading); usage('R', 5, next, 0); }
       return;
     }
     if (!jump) {
@@ -426,6 +435,7 @@ export async function createRide(host: Host) {
     jump.clock += dt;
     if (!jump.moved && jump.ready && jump.clock > FADE + 0.35) {
       put(arrivals[jump.to], jump.to);
+      usage('R', 5, jump.to, 1);
       bike.speed = Math.min(6, machines[vehicle].top);
       walker?.reset(bike.speed, bike.heading);
       jump.moved = true;
@@ -519,6 +529,7 @@ export async function createRide(host: Host) {
       lookedAt = -Infinity;
       active = true;
       document.body.classList.add('riding');
+      usage('R', 4, vehicle, vehicle === 'cruiser' ? 'harbour' : town, 0);
       describe();
       this.update(0, { forward: 0, right: 0 }, undefined, 0, undefined, reduced);
       return true;
