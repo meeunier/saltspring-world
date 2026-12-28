@@ -1,0 +1,1053 @@
+<script>
+(() => {
+  if (location.origin !== 'https://saltspring.world' || window.posthog ||
+      navigator.globalPrivacyControl || navigator.doNotTrack === '1') {
+    window.__ssw ??= () => {};
+    return;
+  }
+
+  const ALLOWED_EVENTS = new Set([
+    '$pageview',
+    '$pageleave',
+    'Map load',
+    'Map load stage',
+    'Map load issue',
+    'Map renderer',
+    'Map engagement',
+    'Map destination',
+    'Map directory',
+    'Map roam',
+    'Map pin',
+    'Map share',
+    'Map review',
+    'Map preview',
+    'Map control',
+    'Map outbound',
+  ]);
+
+  const SESSION_ENTRY_KEYS = new Set([
+    '$session_entry_url',
+    '$session_entry_host',
+    '$session_entry_pathname',
+    '$session_entry_referrer',
+    '$session_entry_referring_domain',
+  ]);
+
+  const FORBIDDEN_KEY = /^(?:\$set|\$set_once|\$groups|\$elements|\$elements_chain|\$exception.*|\$sdk_debug_.*|\$raw_user_agent|\$initial_.*|\$client_session_props|ph_keyword|utm_.*|gclid|fbclid|msclkid|dclid|gbraid|wbraid|twclid|ttclid|igshid|mc_cid|mc_eid|gad_source|epik|li_fat_id|sccid|qclid|rdt_cid|irclid|_kx|_gl|_hsenc|_hsmi)$/i;
+  const STOP_KEY = /^(?:place\/)?[a-z0-9-]{1,100}$/;
+  const SENSITIVE_HASH = /#(?:spot|view|world|build)\?|[?&]correction=/i;
+
+  const DEST_GROUPS = ['overview', 'place', 'waterfront', 'downtown', 'estate', 'fulford', 'road', 'fuel', 'harbour_view'];
+  const ROAM_MODES = ['walk', 'ride'];
+  const ROAM_SOURCES = ['dock', 'directory', 'search', 'entry_link', 'hash_change', 'deferred', 'garage', 'shortcut'];
+  const ROAM_BANDS = ['25m', '100m', '500m', '1km', '2km', '5km', '10km'];
+  const VEHICLES = new Set(['foot', 'skateboard', 'bicycle', 'bonneville', 'cruiser']);
+  const AREAS = new Set(['ganges', 'road', 'fulford', 'harbour']);
+  const ABILITIES = ['sound', 'view_toggle', 'wheelie', 'rescue'];
+  const TRANSITIONS = ['road', 'jump', 'vessel'];
+  const PIN_SURFACES = ['land', 'water', 'vessel', 'storefront'];
+  const SHARE_OUTCOMES = new Set(['shared', 'copied', 'cancelled', 'fallback']);
+  const WORLD_TYPES = new Set(['build', 'place', 'swans', 'mixed']);
+  const ISSUE_STAGES = ['opening', 'detail', 'fulford', 'road', 'ride', 'vehicle', 'entry_link'];
+
+  const isMap = !!document.querySelector('#experience');
+  const viewportClass = () => (innerWidth < 640 ? 'phone' : innerWidth < 1024 ? 'tablet' : 'desktop');
+  const inputMode = () => (matchMedia?.('(pointer: coarse)')?.matches ? 'touch' : 'pointer');
+  const reducedMotion = () => !!matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  function isConstrained() {
+    const c = navigator.connection;
+    return !navigator.onLine || !!c?.saveData || c?.effectiveType === 'slow-2g' ||
+      c?.effectiveType === '2g' || c?.effectiveType === '3g' || (c?.downlink ?? Infinity) < 2;
+  }
+  const resultBucket = n => (n <= 0 ? '0' : n === 1 ? '1' : n <= 5 ? '2_5' : n <= 20 ? '6_20' : '21_plus');
+  function distanceBand(m) {
+    if (!(m >= 0.5)) return '0m';
+    if (m < 25) return 'under_25m';
+    if (m < 100) return '25m';
+    if (m < 500) return '100m';
+    if (m < 1000) return '500m';
+    if (m < 2000) return '1km';
+    if (m < 5000) return '2km';
+    if (m < 10000) return '5km';
+    return '10km';
+  }
+  function durationBand(sec) {
+    return sec < 10 ? 'under_10s' : sec < 30 ? '10_30s' : sec < 120 ? '30_120s' : sec < 300 ? '2_5m' : '5m_plus';
+  }
+
+  function classifyInitialEntry() {
+    const path = location.pathname.toLowerCase();
+    const raw = location.hash.trim();
+    const lower = raw.toLowerCase();
+    if (/^\/(fulford|drive)(?:\.html|\/)?$/.test(path)) {
+      return { entry_mode: 'legacy_route', entry_link_type: 'legacy_route' };
+    }
+    if (!raw || raw === '#') return { entry_mode: 'default', entry_link_type: 'none' };
+    if (/^#spot(?:\?|$)/.test(lower)) {
+      return { entry_mode: 'spot_pin', entry_link_type: raw.includes('&correction=') ? 'spot_correction' : 'spot_pin' };
+    }
+    if (/^#view(?:\?|$)/.test(lower)) return { entry_mode: 'shared_view', entry_link_type: 'shared_view' };
+    if (/^#world(?:\?|$)/.test(lower)) return { entry_mode: 'personal_world', entry_link_type: 'personal_world' };
+    if (/^#build(?:\?|$)/.test(lower)) return { entry_mode: 'storefront_build', entry_link_type: 'storefront_build' };
+    if (lower === '#walk') return { entry_mode: 'walk', entry_link_type: 'destination' };
+    if (lower === '#ride') return { entry_mode: 'ride', entry_link_type: 'destination' };
+    if (/^#(?:place\/)?[a-z0-9-]{1,100}$/.test(lower)) {
+      return { entry_mode: 'destination', entry_link_type: 'destination' };
+    }
+    return { entry_mode: 'invalid_link', entry_link_type: 'invalid_link' };
+  }
+
+  const entry = isMap ? { ...classifyInitialEntry(), opening_mode: undefined, entry_destination: undefined } : {};
+
+  function sanitizeUrl(value, originOnly) {
+    if (typeof value !== 'string') return value;
+    if (originOnly) {
+      if (!/^https?:/i.test(value)) return value === '$direct' ? value : undefined;
+      try { return new URL(value).origin; } catch { return undefined; }
+    }
+    return value.split(/[?#]/)[0];
+  }
+
+  function scrubObject(obj, depth, seen) {
+    if (!obj || typeof obj !== 'object' || seen.has(obj)) return;
+    if (depth > 5) {
+      for (const key of Object.keys(obj)) delete obj[key];
+      return;
+    }
+    seen.add(obj);
+    if (Array.isArray(obj)) {
+      for (let i = obj.length - 1; i >= 0; i--) {
+        const item = obj[i];
+        if (typeof item === 'string') {
+          if (SENSITIVE_HASH.test(item)) obj.splice(i, 1);
+          else if (/^https?:\/\//i.test(item)) obj[i] = sanitizeUrl(item, false);
+        } else if (item && typeof item === 'object') {
+          scrubObject(item, depth + 1, seen);
+        }
+      }
+      return;
+    }
+    for (const key of Object.keys(obj)) {
+      if (FORBIDDEN_KEY.test(key)) {
+        delete obj[key];
+        continue;
+      }
+      if (key.startsWith('$session_entry_') && !SESSION_ENTRY_KEYS.has(key)) {
+        delete obj[key];
+        continue;
+      }
+      const val = obj[key];
+      if (typeof val === 'string') {
+        if (/referrer$/i.test(key) || (depth > 0 && key === 'r' && /^https?:/i.test(val))) {
+          const clean = sanitizeUrl(val, true);
+          if (clean === undefined) delete obj[key];
+          else obj[key] = clean;
+        } else if (/(?:_url|url|href|pathname)$/i.test(key) || /^https?:\/\//i.test(val) || (depth > 0 && key === 'u')) {
+          obj[key] = sanitizeUrl(val, false);
+        } else if (SENSITIVE_HASH.test(val)) {
+          delete obj[key];
+        }
+      } else if (val && typeof val === 'object') {
+        scrubObject(val, depth + 1, seen);
+      }
+    }
+  }
+
+  const queue = [];
+  let ready = false;
+  let failed = false;
+  function record(name, properties) {
+    if (failed || !ALLOWED_EVENTS.has(name)) return;
+    try {
+      if (ready) window.posthog?.capture?.(name, properties);
+      else if (queue.length < 64) queue.push([name, properties]);
+    } catch { /* Analytics failures must never interrupt the map. */ }
+  }
+
+  let engaged = false;
+  let interactiveAt;
+  function engage(action) {
+    if (!isMap || engaged) return;
+    engaged = true;
+    const now = performance.now();
+    const props = {
+      action,
+      time_to_engage_ms: Math.round(now / 100) * 100,
+      entry_mode: entry.entry_mode || 'default',
+    };
+    if (interactiveAt !== undefined) {
+      props.since_interactive_ms = Math.max(0, Math.round((now - interactiveAt) / 100) * 100);
+    }
+    record('Map engagement', props);
+  }
+
+  const pickStop = v => (typeof v === 'string' && STOP_KEY.test(v) ? v : undefined);
+  const pickSet = (set, v) => (typeof v === 'string' && set.has(v) ? v : undefined);
+
+  const seenAbilities = new Set();
+  let roamStartedAt = 0;
+  let roamMode = 'walk';
+  let roamVehicle = 'foot';
+  let roamArea = 'ganges';
+  let activePreviewKind;
+  let activeReviewKind = 'correction';
+  let lastReviewOutcome = '';
+  let onGpuUnavailable;
+
+  // Coalesce synchronous intermediate harbour resets into a single canonical destination event.
+  let lastDest = 'harbour';
+  let pendingDest;
+  let destScheduled = false;
+  let linkCtx;
+  let entryLinkHandled = false;
+  let uiDestSource = 'control';
+  let uiDirSource = 'dock';
+  let uiRoamSource = 'dock';
+  let queuedRoamSource = 'deferred';
+  let pendingDirSelect;
+
+  function flushDest() {
+    destScheduled = false;
+    const next = pendingDest;
+    const dirPick = pendingDirSelect;
+    pendingDest = undefined;
+    pendingDirSelect = undefined;
+    linkCtx = undefined;
+    if (dirPick) {
+      const props = {
+        action: 'select',
+        dialog: dirPick.dialog,
+        used_search: dirPick.used,
+        selection_type: dirPick.selType,
+      };
+      if (dirPick.used) props.result_bucket = dirPick.bucket;
+      if (dirPick.destination) props.destination = dirPick.destination;
+      else if (next?.destination) {
+        props.destination = next.destination;
+        if (next.destination.startsWith('place/')) props.selection_type = 'place';
+      }
+      engage('directory');
+      record('Map directory', props);
+    }
+    if (!next || next.destination === lastDest) return;
+    lastDest = next.destination;
+    const source = next.source === 'surface_tap' && next.destination === 'hastings-george' ? 'cat_tap' : next.source;
+    if (source !== 'entry_link' && source !== 'hash_change') {
+      engage(['ride', 'walk'].includes(next.destination) ? next.destination : 'destination');
+    }
+    record('Map destination', {
+      destination: next.destination,
+      destination_group: next.group,
+      source,
+    });
+  }
+
+  function scheduleDestFlush() {
+    if (destScheduled) return;
+    destScheduled = true;
+    queueMicrotask(flushDest);
+  }
+
+  const dirState = { dialog: 'places', open: false, picked: false, lastSearchKey: '', timer: undefined };
+  const searchInput = document.querySelector('#directory-search input');
+  const tenantList = document.querySelector('#tenant-list');
+  const tenantsDialog = document.querySelector('#tenants');
+  const buildingName = document.querySelector('#building-name');
+  function dirSearchSnapshot() {
+    const used = !!searchInput && !searchInput.closest('[hidden]') && !!searchInput.value.trim();
+    const egg = !!tenantList?.querySelector?.('.antoine-welcome');
+    const count = egg ? 0 : (tenantList?.querySelectorAll?.('button')?.length ?? 0);
+    return { used, egg, bucket: resultBucket(count) };
+  }
+  function emitDirSearch() {
+    clearTimeout(dirState.timer);
+    const { used, egg, bucket } = dirSearchSnapshot();
+    if (!used) return;
+    const key = `${bucket}:${egg ? 1 : 0}`;
+    if (key === dirState.lastSearchKey) return;
+    dirState.lastSearchKey = key;
+    const props = { action: 'search', dialog: dirState.dialog, result_bucket: bucket };
+    if (egg) props.easter_egg = true;
+    engage('directory');
+    record('Map directory', props);
+  }
+
+  function ingest(tuple) {
+    try {
+      if (!Array.isArray(tuple) || !tuple.length) return;
+      const [code, a, b, c, d] = tuple;
+      if (code === 'l') {
+        linkCtx = a === 1 ? 'entry_link' : 'hash_change';
+        if (a === 1) entryLinkHandled = false;
+        queuedRoamSource = 'deferred';
+        scheduleDestFlush();
+        return;
+      }
+      if (code === 'i') {
+        if (a === 0 || a === 1) entry.opening_mode = a === 0 ? 'aerial' : 'detailed';
+        const initHash = location.hash.slice(1).toLowerCase();
+        if (initHash && initHash !== 'helm' && initHash !== 'harbour' && !entryLinkHandled) {
+          entry.entry_mode = 'invalid_link';
+          entry.entry_link_type = 'invalid_link';
+          entry.entry_destination = undefined;
+        }
+        return;
+      }
+      if (code === 'g') {
+        onGpuUnavailable?.();
+        return;
+      }
+      if (code === 'c') {
+        lastDest = '';
+        if (linkCtx === 'entry_link') entryLinkHandled = true;
+        return;
+      }
+      if (code === 'd') {
+        if (a === '' || b === -1) {
+          if (a === '' && linkCtx === 'entry_link') {
+            entry.entry_mode = entry.entry_link_type = 'invalid_link';
+            entry.entry_destination = undefined;
+          }
+          pendingDest = undefined;
+          if (a === 'walk' || a === 'ride') {
+            // Ride starts asynchronously, after the link handler's microtask.
+            if (linkCtx) queuedRoamSource = linkCtx;
+            pendingDest = { destination: a, group: 'overview', source: linkCtx ||
+              (queuedRoamSource === 'deferred' ? uiRoamSource : queuedRoamSource) };
+            if (linkCtx === 'entry_link') {
+              entryLinkHandled = true;
+              entry.entry_destination = a;
+            }
+            if (pendingDirSelect) {
+              pendingDirSelect.selType = a;
+              pendingDirSelect.destination = a;
+            }
+          }
+          scheduleDestFlush();
+          return;
+        }
+        queuedRoamSource = 'deferred';
+        const destination = pickStop(a);
+        const group = DEST_GROUPS[b ?? 0];
+        if (!destination || !group) return;
+        if (linkCtx === 'entry_link') {
+          entryLinkHandled = true;
+          entry.entry_destination = destination;
+        }
+        pendingDest = { destination, group, source: linkCtx || uiDestSource };
+        scheduleDestFlush();
+        return;
+      }
+      if (code === 'r') {
+        const src = linkCtx || uiRoamSource;
+        if (a === 1) {
+          const mode = ROAM_MODES[b];
+          if (!mode) return;
+          const enterSource = queuedRoamSource !== 'deferred' && !linkCtx ? queuedRoamSource : src;
+          queuedRoamSource = 'deferred';
+          roamStartedAt = performance.now();
+          roamMode = mode;
+          if (mode === 'walk') {
+            roamVehicle = 'foot';
+            roamArea = 'ganges';
+          }
+          if (enterSource !== 'entry_link' && enterSource !== 'hash_change') engage(mode);
+          record('Map roam', { action: 'enter', mode, vehicle: roamVehicle, area: roamArea, source: enterSource });
+          return;
+        }
+        if (a === 2) {
+          if (!Number.isInteger(b) || b < 0) return;
+          if (b === 0) {
+            engage(roamMode);
+            record('Map roam', { action: 'move_start', mode: roamMode, vehicle: roamVehicle, area: roamArea, input: c ? 'touch' : 'keyboard' });
+          } else {
+            const distance_band = ROAM_BANDS[b - 1];
+            if (!distance_band) return;
+            record('Map roam', { action: 'progress', mode: roamMode, vehicle: roamVehicle, area: roamArea, distance_band });
+          }
+          return;
+        }
+        if (a === 3) {
+          if (typeof b !== 'number' || !Number.isFinite(b) || b < 0) return;
+          const sec = roamStartedAt ? Math.max(0, (performance.now() - roamStartedAt) / 1000) : 0;
+          roamStartedAt = 0;
+          record('Map roam', {
+            action: 'exit',
+            mode: roamMode,
+            vehicle: roamVehicle,
+            area: roamArea,
+            distance_band: distanceBand(b),
+            duration_band: durationBand(sec),
+          });
+          return;
+        }
+      }
+      if (code === 'R') {
+        if (Number.isInteger(a) && a >= 0 && a <= 3) {
+          const ability = ABILITIES[a];
+          const camera_view = a === 1 ? (b ? 'cockpit' : 'chase') : undefined;
+          const dedupe = `ride:${roamVehicle}:${ability}:${camera_view || ''}`;
+          if (seenAbilities.has(dedupe)) return;
+          seenAbilities.add(dedupe);
+          const props = { action: 'ability', mode: 'ride', vehicle: roamVehicle, ability };
+          if (camera_view) props.camera_view = camera_view;
+          engage('ride');
+          record('Map roam', props);
+          return;
+        }
+        if (a === 4) {
+          const vehicle = pickSet(VEHICLES, b);
+          const area = pickSet(AREAS, c);
+          if (!vehicle || !area) return;
+          roamVehicle = vehicle;
+          roamArea = area;
+          if (!d) return;
+          const source = ROAM_SOURCES[d];
+          if (!source) return;
+          engage('ride');
+          record('Map roam', { action: 'vehicle', mode: 'ride', vehicle, area, source });
+          return;
+        }
+        if (a === 5) {
+          const area = pickSet(AREAS, b);
+          const transition = TRANSITIONS[c];
+          if (!area || !transition) return;
+          roamArea = area;
+          record('Map roam', { action: 'area_change', mode: 'ride', vehicle: roamVehicle, area, transition });
+          return;
+        }
+      }
+      if (code === 'p') {
+        const pin_surface = PIN_SURFACES[a];
+        if (!pin_surface) return;
+        const source = linkCtx || 'user';
+        if (source === 'user') engage('pin');
+        record('Map pin', { action: 'drop', pin_surface, source });
+        return;
+      }
+      if (code === 's') {
+        const share_target = a === 1 ? 'spot' : a === 0 ? 'view' : undefined;
+        const share_method = b === 1 ? 'native' : b === 0 ? 'copy' : undefined;
+        const share_outcome = pickSet(SHARE_OUTCOMES, c);
+        if (!share_target || !share_method || !share_outcome) return;
+        engage('control');
+        record('Map share', { share_target, share_method, share_outcome });
+        return;
+      }
+      if (code === 'w') {
+        const preview_kind = a === 1 ? 'storefront_build' : a === 0 ? 'personal_world' : undefined;
+        if (!preview_kind) return;
+        activePreviewKind = preview_kind;
+        const source = linkCtx || 'user';
+        const props = { action: 'open', preview_kind, source };
+        if (preview_kind === 'personal_world') {
+          const world_type = pickSet(WORLD_TYPES, b);
+          if (world_type) props.world_type = world_type;
+          if (typeof c === 'number' && c >= 1) props.item_count_bucket = c > 1 ? '2_plus' : '1';
+        } else {
+          const destination = pickStop(typeof b === 'string' ? (b.startsWith('place/') ? b : 'place/' + b) : '');
+          if (destination) {
+            props.destination = destination;
+            if (linkCtx === 'entry_link') entry.entry_destination = destination;
+          }
+        }
+        record('Map preview', props);
+        return;
+      }
+      if (code === 'e') {
+        const stage = ISSUE_STAGES[a];
+        if (!stage) return;
+        if (stage === 'entry_link' && linkCtx === 'entry_link') {
+          entry.entry_mode = 'invalid_link';
+          entry.entry_link_type = 'invalid_link';
+        }
+        record('Map load issue', { stage, action: 'failed', online: navigator.onLine !== false });
+      }
+    } catch { /* Analytics failures must never interrupt the map. */ }
+  }
+
+  const early = Array.isArray(window.__ssw) ? window.__ssw.splice(0) : [];
+  window.__ssw = ingest;
+  for (const item of early) ingest(item);
+
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://us-assets.i.posthog.com/static/array.js';
+  script.onerror = () => {
+    failed = true;
+    queue.length = 0;
+  };
+  script.onload = () => {
+    try {
+      if (!window.posthog?.init) return;
+      window.posthog.init('PROJECT_TOKEN', {
+        api_host: 'https://us.i.posthog.com',
+        defaults: '2026-06-25',
+        persistence: 'localStorage',
+        person_profiles: 'never',
+        autocapture: false,
+        capture_pageview: true,
+        capture_pageleave: true,
+        capture_heatmaps: false,
+        capture_performance: false,
+        capture_dead_clicks: false,
+        capture_exceptions: false,
+        disable_session_recording: true,
+        disable_external_dependency_loading: true,
+        disable_surveys: true,
+        advanced_disable_flags: true,
+        disable_capture_url_hashes: true,
+        save_campaign_params: false,
+        respect_dnt: true,
+        get_current_url(url) {
+          return typeof url === 'string' ? url.split(/[?#]/)[0] : url;
+        },
+        property_denylist: [
+          'ph_keyword',
+          '$raw_user_agent',
+          '$client_session_props',
+          '$initial_person_info',
+          '$initial_referrer_info',
+          '$initial_campaign_params',
+          '$elements',
+          '$elements_chain',
+          '$exception_list',
+        ],
+        before_send(event) {
+          if (!event || !ALLOWED_EVENTS.has(event.event)) return null;
+          delete event.$set;
+          delete event.$set_once;
+          delete event.$groups;
+          delete event.$elements;
+          delete event.$exception_list;
+          const props = event.properties;
+          if (props && typeof props === 'object') {
+            scrubObject(props, 0, new WeakSet());
+            if (event.event === '$pageview' && isMap) {
+              if (!props.entry_mode) props.entry_mode = entry.entry_mode || 'default';
+              if (!props.entry_link_type) props.entry_link_type = entry.entry_link_type || 'none';
+              if (!props.viewport_class) props.viewport_class = viewportClass();
+              if (!props.input_mode) props.input_mode = inputMode();
+            }
+          }
+          return event;
+        },
+      });
+      ready = true;
+      for (const [name, properties] of queue.splice(0)) record(name, properties);
+    } catch {
+      failed = true;
+      queue.length = 0;
+    }
+  };
+  document.head.append(script);
+
+  function classifyRetry(el) {
+    const t = (el?.textContent || '').toLowerCase();
+    if (t.includes('fulford')) return ['fulford', 'retry'];
+    if (t.includes('reload')) return ['detail', 'reload'];
+    if (t.includes('details')) return ['detail', 'retry'];
+    return ['opening', 'reload'];
+  }
+
+  // Categorize trusted outbound/cross-page links and capture UI source before app handlers run.
+  document.addEventListener('click', event => {
+    try {
+      const target = event.target;
+      if (isMap && target?.closest) {
+        const retryBtn = target.closest('#retry-detail');
+        if (retryBtn && event.isTrusted) {
+          const [stage, action] = classifyRetry(retryBtn);
+          record('Map load issue', { stage, action, online: navigator.onLine !== false });
+        } else if (target.closest('#tenant-list button')) {
+          const snap = dirSearchSnapshot();
+          dirState.picked = true;
+          clearTimeout(dirState.timer);
+          uiDestSource = dirState.dialog === 'site' ? 'site_dialog' : dirState.dialog === 'fuel' ? 'fuel_dialog' : snap.used ? 'search' : 'directory';
+          uiRoamSource = snap.used ? 'search' : 'directory';
+          queuedRoamSource = 'deferred';
+          pendingDirSelect = { dialog: dirState.dialog, used: snap.used, bucket: snap.bucket, selType: 'destination' };
+          // A native click can run microtasks between capture and the
+          // button handler. Let link() flush after it sets the destination.
+          const pick = pendingDirSelect;
+          setTimeout(() => { if (pendingDirSelect === pick) flushDest(); }, 0);
+        } else if (event.isTrusted) {
+          if (target.closest('#open-directory')) uiDirSource = 'dock';
+          else if (target.closest('#more .find')) uiDirSource = 'more';
+          else if (target.closest('.card-actions button')) uiDirSource = 'card';
+          else if (target.closest('#pins button')) { uiDestSource = 'pin'; uiDirSource = 'pin'; }
+          else if (target.closest('#reset')) uiDestSource = 'reset';
+          else if (target.closest('#back')) uiDestSource = 'back';
+          else if (target.closest('#island')) uiDestSource = 'control';
+          else if (target.closest('#explore-pub')) uiDestSource = 'explore_button';
+          else if (target.closest('#shore-nav')) uiDestSource = 'shore_nav';
+          else if (target.closest('#fuel-nav')) uiDestSource = 'fuel_nav';
+          else if (target.closest('#leave-walk')) uiDestSource = 'exit_mode';
+          else if (target.closest('#spot-dismiss')) record('Map pin', { action: 'dismiss' });
+          else if (target.closest('#build-dismiss')) {
+            uiDestSource = 'exit_mode';
+            engage('preview');
+            record('Map preview', { action: 'dismiss', preview_kind: activePreviewKind || 'personal_world', source: 'user' });
+            activePreviewKind = undefined;
+          }
+          else if (target.closest('#ride')) {
+            uiRoamSource = 'dock';
+            queuedRoamSource = 'deferred';
+          }
+          else if (target.closest('#experience canvas')) uiDestSource = 'surface_tap';
+        }
+      }
+      if (!event.isTrusted) return;
+      const a = target?.closest?.('a[href]');
+      if (!a) return;
+      const rawHref = a.getAttribute('href') || '';
+      if (!rawHref || rawHref.startsWith('#')) return;
+      let surface = 'other';
+      if (a.closest('#tenants')) surface = 'directory';
+      else if (a.closest('.card-actions')) surface = 'place_card';
+      else if (a.closest('#help-panel')) surface = 'help';
+      else if (a.closest('#about')) surface = 'credits';
+      else if (location.pathname.startsWith('/about')) surface = 'about';
+      else if (location.pathname.startsWith('/contributors')) surface = 'contributors';
+      else if (location.pathname.startsWith('/make')) surface = 'make';
+
+      let category;
+      if (a.id === 'town-data' || a.hasAttribute('download')) {
+        category = 'data_download';
+      } else if (/^mailto:/i.test(rawHref)) {
+        category = 'contact';
+      } else {
+        const u = new URL(a.href, location.origin);
+        if (u.origin === location.origin) {
+          if (u.pathname === '/chat-agent-guide.md' || u.pathname === '/make.html') category = 'guide';
+          else if (/^\/(?:about|contributors)\/?$/.test(u.pathname) || (!isMap && u.pathname === '/')) category = 'project_page';
+        } else {
+          const host = u.hostname.toLowerCase();
+          if (surface === 'directory' || surface === 'place_card') category = 'business_website';
+          else if (host === 'catalog.boats' || host.endsWith('.catalog.boats')) category = 'boat_catalog';
+          else if (host === 'github.com' || host.endsWith('.github.com')) category = 'github';
+          else if (/(?:^|\.)(?:openstreetmap\.org|opendatacommons\.org|islandstrust\.bc\.ca|gov\.bc\.ca|crd\.ca)$/.test(host)) category = 'open_data';
+          else category = 'external';
+        }
+      }
+      if (!category) return;
+      if (isMap) engage('control');
+      record('Map outbound', { category, surface });
+    } catch { /* Never interrupt navigation. */ }
+  }, true);
+
+  if (!isMap) return;
+
+  const spotCard = document.querySelector('#spot-card');
+  const buildCard = document.querySelector('#build-card');
+  window.addEventListener('keydown', event => {
+    try {
+      if (!event.isTrusted) return;
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) uiDirSource = 'shortcut';
+      else if (event.key === 'Escape') {
+        if (event.defaultPrevented || document.querySelector('dialog[open], :popover-open')) return;
+        if (spotCard && !spotCard.hidden) record('Map pin', { action: 'dismiss' });
+        else if (buildCard && !buildCard.hidden) {
+          engage('preview');
+          record('Map preview', { action: 'dismiss', preview_kind: activePreviewKind || 'personal_world', source: 'user' });
+          activePreviewKind = undefined;
+        }
+        uiDestSource = 'exit_mode';
+      }
+    } catch {}
+  }, true);
+
+  document.querySelector('#shore-select')?.addEventListener('change', event => {
+    if (event.isTrusted) uiDestSource = 'shore_nav';
+  }, true);
+
+  // Debounced directory search result buckets and close-without-selection tracking.
+  searchInput?.addEventListener('input', event => {
+    try {
+      if (!event.isTrusted) return;
+      clearTimeout(dirState.timer);
+      if (searchInput.value.trim()) dirState.timer = setTimeout(emitDirSearch, 700);
+    } catch {}
+  });
+  searchInput?.addEventListener('keydown', event => {
+    try {
+      if (event.isTrusted && event.key === 'Enter' && !event.isComposing) emitDirSearch();
+    } catch {}
+  });
+  tenantsDialog?.addEventListener('close', () => {
+    try {
+      clearTimeout(dirState.timer);
+      dirState.open = false;
+      if (dirState.picked) return;
+      const { used, bucket } = dirSearchSnapshot();
+      const props = { action: 'close', dialog: dirState.dialog, used_search: used };
+      if (used) props.result_bucket = bucket;
+      record('Map directory', props);
+    } catch {}
+  });
+
+  // Trusted UI controls observed directly on the map shell (zero bundle overhead).
+  const root = document.querySelector('#experience');
+  const loadingEl = document.querySelector('#loading');
+  const more = document.querySelector('#more');
+  const lighting = document.querySelector('#more ui-segmented-control');
+  const tide = document.querySelector('#tide');
+  const orbit = document.querySelector('#orbit');
+  const scrollAction = document.querySelector('#scroll-action');
+  const north = document.querySelector('#north');
+  const walkPendingEl = document.querySelector('#walk-pending');
+  const buildErrorEl = document.querySelector('#build-error');
+  const buildErrorText = document.querySelector('#build-error-text');
+  const reviewDialog = document.querySelector('#build-submit-dialog');
+  const reviewLabel = document.querySelector('#review-label');
+  const reviewNote = document.querySelector('#review-note');
+  const reviewStatus = document.querySelector('#build-submit-status');
+  const seenSteps = new Set();
+
+  lighting?.addEventListener('valuechange', event => {
+    try {
+      if (!more?.matches?.(':popover-open')) return;
+      const val = String(event.detail?.value || '').toLowerCase();
+      if (val !== 'day' && val !== 'sunset' && val !== 'night') return;
+      engage('control');
+      record('Map control', { control: 'time_of_day', value: val });
+    } catch {}
+  });
+  tide?.addEventListener('change', event => {
+    try {
+      if (!event.isTrusted) return;
+      const n = Number(tide.value);
+      if (!Number.isFinite(n)) return;
+      const value = n < 34 ? 'low' : n < 67 ? 'mid' : 'high';
+      engage('control');
+      record('Map control', { control: 'tide', value });
+    } catch {}
+  });
+  orbit?.addEventListener('click', event => {
+    try {
+      if (!event.isTrusted) return;
+      setTimeout(() => {
+        const value = orbit.getAttribute('aria-pressed') === 'true' ? 'on' : 'off';
+        engage('control');
+        record('Map control', { control: 'orbit_mode', value });
+      });
+    } catch {}
+  });
+  scrollAction?.addEventListener('change', event => {
+    try {
+      if (!event.isTrusted) return;
+      const value = scrollAction.value;
+      if (value !== 'auto' && value !== 'pan' && value !== 'zoom') return;
+      engage('control');
+      record('Map control', { control: 'scroll_action', value });
+    } catch {}
+  });
+  north?.addEventListener('click', event => {
+    try {
+      if (!event.isTrusted) return;
+      engage('control');
+      record('Map control', { control: 'face_north' });
+    } catch {}
+  });
+  for (const [selector, value] of [['#more', 'more'], ['#help-panel', 'help'], ['#about', 'credits']]) {
+    document.querySelector(selector)?.addEventListener('toggle', event => {
+      try {
+        if (event.newState !== 'open') return;
+        engage('control');
+        record('Map control', { control: 'panel_open', value });
+      } catch {}
+    });
+  }
+  document.querySelector('#camera-steps')?.addEventListener('click', event => {
+    try {
+      if (!event.isTrusted) return;
+      const btn = event.target?.closest?.('button');
+      if (!btn || btn.id === 'north' || btn.id === 'orbit') return;
+      const value = btn.id === 'in' ? 'zoom_in' : btn.id === 'out' ? 'zoom_out' :
+        btn.closest('#pan-steps') ? 'pan' : btn.hasAttribute('data-step') ? 'look' : undefined;
+      if (!value || seenSteps.has(value)) return;
+      seenSteps.add(value);
+      engage('control');
+      record('Map control', { control: 'camera_step', value });
+    } catch {}
+  });
+
+  // First camera gesture on the canvas (drag > 6px, wheel, or arrow/+/- key) + pan_region attribution.
+  const canvas = root.querySelector('canvas');
+  if (canvas) {
+    let down;
+    const onWheel = event => {
+      if (!event.isTrusted) return;
+      uiDestSource = 'pan_region';
+      engage('camera');
+    };
+    const onKey = event => {
+      if (!event.isTrusted || !/^(?:Arrow|[\+\-=])/.test(event.key)) return;
+      uiDestSource = 'pan_region';
+      engage('camera');
+    };
+    const onDown = event => {
+      if (event.isTrusted && event.button === 0) down = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    };
+    const onMove = event => {
+      if (down && event.pointerId === down.id && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) {
+        uiDestSource = 'pan_region';
+        down = undefined;
+        engage('camera');
+      }
+    };
+    const onUp = event => { if (down && event.pointerId === down.id) down = undefined; };
+    canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    canvas.addEventListener('keydown', onKey, true);
+    canvas.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+    window.addEventListener('pointermove', onMove, { capture: true, passive: true });
+    window.addEventListener('pointerup', onUp, { capture: true, passive: true });
+    window.addEventListener('pointercancel', onUp, { capture: true, passive: true });
+  }
+
+  // Observe the map's own performance marks and canvas handoff. Match
+  // gpu/preference.ts: WebGL is the default unless WebGPU is explicitly requested.
+  const params = new URLSearchParams(location.search);
+  const forceGPU = params.has('webgpu') || params.get('water') === 'webgpu';
+  const forceGL = params.has('webgl') || params.get('water') === 'webgl';
+  const webgpuSupported = !!navigator.gpu;
+  const requestedGPU = forceGPU && !forceGL;
+
+  let interactive = false, detailed = false, pictured = false, lastRenderer, timer;
+  const reported = new Set();
+
+  function throughputSample(at, after = 0) {
+    let bestNet, bestCached, sawFast = false;
+    for (const r of performance.getEntriesByType('resource')) {
+      if (!r.name.startsWith(location.origin + '/assets/') || r.responseEnd > at || r.responseEnd <= after) continue;
+      if (r.responseStatus && r.responseStatus !== 200 && r.responseStatus !== 304) continue;
+      const size = r.encodedBodySize || r.decodedBodySize || 0;
+      if (size < 65536) continue;
+      const isSw = r.workerStart > 0;
+      const isReval = r.responseStatus === 304 || (r.transferSize > 0 && r.transferSize <= 300);
+      const isCache = r.deliveryType === 'cache' || (!isSw && r.transferSize === 0 && size >= 65536);
+      if (!isSw && !isReval && !isCache && r.transferSize > 300 && r.encodedBodySize >= 65536 &&
+          r.responseStart > 0 && r.responseEnd > r.responseStart) {
+        const ms = r.responseEnd - r.responseStart;
+        if (ms < 10) sawFast = true;
+        else if (!bestNet || r.encodedBodySize > bestNet.encodedBodySize) bestNet = r;
+      } else {
+        const kind = isSw ? 'service_worker' : isReval ? 'revalidated' : isCache ? 'cache' : undefined;
+        if (kind && (!bestCached || size > bestCached.size)) bestCached = { kind, size };
+      }
+    }
+    if (bestNet) {
+      const ms = bestNet.responseEnd - bestNet.responseStart;
+      const mbps = bestNet.encodedBodySize * 8 / (ms * 1000);
+      return {
+        download_sample: 'map_asset',
+        download_mbps_band: mbps < 1 ? 'under_1' : mbps < 5 ? '1_to_5' :
+          mbps < 10 ? '5_to_10' : mbps < 25 ? '10_to_25' : mbps < 50 ? '25_to_50' :
+          mbps < 100 ? '50_to_100' : '100_plus',
+      };
+    }
+    if (sawFast) return { download_sample: 'too_fast' };
+    if (bestCached) return { download_sample: bestCached.kind };
+    return { download_sample: 'unmeasured' };
+  }
+
+  function reportRenderer(renderer, reason) {
+    clearTimeout(timer);
+    timer = undefined;
+    lastRenderer = renderer;
+    if (reported.has(reason)) return;
+    reported.add(reason);
+    record('Map renderer', {
+      renderer,
+      renderer_reason: reason,
+      webgpu_supported: webgpuSupported,
+      gpu_requested: requestedGPU,
+    });
+  }
+
+  onGpuUnavailable = () => {
+    if (requestedGPU && webgpuSupported && !lastRenderer) reportRenderer('webgl', 'gpu_unavailable');
+  };
+
+  function inspectRenderer() {
+    if (!interactive) return;
+    const layer = root.querySelector('canvas[data-webgpu]');
+    if (layer && !layer.hidden) {
+      reportRenderer('webgpu', 'active');
+    } else if (forceGL) {
+      reportRenderer('webgl', 'forced');
+    } else if (!forceGPU) {
+      reportRenderer('webgl', 'default');
+    } else if (!webgpuSupported) {
+      reportRenderer('webgl', 'no_webgpu_api');
+    } else if (lastRenderer === 'webgpu') {
+      reportRenderer('webgl', layer ? 'detail_fallback' : 'gpu_lost_or_error');
+    } else if (detailed && !lastRenderer && timer === undefined) {
+      timer = setTimeout(() => {
+        if (root.querySelector('canvas[data-webgpu]:not([hidden])')) inspectRenderer();
+        else reportRenderer('webgl', 'still_webgl_after_15s');
+      }, 15000);
+    }
+  }
+
+  function handleMarks(entries) {
+    for (const mark of entries) {
+      if (mark.name === 'harbour-interactive' && !interactive) {
+        interactive = true;
+        interactiveAt = mark.startTime;
+        const openingMode = entry.opening_mode || (document.documentElement.classList.contains('opening-map') ? 'aerial' : 'detailed');
+        const props = {
+          interactive_ms: Math.round(mark.startTime / 100) * 100,
+          ...throughputSample(mark.startTime, 0),
+          opening_mode: openingMode,
+          entry_mode: entry.entry_mode || 'default',
+          entry_link_type: entry.entry_link_type || 'none',
+          constrained_network: isConstrained(),
+          reduced_motion: reducedMotion(),
+          viewport_class: viewportClass(),
+          input_mode: inputMode(),
+        };
+        if (entry.entry_destination) props.entry_destination = entry.entry_destination;
+        record('Map load', props);
+      } else if (mark.name === 'harbour-picture' && !pictured) {
+        pictured = true;
+        const props = {
+          stage: 'picture',
+          elapsed_ms: Math.round(mark.startTime / 100) * 100,
+          opening_mode: entry.opening_mode || 'aerial',
+        };
+        if (interactiveAt !== undefined) {
+          props.since_interactive_ms = Math.max(0, Math.round((mark.startTime - interactiveAt) / 100) * 100);
+        }
+        record('Map load stage', props);
+      } else if (mark.name === 'harbour-detail' && !detailed) {
+        detailed = true;
+        const openingMode = entry.opening_mode || (interactiveAt !== undefined && mark.startTime > interactiveAt + 50 ? 'aerial' : 'detailed');
+        const props = {
+          stage: 'detail',
+          elapsed_ms: Math.round(mark.startTime / 100) * 100,
+          opening_mode: openingMode,
+        };
+        if (interactiveAt !== undefined) {
+          props.since_interactive_ms = Math.max(0, Math.round((mark.startTime - interactiveAt) / 100) * 100);
+        }
+        if (openingMode === 'aerial' && interactiveAt !== undefined) {
+          Object.assign(props, throughputSample(mark.startTime, interactiveAt));
+        }
+        record('Map load stage', props);
+      }
+    }
+    inspectRenderer();
+  }
+
+  // Observe renderer canvases and semantic UI state transitions (dialogs, errors, retries, queued roam).
+  let lastBuildError = '';
+  let walkQueued = false;
+  let reviewOpen = false;
+  function handleDomChanges(changes) {
+    try {
+      let checkGpu = false;
+      for (const change of changes) {
+        if (change.target === root || change.target.matches?.('canvas[data-webgpu]')) checkGpu = true;
+        for (const node of change.addedNodes || []) {
+          if (node.id === 'retry-detail') {
+            const [stage] = classifyRetry(node);
+            record('Map load issue', { stage, action: 'failed', online: navigator.onLine !== false });
+          }
+        }
+      }
+      if (checkGpu) inspectRenderer();
+
+      if (tenantsDialog) {
+        const isOpen = tenantsDialog.hasAttribute('open');
+        if (isOpen && !dirState.open) {
+          dirState.open = true;
+          dirState.picked = false;
+          dirState.lastSearchKey = '';
+          clearTimeout(dirState.timer);
+          const heading = (buildingName?.textContent || '').trim();
+          dirState.dialog = heading === 'Places' ? 'places' : heading === 'Fuel Dock' ? 'fuel' : 'site';
+          engage('directory');
+          record('Map directory', { action: 'open', dialog: dirState.dialog, source: uiDirSource });
+        } else if (!isOpen) {
+          dirState.open = false;
+        }
+      }
+
+      if (reviewDialog) {
+        const isOpen = reviewDialog.hasAttribute('open');
+        if (isOpen && !reviewOpen) {
+          reviewOpen = true;
+          lastReviewOutcome = '';
+          activeReviewKind = (reviewLabel?.textContent || '').includes('change') ? 'correction' : 'proposal';
+          const prefilled = !!(reviewNote && reviewNote.value.trim());
+          if (!prefilled) engage('control');
+          record('Map review', { action: 'open', review_kind: activeReviewKind, prefilled });
+        } else if (!isOpen) {
+          reviewOpen = false;
+        }
+        if (reviewOpen && reviewStatus) {
+          const txt = reviewStatus.textContent || '';
+          const outcome = txt.startsWith('Received') ? 'submitted' : txt.startsWith('Couldn') ? 'failed' : '';
+          if (!outcome) lastReviewOutcome = '';
+        if (outcome && outcome !== lastReviewOutcome) {
+            lastReviewOutcome = outcome;
+            engage('control');
+            record('Map review', { action: outcome, review_kind: activeReviewKind });
+          }
+        }
+      }
+
+      if (walkPendingEl) {
+        const queued = !walkPendingEl.hidden;
+        if (queued && !walkQueued) {
+          walkQueued = true;
+          const mode = (walkPendingEl.textContent || '').toLowerCase().includes('ride') ? 'ride' : 'walk';
+          const src = linkCtx || (queuedRoamSource === 'deferred' ? uiRoamSource : queuedRoamSource);
+          queuedRoamSource = src;
+          if (src !== 'entry_link' && src !== 'hash_change') engage(mode);
+          record('Map roam', { action: 'queued', mode, source: src });
+        } else if (!queued) {
+          walkQueued = false;
+        }
+      }
+
+      if (buildErrorEl && buildErrorText) {
+        const msg = buildErrorEl.hidden ? '' : (buildErrorText.textContent || '');
+        if (msg && msg !== lastBuildError) {
+          lastBuildError = msg;
+          if (msg.startsWith('Wait for the map')) {
+            engage('pin');
+            record('Map pin', { action: 'loading' });
+          } else if (msg === 'Tap land or water.') {
+            engage('pin');
+            record('Map pin', { action: 'miss' });
+          } else if (msg.startsWith('Ride couldn')) {
+            record('Map load issue', { stage: 'ride', action: 'failed', online: navigator.onLine !== false });
+          } else if (msg.includes('full map link')) {
+            if (linkCtx === 'entry_link') { entry.entry_mode = 'invalid_link'; entry.entry_link_type = 'invalid_link'; }
+            record('Map preview', { action: 'invalid', preview_kind: 'personal_world', source: linkCtx || 'user' });
+          } else if (msg.includes('storefront')) {
+            if (linkCtx === 'entry_link') { entry.entry_mode = 'invalid_link'; entry.entry_link_type = 'invalid_link'; }
+            record('Map preview', { action: 'invalid', preview_kind: 'storefront_build', source: linkCtx || 'user' });
+          }
+        } else if (!msg) {
+          lastBuildError = '';
+        }
+      }
+    } catch {}
+  }
+
+  const domObserver = new MutationObserver(handleDomChanges);
+  domObserver.observe(root, { childList: true, attributes: true, attributeFilter: ['hidden', 'open'], subtree: true, characterData: true });
+  if (loadingEl) domObserver.observe(loadingEl, { childList: true });
+
+  if (window.PerformanceObserver) {
+    try {
+      const observer = new PerformanceObserver(list => handleMarks(list.getEntries()));
+      observer.observe({ entryTypes: ['mark'] });
+    } catch {}
+  }
+  handleMarks(performance.getEntriesByType('mark'));
+})();
+</script>
