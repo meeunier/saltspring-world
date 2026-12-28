@@ -640,8 +640,10 @@ test('Map renderer distinguishes default WebGL from explicit ?webgpu and fallbac
   hActive.triggerMutation([{ target: gpuCanvas, addedNodes: [] }]);
   gpuCanvas.hidden = true;
   hActive.triggerMutation([{ target: gpuCanvas, addedNodes: [] }]);
+  hActive.elements.experience.children = hActive.elements.experience.children.filter(c => c !== gpuCanvas);
+  hActive.triggerMutation();
   const renderers = hActive.rawCaptures.filter((c) => c.event === 'Map renderer').map((c) => [c.properties.renderer, c.properties.renderer_reason]);
-  assert.deepEqual(renderers, [['webgpu', 'active'], ['webgl', 'webgpu_layer_hidden']]);
+  assert.deepEqual(renderers, [['webgpu', 'active'], ['webgl', 'webgpu_layer_hidden'], ['webgl', 'gpu_lost_or_error']]);
 });
 
 test('Destinations suppress intermediate harbour resets, reject raw hashes, and track first engagement once', async () => {
@@ -792,7 +794,7 @@ test('Analytics failures never throw out of usage helper or footer handlers', ()
   });
 });
 
-test('Entry mode & shared link classification works before interaction and handles invalid destination override', () => {
+test('Entry mode & shared link classification works before interaction and handles invalid destination override', async () => {
   const cases = [
     ['https://saltspring.world/', 'default', 'none'],
     ['https://saltspring.world/#fulford', 'destination', 'destination'],
@@ -824,6 +826,28 @@ test('Entry mode & shared link classification works before interaction and handl
   assert.equal(load.properties.entry_mode, 'invalid_link');
   assert.equal(load.properties.entry_link_type, 'invalid_link');
   assert.equal(load.properties.entry_destination, undefined);
+
+  const preview = createHarness({ url: 'https://saltspring.world/#build?s=tree-house-cafe' });
+  preview.loadPostHog();
+  const send = preview.window.__ssw;
+  const openBuild = () => {
+    send(['l', 1]);
+    send(['c']);
+    send(['w', 1, 'tree-house-cafe']);
+  };
+  openBuild();
+  send(['i', 0]);
+  await preview.flushMicrotasks();
+  openBuild(); // Reposition the same preview when scene detail arrives.
+  await preview.flushMicrotasks();
+  send(['l', 0]);
+  send(['d', '']);
+  await preview.flushMicrotasks(); // The error dialog appears after destination processing.
+  preview.elements.buildError.hidden = false;
+  preview.elements.buildErrorText.textContent = 'Ask your chat to resend the full map link.';
+  preview.triggerMutation();
+  assert.deepEqual(preview.rawCaptures.filter(e => e.event === 'Map preview').map(e => [e.properties.action, e.properties.source]),
+    [['open', 'entry_link'], ['invalid', 'hash_change']]);
 });
 
 test('Load issues, retry clicks, directory close/easter-egg, and canvas camera engagement work cleanly', () => {
@@ -899,8 +923,21 @@ test('Scene taps and camera gestures replace a previous search source before the
   await select('island');
   pins.dispatch('wheel');
   await select('harbour');
+  h.fireDocClick(new FakeElement('button', { parent: tenantList }));
+  await select('marina');
+  canvas.dispatch('gesturechange');
+  await select('island');
   assert.deepEqual(h.rawCaptures.filter(e => e.event === 'Map destination').map(e => e.properties.source),
-    ['search', 'surface_tap', 'control', 'pan_region']);
+    ['search', 'surface_tap', 'control', 'pan_region', 'search', 'pan_region']);
+
+  // Double-tap zoom can switch regions without any pointer movement.
+  const zoom = createHarness();
+  zoom.loadPostHog();
+  zoom.elements.canvas.dispatch('pointerdown', { button: 0, pointerId: 1 });
+  zoom.window.__ssw(['d', 'island', 0]);
+  await zoom.flushMicrotasks();
+  assert.equal(zoom.rawCaptures.find(e => e.event === 'Map destination').properties.source, 'pan_region');
+  assert.equal(zoom.rawCaptures.find(e => e.event === 'Map engagement').properties.action, 'camera');
 });
 
 test('Starting Ride while walking preserves the last Walk vehicle and area until exit', () => {

@@ -235,8 +235,15 @@
     }
     if (!next || next.destination === lastDest) return;
     lastDest = next.destination;
-    const source = next.source === 'surface_tap' && next.destination === 'hastings-george' ? 'cat_tap' : next.source;
-    if (source !== 'entry_link' && source !== 'hash_change') {
+    let source = next.source;
+    if (source === 'surface_tap') {
+      // Zoom shortcuts can change the region without a drag. Scene taps
+      // select individual stops, never one of these three regions.
+      if (['island', 'harbour', 'fulford'].includes(next.destination)) source = 'pan_region';
+      if (next.destination === 'hastings-george') source = 'cat_tap';
+    }
+    if (source === 'pan_region') engage('camera');
+    else if (source !== 'entry_link' && source !== 'hash_change') {
       engage(['ride', 'walk'].includes(next.destination) ? next.destination : 'destination');
     }
     record('Map destination', {
@@ -799,7 +806,7 @@
   const canvas = root.querySelector('canvas');
   if (canvas) {
     let down;
-    const onWheel = event => {
+    const onCameraGesture = event => {
       if (!event.isTrusted) return;
       uiDestSource = 'pan_region';
       engage('camera');
@@ -824,7 +831,8 @@
     };
     const onUp = event => { if (down && event.pointerId === down.id) down = undefined; };
     for (const surface of [canvas, document.querySelector('#pins')]) {
-      surface?.addEventListener('wheel', onWheel, { capture: true, passive: true });
+      for (const type of ['wheel', 'gesturechange'])
+        surface?.addEventListener(type, onCameraGesture, { capture: true, passive: true });
       surface?.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     }
     canvas.addEventListener('keydown', onKey, true);
@@ -908,8 +916,11 @@
       reportRenderer('webgl', 'default');
     } else if (!webgpuSupported) {
       reportRenderer('webgl', 'no_webgpu_api');
+    } else if (!layer && reported.has('active')) {
+      // Device loss can remove the layer while a transition has it hidden.
+      reportRenderer('webgl', 'gpu_lost_or_error');
     } else if (lastRenderer === 'webgpu') {
-      reportRenderer('webgl', layer ? 'webgpu_layer_hidden' : 'gpu_lost_or_error');
+      reportRenderer('webgl', 'webgpu_layer_hidden');
     } else if (detailed && !lastRenderer && timer === undefined) {
       timer = setTimeout(() => {
         if (root.querySelector('canvas[data-webgpu]:not([hidden])')) inspectRenderer();
