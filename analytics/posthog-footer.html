@@ -33,7 +33,7 @@
     '$session_entry_referring_domain',
   ]);
 
-  const FORBIDDEN_KEY = /^(?:\$set|\$set_once|\$groups|\$elements|\$elements_chain|\$exception.*|\$sdk_debug_.*|\$raw_user_agent|\$initial_.*|\$client_session_props|ph_keyword|utm_.*|gclid|fbclid|msclkid|dclid|gbraid|wbraid|twclid|ttclid|igshid|mc_cid|mc_eid|gad_source|epik|li_fat_id|sccid|qclid|rdt_cid|irclid|_kx|_gl|_hsenc|_hsmi)$/i;
+  const FORBIDDEN_KEY = /^(?:\$ip|\$geoip_.*|\$set|\$set_once|\$groups|\$elements|\$elements_chain|\$exception.*|\$sdk_debug_.*|\$raw_user_agent|\$initial_.*|\$client_session_props|ph_keyword|utm_.*|gclid|fbclid|msclkid|dclid|gbraid|wbraid|twclid|ttclid|igshid|mc_cid|mc_eid|gad_source|epik|li_fat_id|sccid|qclid|rdt_cid|irclid|_kx|_gl|_hsenc|_hsmi)$/i;
   const STOP_KEY = /^(?:place\/)?[a-z0-9-]{1,100}$/;
   const SENSITIVE_HASH = /#(?:spot|view|world|build)\?|[?&]correction=/i;
 
@@ -45,7 +45,7 @@
   const AREAS = new Set(['ganges', 'road', 'fulford', 'harbour']);
   const ABILITIES = ['sound', 'view_toggle', 'wheelie', 'rescue'];
   const TRANSITIONS = ['road', 'jump', 'vessel'];
-  const PIN_SURFACES = ['land', 'water', 'vessel', 'storefront'];
+  const PIN_SURFACES = ['land', 'water_or_dock', 'vessel', 'storefront'];
   const SHARE_OUTCOMES = new Set(['shared', 'copied', 'cancelled', 'fallback']);
   const WORLD_TYPES = new Set(['build', 'place', 'swans', 'mixed']);
   const ISSUE_STAGES = ['opening', 'detail', 'fulford', 'road', 'ride', 'vehicle', 'entry_link'];
@@ -187,6 +187,7 @@
   const seenAbilities = new Set();
   let roamStartedAt = 0;
   let roamMode = 'walk';
+  let pendingRide;
   let roamVehicle = 'foot';
   let roamArea = 'ganges';
   let activePreviewKind;
@@ -199,6 +200,8 @@
   let pendingDest;
   let destScheduled = false;
   let linkCtx;
+  let lastLinkSource;
+  let remounting = false;
   let entryLinkHandled = false;
   let uiDestSource = 'control';
   let uiDirSource = 'dock';
@@ -213,6 +216,7 @@
     pendingDest = undefined;
     pendingDirSelect = undefined;
     linkCtx = undefined;
+    remounting = false;
     if (dirPick) {
       const props = {
         action: 'select',
@@ -277,12 +281,20 @@
       if (!Array.isArray(tuple) || !tuple.length) return;
       const [code, a, b, c, d] = tuple;
       if (code === 'l') {
-        linkCtx = a === 1 ? 'entry_link' : 'hash_change';
+        // Refining an aerial view replays fromLink(true) to place the
+        // current preview or pin on the full scene, without a new visit.
+        remounting = a === 1 && entry.opening_mode !== undefined;
+        if (remounting) {
+          scheduleDestFlush();
+          return;
+        }
+        lastLinkSource = linkCtx = a === 1 ? 'entry_link' : 'hash_change';
         if (a === 1) entryLinkHandled = false;
         queuedRoamSource = 'deferred';
         scheduleDestFlush();
         return;
       }
+      if (remounting && (code === 'w' || code === 'p')) return;
       if (code === 'i') {
         if (a === 0 || a === 1) entry.opening_mode = a === 0 ? 'aerial' : 'detailed';
         const initHash = location.hash.slice(1).toLowerCase();
@@ -350,6 +362,9 @@
           if (mode === 'walk') {
             roamVehicle = 'foot';
             roamArea = 'ganges';
+          } else if (pendingRide) {
+            ({ vehicle: roamVehicle, area: roamArea } = pendingRide);
+            pendingRide = undefined;
           }
           if (enterSource !== 'entry_link' && enterSource !== 'hash_change') engage(mode);
           record('Map roam', { action: 'enter', mode, vehicle: roamVehicle, area: roamArea, source: enterSource });
@@ -399,11 +414,15 @@
           const vehicle = pickSet(VEHICLES, b);
           const area = pickSet(AREAS, c);
           if (!vehicle || !area) return;
-          roamVehicle = vehicle;
-          roamArea = area;
-          if (!d) return;
+          // Ride prepares the new vehicle before Walk reports its exit.
+          if (d === 0) {
+            pendingRide = { vehicle, area };
+            return;
+          }
           const source = ROAM_SOURCES[d];
           if (!source) return;
+          roamVehicle = vehicle;
+          roamArea = area;
           engage('ride');
           record('Map roam', { action: 'vehicle', mode: 'ride', vehicle, area, source });
           return;
@@ -523,6 +542,10 @@
           const props = event.properties;
           if (props && typeof props === 'object') {
             scrubObject(props, 0, new WeakSet());
+            // Use the unspecified address in event data and opt out of
+            // GeoIP enrichment. Project-level IP retention is separate.
+            props.$ip = '0.0.0.0';
+            props.$geoip_disable = true;
             if (event.event === '$pageview' && isMap) {
               if (!props.entry_mode) props.entry_mode = entry.entry_mode || 'default';
               if (!props.entry_link_type) props.entry_link_type = entry.entry_link_type || 'none';
@@ -594,7 +617,7 @@
             uiRoamSource = 'dock';
             queuedRoamSource = 'deferred';
           }
-          else if (target.closest('#experience canvas')) uiDestSource = 'surface_tap';
+          else if (target.closest('#camera-steps button')) uiDestSource = 'control';
         }
       }
       if (!event.isTrusted) return;
@@ -787,7 +810,10 @@
       engage('camera');
     };
     const onDown = event => {
-      if (event.isTrusted && event.button === 0) down = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if (!event.isTrusted || event.button !== 0) return;
+      // The scene selects shops on pointerup, before the browser sends click.
+      uiDestSource = down ? 'pan_region' : 'surface_tap';
+      down = { id: event.pointerId, x: event.clientX, y: event.clientY };
     };
     const onMove = event => {
       if (down && event.pointerId === down.id && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) {
@@ -797,9 +823,11 @@
       }
     };
     const onUp = event => { if (down && event.pointerId === down.id) down = undefined; };
-    canvas.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    for (const surface of [canvas, document.querySelector('#pins')]) {
+      surface?.addEventListener('wheel', onWheel, { capture: true, passive: true });
+      surface?.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+    }
     canvas.addEventListener('keydown', onKey, true);
-    canvas.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     window.addEventListener('pointermove', onMove, { capture: true, passive: true });
     window.addEventListener('pointerup', onUp, { capture: true, passive: true });
     window.addEventListener('pointercancel', onUp, { capture: true, passive: true });
@@ -881,7 +909,7 @@
     } else if (!webgpuSupported) {
       reportRenderer('webgl', 'no_webgpu_api');
     } else if (lastRenderer === 'webgpu') {
-      reportRenderer('webgl', layer ? 'detail_fallback' : 'gpu_lost_or_error');
+      reportRenderer('webgl', layer ? 'webgpu_layer_hidden' : 'gpu_lost_or_error');
     } else if (detailed && !lastRenderer && timer === undefined) {
       timer = setTimeout(() => {
         if (root.querySelector('canvas[data-webgpu]:not([hidden])')) inspectRenderer();
@@ -1025,11 +1053,9 @@
           } else if (msg.startsWith('Ride couldn')) {
             record('Map load issue', { stage: 'ride', action: 'failed', online: navigator.onLine !== false });
           } else if (msg.includes('full map link')) {
-            if (linkCtx === 'entry_link') { entry.entry_mode = 'invalid_link'; entry.entry_link_type = 'invalid_link'; }
-            record('Map preview', { action: 'invalid', preview_kind: 'personal_world', source: linkCtx || 'user' });
+            record('Map preview', { action: 'invalid', preview_kind: 'personal_world', source: lastLinkSource || 'user' });
           } else if (msg.includes('storefront')) {
-            if (linkCtx === 'entry_link') { entry.entry_mode = 'invalid_link'; entry.entry_link_type = 'invalid_link'; }
-            record('Map preview', { action: 'invalid', preview_kind: 'storefront_build', source: linkCtx || 'user' });
+            record('Map preview', { action: 'invalid', preview_kind: 'storefront_build', source: lastLinkSource || 'user' });
           }
         } else if (!msg) {
           lastBuildError = '';

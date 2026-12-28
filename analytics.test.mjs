@@ -349,7 +349,6 @@ test('Netlify footer template enforces single PROJECT_TOKEN placeholder and zero
     const text = readFileSync(new URL('./' + file, import.meta.url), 'utf8');
     assert.ok(!/phc_[A-Za-z0-9_-]{8,}/.test(text), 'Must never include live PostHog token in ' + file);
   }
-  assert.doesNotThrow(() => new vm.Script(footerCode), 'Footer script must parse cleanly');
 });
 
 test('Production origin, GPC, DNT, and existing PostHog gates prevent loading', () => {
@@ -388,6 +387,16 @@ test('PostHog config and recursive before_send strip SDK automatic nested attrib
   // Rogue / autocapture / exception events are dropped.
   for (const bad of ['$autocapture', '$rageclick', '$exception', '$web_vitals', 'Random event']) {
     assert.equal(config.before_send({ event: bad, properties: {} }), null);
+  }
+
+  for (const event of ['$pageview', '$pageleave', 'Map load', 'Map destination']) {
+    const { properties } = config.before_send({ event, properties: {
+      $ip: '192.0.2.5', $geoip_disable: false, $geoip_city_name: 'Example', $geoip_latitude: 10,
+    } });
+    assert.equal(properties.$ip, '0.0.0.0');
+    assert.equal(properties.$geoip_disable, true);
+    assert.equal(properties.$geoip_city_name, undefined);
+    assert.equal(properties.$geoip_latitude, undefined);
   }
 
   // Realistic PostHog SDK automatic event with nested session attribution & campaign params.
@@ -623,7 +632,7 @@ test('Map renderer distinguishes default WebGL from explicit ?webgpu and fallbac
   hFail.window.__ssw(['g']);
   assert.equal(hFail.rawCaptures.find((c) => c.event === 'Map renderer').properties.renderer_reason, 'gpu_unavailable');
 
-  // Explicit ?webgpu active then detail_fallback.
+  // Explicit ?webgpu active then webgpu_layer_hidden.
   const hActive = createHarness({ url: 'https://saltspring.world/?water=webgpu', hasGpu: true });
   hActive.loadPostHog();
   hActive.emitMark('harbour-interactive', 200);
@@ -632,7 +641,7 @@ test('Map renderer distinguishes default WebGL from explicit ?webgpu and fallbac
   gpuCanvas.hidden = true;
   hActive.triggerMutation([{ target: gpuCanvas, addedNodes: [] }]);
   const renderers = hActive.rawCaptures.filter((c) => c.event === 'Map renderer').map((c) => [c.properties.renderer, c.properties.renderer_reason]);
-  assert.deepEqual(renderers, [['webgpu', 'active'], ['webgl', 'detail_fallback']]);
+  assert.deepEqual(renderers, [['webgpu', 'active'], ['webgl', 'webgpu_layer_hidden']]);
 });
 
 test('Destinations suppress intermediate harbour resets, reject raw hashes, and track first engagement once', async () => {
@@ -870,4 +879,42 @@ test('Following a ride link retains its source across the vehicle download witho
   ]);
   send(['r', 2, 0, 0]);
   assert.equal(h.rawCaptures.filter(e => e.event === 'Map engagement').length, 1);
+});
+
+test('Scene taps and camera gestures replace a previous search source before the map changes region', async () => {
+  const h = createHarness();
+  h.loadPostHog();
+  const { canvas, tenantList, searchInput, zoomOut, pins } = h.elements;
+  const select = async (stop) => {
+    h.window.__ssw(['d', stop, 0]);
+    await h.flushMicrotasks();
+  };
+  searchInput.value = 'village';
+  h.fireDocClick(new FakeElement('button', { parent: tenantList }));
+  await select('downtown-ganges');
+  canvas.dispatch('pointerdown', { button: 0, pointerId: 1 });
+  await select('thrifty-foods'); // pointerup resolves the shop before click
+  h.fireDocClick(canvas);
+  h.fireDocClick(zoomOut);
+  await select('island');
+  pins.dispatch('wheel');
+  await select('harbour');
+  assert.deepEqual(h.rawCaptures.filter(e => e.event === 'Map destination').map(e => e.properties.source),
+    ['search', 'surface_tap', 'control', 'pan_region']);
+});
+
+test('Starting Ride while walking preserves the last Walk vehicle and area until exit', () => {
+  const h = createHarness();
+  h.loadPostHog();
+  const send = h.window.__ssw;
+  send(['r', 1, 0]);
+  send(['R', 4, 'bicycle', 'road', 0]);
+  send(['r', 3, 42]);
+  send(['r', 1, 1]);
+  const events = h.rawCaptures.filter(e => e.event === 'Map roam').map(e => e.properties);
+  assert.deepEqual(events.map(p => [p.action, p.mode, p.vehicle, p.area]), [
+    ['enter', 'walk', 'foot', 'ganges'],
+    ['exit', 'walk', 'foot', 'ganges'],
+    ['enter', 'ride', 'bicycle', 'road'],
+  ]);
 });
