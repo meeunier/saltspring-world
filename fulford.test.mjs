@@ -379,6 +379,33 @@ test('the scanned boulders cover the shore in fulford.glb and stay off the land'
   }
 });
 
+test('everything along Morningside Road stays off the pavement and out of the harbour', async () => {
+  await MeshoptDecoder.ready;
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const shore = await io.read('fulford/morningside.glb');
+  // The centre line and half width from coast.py.
+  const road = [[65, 100], [85, 117], [106, 134], [127, 151], [135, 156], [156, 169], [195, 190]];
+  const fromRoad = (x, z) => Math.min(...road.slice(1).map(([c, d], i) => {
+    const [a, b] = road[i], u = c - a, v = d - b, t = Math.min(1, Math.max(0, ((x - a) * u + (z - b) * v) / (u * u + v * v)));
+    return Math.hypot(x - a - t * u, z - b - t * v);
+  })) - 3.25;
+  let count = 0;
+  for (const node of shore.getRoot().listNodes()) {
+    const poses = node.getExtension('EXT_mesh_gpu_instancing')?.getAttribute('TRANSLATION');
+    for (let i = 0; i < (poses?.getCount() ?? 0); i++) {
+      const [x, y, z] = poses.getElement(i, []);
+      count++;
+      assert.ok(fromRoad(x, z) > 0.15, `${node.getName()} on the road at ${x}, ${z}`);
+      if (/weed|log|drift/.test(node.getName())) continue;
+      const hill = 3 + Math.max(0, x - 144) * 0.27;
+      assert.ok(y > hill - 0.6 && y < hill + 3.2, `${node.getName()} off the ground at ${x}, ${y}, ${z}`);
+    }
+  }
+  assert.ok(count > 5000);
+});
+
 test('the Mercantile stop keeps the full porch fascia in frame on portrait phones', () => {
   const { position, target, fov } = getFulfordStop('mercantile');
   // Outer corners of the 13.2 m flashing in shops.py, in the store's local frame.

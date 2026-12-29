@@ -54,6 +54,21 @@ Namaqualand Boulder 06 by Greg Zaal and Jenelle van Heerden, Poly Haven, CC0 1.0
 https://polyhaven.com/a/namaqualand_boulder_06
 https://creativecommons.org/publicdomain/zero/1.0/
 Reduced, regraded to one grey-brown and packed as WebP for the Fulford harbour bank.`);
+notices.push(`Dead Tree Trunk by Rob Tuytel, Poly Haven, CC0 1.0
+https://polyhaven.com/a/dead_tree_trunk
+Dead Tree Trunk 02 by Jenelle van Heerden and Rico Cilliers, Poly Haven, CC0 1.0
+https://polyhaven.com/a/dead_tree_trunk_02
+Dry Branches Medium 01, Shrub 04 and Shrub Sorrel 01 by Rico Cilliers, Poly Haven, CC0 1.0
+https://polyhaven.com/a/dry_branches_medium_01
+https://polyhaven.com/a/shrub_04
+https://polyhaven.com/a/shrub_sorrel_01
+Tree Stump 01 and Bark Brown 02 by Rob Tuytel, Poly Haven, CC0 1.0
+https://polyhaven.com/a/tree_stump_01
+https://polyhaven.com/a/bark_brown_02
+Rock Moss Set 02 by Kless Gyzen, Poly Haven, CC0 1.0
+https://polyhaven.com/a/rock_moss_set_02
+https://creativecommons.org/publicdomain/zero/1.0/
+Reduced, regraded, rearranged and packed as WebP for the shore along Morningside Road.`);
 notices.push(`Fulford-Ganges Road centerline (island/fulford-ganges-osm.json)
 Map data © OpenStreetMap contributors, Open Database License (ODbL 1.0)
 https://www.openstreetmap.org/copyright
