@@ -8,9 +8,10 @@ import { car, parking, type VehiclePlacement } from '../downtown/car';
 import { Model } from '../model';
 import { plantHarbour } from './grove';
 import { loadBank } from './bank';
+import { loadMorningside } from './morningside';
 import { moorSailboat } from './sailboat';
 
-export async function loadFulford(refresh: () => void, ground: (x: number, z: number) => number) {
+export async function loadFulford(refresh: () => void, ground: (x: number, z: number) => number, blades: boolean) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene: village } = await loader.loadAsync(new URL('./fulford.glb', import.meta.url).href);
   village.position.set(east, 0, south);
@@ -43,6 +44,7 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
   let asked = false;
   // So do the scanned stones and planting on the harbour bank.
   let bank: Awaited<ReturnType<typeof loadBank>> | undefined;
+  let shore: Awaited<ReturnType<typeof loadMorningside>> | undefined;
   let sailboat: T.Group | undefined;
   async function fittings() {
     asked = true;
@@ -70,13 +72,17 @@ export async function loadFulford(refresh: () => void, ground: (x: number, z: nu
         grove(local);
         cars(eye);
         bank?.(local, level);
+        shore?.(local);
         if (sailboat) sailboat.position.y = level;
         if (!asked && local.length() < 420) {
           fittings();
           moorSailboat().then((boat) => { village.add(sailboat = boat); refresh(); },
             (error) => console.warn('Fulford sailboat did not load', error));
-          loadBank(loader, village, refresh).then((update) => { bank = update; refresh(); },
-            (error) => console.warn('Fulford bank did not load', error));
+          loadBank(loader, village, refresh)
+            .then((update) => { bank = update; refresh(); }, (error) => console.warn('Fulford bank did not load', error))
+            // It clears the old hedge from the bank, so it follows.
+            .then(() => loadMorningside(loader, village, refresh, blades))
+            .then((update) => { shore = update; refresh(); }, (error) => console.warn('Morningside shore did not load', error));
         }
       }
     },

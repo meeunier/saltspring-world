@@ -308,7 +308,7 @@ async function start() {
     if (pendingVillage) return pendingVillage;
     fetchingVillage = true;
     pendingVillage = import('./fulford/scene')
-      .then(module => module.loadFulford(refreshMap, island.ground))
+      .then(module => module.loadFulford(refreshMap, island.ground, !spectralWater))
       .then(model => {
         village = model;
         scene.add(model.village);
