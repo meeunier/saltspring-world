@@ -372,7 +372,7 @@ function trunk(x, z) {
   return best;
 }
 // The stretch: west to the post office, up the hill until the trees hide the ground.
-const within = (x, z) => smoothstep(x, 66, 74) * (1 - smoothstep(x, 214, 232)) * smoothstep(z, 90, 104) * (x < 100 ? smoothstep(inland(x, z), 9, 7) || (inland(x, z) < 8 ? 1 : 0) : 1);
+const within = (x, z) => smoothstep(x, 66, 74) * (1 - smoothstep(x, 214, 232)) * smoothstep(z, 90, 104) * (x < 100 ? 1 - smoothstep(inland(x, z), 7, 9) : 1);
 const wooded = (x, z) => smoothstep(x + 7 * (noise(x, z, 7, 1) - 0.5), 139, 147);
 
 // What covers the ground at a point: litter, turf and grit, each from 0 to 1.

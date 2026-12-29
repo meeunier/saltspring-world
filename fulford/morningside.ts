@@ -100,7 +100,7 @@ function groundLayers(lay: T.Mesh, refresh: () => void) {
   ];
 }
 
-export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, refresh: () => void) {
+export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, refresh: () => void, blades: boolean) {
   const { scene } = await loader.loadAsync(new URL('./morningside.glb', import.meta.url).href);
   const group = new T.Group();
   group.name = 'Morningside shore';
@@ -108,6 +108,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
   group.add(...groundLayers(lay, refresh));
 
   let leaves: T.MeshLambertMaterial | undefined;
+  const bounds = new T.Sphere(new T.Vector3(150, 10, 152), 125);
   const tint = new T.Color();
   const stands = (scene.children.filter((o) => o instanceof T.InstancedMesh) as T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>[]).map((source) => {
     const kind = source.name.replace(/\d+$|(?<=branch)[ab]$/, '');
@@ -126,7 +127,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
       mesh.castShadow = casts.test(kind);
       mesh.receiveShadow = true;
       mesh.count = 0;
-      mesh.frustumCulled = false;
+      mesh.boundingSphere = bounds;
       group.add(mesh);
       return mesh;
     });
@@ -151,19 +152,19 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
     mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
   }
 
-  // Blades around a visitor, where the ground below says grass can stand.
+  // Blades around a visitor in WebGL, where the ground below says grass can stand.
   const pitch = 0.75, spots = new Map<number, number>();
   const key = (x: number, z: number) => Math.round((x - 66) / pitch) * 1024 + Math.round((z - 111) / pitch);
   const position = lay.geometry.getAttribute('position'), mix = lay.geometry.getAttribute('color');
   for (let i = 0; i < position.count; i++) spots.set(key(position.getX(i), position.getZ(i)), i);
   const height = (x: number, z: number) => {
     const i = spots.get(key(x, z));
-    // Past the edge of the pavement's own step, the ground is level to x = 144.
-    return i === undefined ? -9 : (x > 144 ? 3 + (x - 144) * 0.27 : Math.min(position.getY(i), 3.8));
+    // The ground is level to x = 144. The road has no spots of its own.
+    return i === undefined || x > 144 ? 3 + Math.max(0, x - 144) * 0.27 : Math.min(position.getY(i), 3.8);
   };
   const nowhere = { nearby: () => [] } as unknown as Network;
   const open = { supportHeight: (_x: number, _z: number, y: number) => y } as unknown as Obstacles;
-  const grass = verge(group, refresh, true, { surface: lay.material as T.Material, meshHeight: height, obstacles: open, streets: nowhere }, (x, z) => {
+  const grass = verge(group, refresh, blades, { surface: lay.material as T.Material, meshHeight: height, obstacles: open, streets: nowhere }, (x, z) => {
     const i = spots.get(key(x, z));
     return i !== undefined && mix.getW(i) > 0.35 + 0.3 * wave(x * 3, z * 3) ? 'grass' : undefined;
   });
@@ -179,7 +180,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
       refresh();
     }
     if (!near) return;
-    if (distance < 110 && grass(eye, breeze.value, true)) refresh();
+    if (grass(eye, breeze.value, true)) refresh();
     if (eye.distanceTo(from) < 2) return;
     from.copy(eye);
     for (const { poses, tones, meshes, reach } of stands) {
@@ -192,7 +193,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
         for (let j = 0; j < 16; j++) mesh.instanceMatrix.array[n * 16 + j] = poses[k + j];
         for (let j = 0; j < 3; j++) mesh.instanceColor!.array[n * 3 + j] = tones[i * 3 + j];
       }
-      for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+      for (const mesh of meshes) if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
     }
   };
 }
