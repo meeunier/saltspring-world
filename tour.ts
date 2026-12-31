@@ -238,10 +238,10 @@ async function start() {
         void import('./lighting/load').then(module => module.warmLighting()).catch(() => {});
       loading.dataset.stage = 'village';
       stage.textContent = 'Building the village…';
-    }, spectralWater);
+    }, preferGPU, spectralWater);
   }
   const params = new URLSearchParams(location.search);
-  const { preferGPU, spectralWater } = mapRenderer(navigator, params);
+  const { preferGPU, spectralWater } = mapRenderer(navigator, params, matchMedia('(pointer: coarse)').matches);
   let native: Awaited<ReturnType<typeof import('./gpu/renderer').worldRenderer>>;
   async function upgrade() {
     if (!preferGPU) return;
@@ -308,7 +308,7 @@ async function start() {
     if (pendingVillage) return pendingVillage;
     fetchingVillage = true;
     pendingVillage = import('./fulford/scene')
-      .then(module => module.loadFulford(refreshMap, island.ground, !spectralWater))
+      .then(module => module.loadFulford(refreshMap, island.ground, !preferGPU))
       .then(model => {
         village = model;
         scene.add(model.village);
@@ -349,7 +349,7 @@ async function start() {
   let road: import('./road').LoadedRoad | undefined;
   let pendingRoad: Promise<typeof road> | undefined, roadFailedAt = -Infinity;
   function requestRoad(): Promise<typeof road> {
-    if (spectralWater || aerial || !openRoad || !('axis' in terrain)) return Promise.resolve(undefined);
+    if (preferGPU || aerial || !openRoad || !('axis' in terrain)) return Promise.resolve(undefined);
     const ganges = terrain;
     return pendingRoad ??= import('./road')
       .then(({ loadRoad }) => loadRoad({ scene, terrain: ganges, island, refresh: refreshMap, still: () => reduced.matches }))
@@ -467,7 +467,7 @@ async function start() {
   let tracking: 'boat' | 'otter' | 'otters' | undefined;
   let aircraftView: string | undefined;
   const downtown = shopStops(terrain.ground);
-  const between = spectralWater ? [] : roadStops;
+  const between = preferGPU ? [] : roadStops;
   const allStops = [...shoreStops, ...estateStops, ...downtown, ...fulford, ...between];
   let shoreTarget = pickFronts(allStops);
   let stops = shoreStops;
@@ -2784,7 +2784,7 @@ async function start() {
       if (!pendingRoad && now - roadFailedAt > 30_000 && nearRoad(pose.x, pose.z, 400 + r * 0.3)) void requestRoad();
     }
     island.update(r, phase, level);
-    if (!aerial && !spectralWater) {
+    if (!aerial && !preferGPU) {
       warmIslandAt ??= now + 1100;
       // On a fast connection prepare the wide mesh once the initial view
       // settles, before a gesture crosses the island boundary.
