@@ -130,8 +130,8 @@ export async function createScene(
     phase: number,
     sample?: Parameters<typeof tide>[3],
   ) {
-    tideOrigin = tideCamera ? originKey(tideCamera) : '';
     const surface = sample ?? water.height(tideCamera);
+    tideOrigin = surface ? tideCamera ? originKey(tideCamera) : '' : 'plain';
     wildlife.move(seconds, surface);
     waterline.value = level;
     return tide(level, seconds, phase, surface);
@@ -187,6 +187,9 @@ export async function createScene(
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     breeze.value = reduced.matches ? 0 : seconds;
     waterline.value = level;
+    // Choose the water first, so that everything afloat sits on the one drawn.
+    water.surface.position.y = level;
+    sea?.update(camera);
     if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh, gpuPreview ? ['asphalt'] : undefined);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
@@ -218,9 +221,9 @@ export async function createScene(
       }
       terrain.coast.update(camera.position, refresh, !deferScenery);
       tideCamera = camera.position;
-      const nextOrigin = originKey(camera.position);
       const activeHeight = water.height(camera.position);
-      if (activeHeight && nextOrigin !== tideOrigin) {
+      const nextOrigin = activeHeight ? originKey(camera.position) : 'plain';
+      if (nextOrigin !== tideOrigin) {
         tideOrigin = nextOrigin;
         wildlife.move(seconds, activeHeight);
         tide(level, seconds, phase, activeHeight);
@@ -247,6 +250,7 @@ export async function createScene(
     usingWebGPU = frame.drawWater?.(camera, frame) ?? false;
     if (!usingWebGPU) {
       if (frame.preview) return frame.preview();
+      // The otters have moved since.
       sea?.update(camera);
       water.update(seconds, frame.refreshReflection);
       if (print) print.render(scene, camera, { radius, phase, seconds });
