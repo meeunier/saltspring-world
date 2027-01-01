@@ -190,7 +190,11 @@ export function seascape(heights: Int16Array, n: number, normals: T.Texture, wak
 const span = 6;
 // Likewise the wakes stay out of the shader until an otter is in the water
 // nearby. Without one they add exactly nothing to the picture.
-export function seaDetail(sea: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, wakes: Wake[]) {
+//
+// Low over the harbour, waves from water/harbour.ts replace the plain chop.
+type Waves = { select(enabled: boolean): unknown; share: { value: number } };
+export function seaDetail(sea: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, wakes: Wake[], waves?: Waves) {
+  waves?.select(false);
   const near = sea.geometry as T.PlaneGeometry, far = new T.BufferGeometry();
   const n = near.parameters.widthSegments, indices: number[] = [];
   for (const [name, attribute] of Object.entries(near.attributes)) far.setAttribute(name, attribute);
@@ -200,19 +204,39 @@ export function seaDetail(sea: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, wakes
       indices.push(a, b, a + span, b, b + span, a + span);
     }
   far.setIndex(indices);
-  const wild = sea.material, open = wild.clone();
-  open.uniforms = wild.uniforms;
-  delete open.defines.OTTERS;
-  // Compile whichever version the opening view did not need.
-  const spare = new T.Mesh(near, open);
-  spare.receiveShadow = true;
+  function calm(wild: T.ShaderMaterial) {
+    // Share the uniforms. Three cannot copy the mirror among them.
+    const { uniforms } = wild;
+    wild.uniforms = {};
+    const open = wild.clone();
+    open.uniforms = wild.uniforms = uniforms;
+    delete open.defines.OTTERS;
+    return open;
+  }
+  const wild = sea.material, open = calm(wild);
+  waves?.select(true);
+  const wildWaves = sea.material, openWaves = waves && calm(wildWaves);
+  // Compile the versions that the opening view did not need.
+  const spare = new T.Group();
+  for (const material of new Set([wild, open, wildWaves, openWaves ?? open])) {
+    const mesh = new T.Mesh(near, material);
+    mesh.receiveShadow = true;
+    spare.add(mesh);
+  }
   return {
     spare,
     update(camera: T.PerspectiveCamera) {
-      sea.geometry = camera.position.y - sea.position.y > 120 * camera.zoom ? far : near;
+      const height = (camera.position.y - sea.position.y) / camera.zoom;
+      const share = waves ? 1 - T.MathUtils.smoothstep(height, 70, 115) : 0;
+      waves?.select(share > 0);
+      if (waves) waves.share.value = share;
       const otters = wakes.some(({ bounds, impact }) => bounds.x <= bounds.z || impact.z >= 0 || impact.w > 0);
+      if (share > 0) {
+        if (!otters) sea.material = openWaves!;
+        return;
+      }
+      sea.geometry = height > 120 ? far : near;
       sea.material = otters ? wild : open;
-      spare.material = otters ? open : wild;
     },
   };
 }

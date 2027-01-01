@@ -2,7 +2,7 @@ import './ride.css';
 import * as T from 'three';
 import { usage } from '../usage.ts';
 import { finishes } from '../gpu/bindings.ts';
-import { harbourHeight } from '../water/harbour.ts';
+import type { harbourHeight } from '../water/harbour.ts';
 import { east, nearFulford, south } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
 import { streets as loadTown } from '../town.ts';
@@ -73,9 +73,10 @@ export async function createRide(host: Host) {
   };
   let walker: Walker | undefined, cruiser: Cruiser | undefined, water: Water | undefined;
   // The hull floats on the same waves that the harbour draws. The plain water
-  // of older graphics chips moves only four centimetres, so she sits level.
-  const uniforms = (findSea(host.scene)?.material as T.ShaderMaterial | undefined)?.uniforms;
-  const surface = uniforms?.windMap ? harbourHeight : () => 0;
+  // of phones and older graphics chips moves only four centimetres, so she sits level.
+  const sea = findSea(host.scene);
+  const uniforms = (sea?.material as T.ShaderMaterial | undefined)?.uniforms;
+  const surface: typeof harbourHeight = sea?.userData.waves ?? (() => 0);
   const afloat: Ground = { height: host.tide, surface: () => 'paved', move: (_x, _z, x, z) => ({ x, z, blocked: false }) };
   // Where the rider left the road for the boat.
   let ashore: { pose: Pose; town: Town } | undefined;

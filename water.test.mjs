@@ -50,6 +50,7 @@ test('both wind bands are repeatable, have no mean offset and retain their RMS h
 test('the launch and foam sample the same sheltered long waves', () => {
   assert.ok(exposure(50, 200) < exposure(165, 200));
   assert.ok(exposure(165, 200) < exposure(550, 200));
+  assert.equal(exposure(3550, 9750), exposure(50, 200));
   const floats = new T.Group();
   const model = new T.Group();
   const move = passage(floats, model);

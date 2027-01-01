@@ -25,8 +25,8 @@ import { spans } from './spectrum.ts';
 type Uniforms = T.ShaderMaterial['uniforms'];
 const wave = wgslFn(`
 fn harbourWave(p: vec2f, d: f32, seconds: f32) -> vec4f {
-  let shelter = .24 + .76*smoothstep(85.,145.,p.x-.13*(p.y-152.))
-    + .58*smoothstep(225.,520.,p.x);
+  let shelter = .24 + (.76*smoothstep(85.,145.,p.x-.13*(p.y-152.))
+    + .58*smoothstep(225.,520.,p.x))*(1.-smoothstep(7500.,8800.,p.y));
   if (d >= 110.) { return vec4f(0.,0.,0.,shelter); }
   var h = 0.;
   var slope = vec2f(0.);

@@ -64,6 +64,7 @@ export async function createScene(
   tourCamera: T.PerspectiveCamera,
   invalidate: () => void,
   onTerrain: () => void,
+  gpuPreview = true,
   spectralWater = true,
 ) {
   const boats = new BoatView();
@@ -77,7 +78,7 @@ export async function createScene(
   const textures = prepareTextures();
   let usingWebGPU = false;
   // The WebGPU preview keeps its own colour pipeline.
-  const print = !spectralWater && supportsFilm(renderer) ? film(renderer) : undefined;
+  const print = !gpuPreview && supportsFilm(renderer) ? film(renderer) : undefined;
   const compile = (root: T.Object3D, view: T.Camera) =>
     print ? print.prepare(() => renderer.compileAsync(root, view, scene)) : renderer.compileAsync(root, view, scene);
   const [{ floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
@@ -97,7 +98,7 @@ export async function createScene(
   const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
   const cars = parking(scene, refresh);
   // Its blades light themselves in a WebGL shader.
-  const updateVerge = verge(scene, invalidate, !spectralWater, terrain);
+  const updateVerge = verge(scene, invalidate, !gpuPreview, terrain);
   const updateSheep = meadow(scene, terrain, renderer, invalidate);
   const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
   const pedestrian = createPedestrian();
@@ -113,9 +114,9 @@ export async function createScene(
   const wildlife = riverOtters(floats, invalidate);
   const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
   const water = harbourWater(renderer, scene, spectralWater);
-  const sea = spectralWater ? undefined : seaDetail(water.surface, wildlife.wakes);
-  const gather = spectralWater ? undefined : clusters(ganges);
-  const moveShadows = spectralWater ? () => { renderer.shadowMap.needsUpdate = true; } :
+  const sea = gpuPreview ? undefined : seaDetail(water.surface, wildlife.wakes, water.supported ? water : undefined);
+  const gather = gpuPreview ? undefined : clusters(ganges);
+  const moveShadows = gpuPreview ? () => { renderer.shadowMap.needsUpdate = true; } :
     movingShadows(renderer, scene, () => [pedestrian.root, ...scene.children.filter((o) => o.userData.mover)]);
   let firstFrame = true;
   let warmStreetAt = Infinity;
@@ -129,8 +130,8 @@ export async function createScene(
     phase: number,
     sample?: Parameters<typeof tide>[3],
   ) {
-    tideOrigin = tideCamera ? originKey(tideCamera) : '';
     const surface = sample ?? water.height(tideCamera);
+    tideOrigin = surface ? tideCamera ? originKey(tideCamera) : '' : 'plain';
     wildlife.move(seconds, surface);
     waterline.value = level;
     return tide(level, seconds, phase, surface);
@@ -186,7 +187,10 @@ export async function createScene(
     const { seconds, level, phase, radius, closeDock, shore, followStop } = frame;
     breeze.value = reduced.matches ? 0 : seconds;
     waterline.value = level;
-    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh, spectralWater ? ['asphalt'] : undefined);
+    // Choose the water first, so that everything afloat sits on the one drawn.
+    water.surface.position.y = level;
+    sea?.update(camera);
+    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh, gpuPreview ? ['asphalt'] : undefined);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
@@ -217,9 +221,9 @@ export async function createScene(
       }
       terrain.coast.update(camera.position, refresh, !deferScenery);
       tideCamera = camera.position;
-      const nextOrigin = originKey(camera.position);
       const activeHeight = water.height(camera.position);
-      if (activeHeight && nextOrigin !== tideOrigin) {
+      const nextOrigin = activeHeight ? originKey(camera.position) : 'plain';
+      if (nextOrigin !== tideOrigin) {
         tideOrigin = nextOrigin;
         wildlife.move(seconds, activeHeight);
         tide(level, seconds, phase, activeHeight);
@@ -246,15 +250,16 @@ export async function createScene(
     usingWebGPU = frame.drawWater?.(camera, frame) ?? false;
     if (!usingWebGPU) {
       if (frame.preview) return frame.preview();
-      water.update(seconds, frame.refreshReflection);
+      // The otters have moved since.
       sea?.update(camera);
+      water.update(seconds, frame.refreshReflection);
       if (print) print.render(scene, camera, { radius, phase, seconds });
       else renderer.render(scene, camera);
     }
     if (firstFrame) {
       firstFrame = false;
       performance.mark('harbour-detail');
-      if (!spectralWater) warmStreetAt = performance.now() + 500;
+      if (!gpuPreview) warmStreetAt = performance.now() + 500;
       // Start with procedural foliage and silhouettes. Invalidate even in
       // reduced motion so the queue runs without requiring a user gesture.
       requestAnimationFrame(() => {

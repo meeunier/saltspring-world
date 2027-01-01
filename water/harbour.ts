@@ -18,9 +18,11 @@ export const components = [
 });
 
 // Illustrative shelter inside the outer float, increasing exposure offshore.
+// Fulford's floats stay put, so its bay is as calm as the marina.
 export function exposure(x: number, z: number) {
-  return .24 + .76 * T.MathUtils.smoothstep(x - .13 * (z - 152), 85, 145)
+  const open = .76 * T.MathUtils.smoothstep(x - .13 * (z - 152), 85, 145)
     + .58 * T.MathUtils.smoothstep(x, 225, 520);
+  return .24 + open * (1 - T.MathUtils.smoothstep(z, 7500, 8800));
 }
 export function harbourHeight(x: number, z: number, t: number, camera?: { x: number; z: number }) {
   const fade = camera
@@ -48,7 +50,7 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     if (!halfFloat) sea.material.uniforms.mirrorSampler.value.type = T.UnsignedByteType;
     return {
       surface: sea,
-      supported: false,
+      supported: false as const,
       select: (_enabled: boolean, _time?: number): WaveHeight | undefined => undefined,
       update(_time: number, refreshReflection = false) {
         sea.userData.refreshReflection = refreshReflection;
@@ -57,6 +59,8 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     };
   }
   const water = sea;
+  // Anything afloat can ask for the waves, whichever detail the sea has now.
+  water.userData.waves = harbourHeight;
   const original = water.material;
   const grid = water.geometry;
   const wind = windWaves(renderer);
@@ -69,13 +73,13 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     lights: true, fog: true,
     defines: { ...original.defines },
     // Reuse Three Water's planar reflection, tide, sunlight and shore data.
-    uniforms: { ...original.uniforms, windMap: { value: wind.texture } },
+    uniforms: { ...original.uniforms, windMap: { value: wind.texture }, share: { value: 1 } },
     vertexShader: `
       varying vec4 chop;
       ` + original.vertexShader.replace(/vec2 p=vec2\(position.x,[\s\S]*?mirrorCoord = modelMatrix/, `
         vec2 p=vec2(position.x,-position.y)+cameraPosition.xz;
-        float shelter=.24+.76*smoothstep(85.,145.,p.x-.13*(p.y-152.))
-          +.58*smoothstep(225.,520.,p.x);
+        float shelter=.24+(.76*smoothstep(85.,145.,p.x-.13*(p.y-152.))
+          +.58*smoothstep(225.,520.,p.x))*(1.-smoothstep(7500.,8800.,p.y));
         float h=0.;
         vec2 slope=vec2(0.);
         ${components.map(w => `{
@@ -92,7 +96,10 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
     fragmentShader: `
       varying vec4 chop;
       uniform sampler2D windMap;
-      ` + original.fragmentShader.replace(/vec4 noise = getNoise[\s\S]*?gl_FragColor = vec4\( outgoingLight/, `
+      uniform float share;
+      ` + original.fragmentShader.replace(/vec4 noise = getNoise[\s\S]*?gl_FragColor = vec4\( outgoingLight/, (plain) => `
+        vec3 shown=vec3(0.);
+        if(share>0.){
         vec2 p=worldPosition.xz;
         vec3 V=normalize(eye-worldPosition.xyz);
         float d=length(eye-worldPosition.xyz);
@@ -106,7 +113,9 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         vec2 wind=p*mat2(.69,.72,-.72,.69);
         vec2 caps=texture2D(normalSampler,wind*vec2(.17,.64)+time*vec2(.013,-.069)).rg-.5;
         vec2 ripple=texture2D(normalSampler,wind*vec2(.41,1.27)-time*vec2(.018,.095)).rg-.5;
-        otterWater(p,caps,ripple,d);
+        #ifdef OTTERS
+          otterWater(p,caps,ripple,d);
+        #endif
         slope=slope*(1.-.65*closeWater)-slopes;
         vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
         float facing=clamp(dot(V,N),0.,1.);
@@ -129,15 +138,30 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
         vec3 outgoingLight=mix(body,mirror,min(1.,fresnel*reflections));
         vec3 H=normalize(V+sunDirection);
         float nh=max(0.,dot(N,H));
-        float a2=.0023+.009*smoothstep(35.,230.,d);
+        float a2=.006+.0053*smoothstep(35.,230.,d);
         float den=1.+nh*nh*(a2-1.);
-        float glint=a2/(3.14159*den*den);
-        outgoingLight+=sunColor*sunlit*glint*.043*smoothstep(0.,.16,lit);
+        float glint=.043*a2/(3.14159*den*den);
+        // Hold the highlight below a white patch.
+        glint/=1.+glint*1.6;
+        outgoingLight+=sunColor*sunlit*glint*smoothstep(0.,.16,lit);
         outgoingLight=mix(outgoingLight,vec3(.61,.77,.74)*sunlit,shelf.a*daylight);
-        outgoingLight=otterLight(outgoingLight,V.xz,daylight*sunlit,caps,ripple);
-        gl_FragColor = vec4( outgoingLight`),
+        #ifdef OTTERS
+          outgoingLight=otterLight(outgoingLight,V.xz,daylight*sunlit,caps,ripple);
+        #endif
+        shown+=outgoingLight*share;
+        }
+        // From the air the plain water takes over, so blend the two on the way up.
+        if(share<1.){
+        #ifdef OTTERS
+          froth=contact=closeWater=churn=shade=detail=0.;
+          slopes=vec2(0.);
+        #endif
+        ${plain.slice(0, plain.lastIndexOf('gl_FragColor'))}
+        shown+=outgoingLight*(1.-share);
+        }
+        gl_FragColor = vec4( shown`),
   });
-  if (!material.vertexShader.includes('chop=vec4') || !material.fragmentShader.includes('float glint=a2'))
+  if (!material.vertexShader.includes('chop=vec4') || !material.fragmentShader.includes('float glint=.043*a2'))
     throw Error('Unexpected water shader');
   let enabled = false;
   function select(next: boolean, time?: number): WaveHeight | undefined {
@@ -150,7 +174,8 @@ export function harbourWater(renderer: T.WebGLRenderer, scene: T.Scene, spectral
   select(true);
   return {
     surface: sea,
-    supported: true,
+    supported: true as const,
+    share: material.uniforms.share,
     select,
     update(time: number, refreshReflection = false) {
       water.userData.refreshReflection = refreshReflection;

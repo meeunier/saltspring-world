@@ -93,7 +93,7 @@ test('The sea drops the otter wake only while no otter disturbs it', () => {
   detail.update(camera);
   assert.equal('OTTERS' in sea.material.defines, false);
   assert.equal(sea.material.uniforms, material.uniforms);
-  assert.equal(detail.spare.material, material);
+  assert.ok(detail.spare.children.some((mesh) => mesh.material === material));
   const near = sea.geometry;
 
   swimmer.bounds = new T.Vector4(-1, -1, 1, 1);
@@ -102,4 +102,29 @@ test('The sea drops the otter wake only while no otter disturbs it', () => {
   assert.equal(sea.material, material);
   assert.ok(sea.geometry.index.count < near.index.count / 3);
   assert.equal(sea.geometry.attributes.position, near.attributes.position);
+});
+
+test('The waves give way to the plain sea from the air', () => {
+  const uniforms = { time: { value: 0 } };
+  const plain = new T.ShaderMaterial({ defines: { OTTERS: '' }, uniforms });
+  const rough = new T.ShaderMaterial({ defines: { OTTERS: '' }, uniforms: { ...uniforms, windMap: { value: null } } });
+  const grid = new T.PlaneGeometry(10, 10, 12, 12), dense = new T.PlaneGeometry(10, 10, 24, 24);
+  const sea = new T.Mesh(grid, plain), share = { value: 1 };
+  const waves = { share, select(on) { sea.material = on ? rough : plain; sea.geometry = on ? dense : grid; } };
+  const still = { bounds: new T.Vector4(1, 1, -1, -1), impact: new T.Vector4(0, 0, -1, 0) };
+  const detail = seaDetail(sea, [still], waves), camera = new T.PerspectiveCamera();
+  assert.equal(detail.spare.children.length, 4);
+  const at = (y) => { camera.position.y = y; detail.update(camera); return share.value; };
+
+  assert.equal(at(20), 1);
+  assert.equal(sea.geometry, dense);
+  assert.equal(sea.material.uniforms, rough.uniforms);
+  assert.equal('OTTERS' in sea.material.defines, false);
+  assert.ok(at(90) > 0 && share.value < 1);
+  assert.equal(at(300), 0);
+  assert.equal(sea.material.uniforms, plain.uniforms);
+  assert.notEqual(sea.geometry, dense);
+  still.bounds.set(-1, -1, 1, 1);
+  at(20);
+  assert.equal(sea.material, rough);
 });
