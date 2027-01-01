@@ -49,7 +49,6 @@ function hash(i: number, j: number) {
 export function verge(
   scene: T.Object3D,
   invalidate: () => void,
-  blades: boolean,
   terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; streets: Network },
   // What grows away from the village, if anything. The village reads its own canvas.
   cover?: (x: number, z: number) => 'woods' | 'grass' | undefined,
@@ -85,7 +84,7 @@ export function verge(
   const group = new T.Group();
   group.name = 'Street verge';
   group.userData.ignorePick = true;
-  const grass = new T.InstancedMesh(tuft(61, 9), material, blades ? slots * tufts : 0);
+  const grass = new T.InstancedMesh(tuft(61, 9), material, slots * tufts);
   const undergrowth = new T.InstancedMesh(swordFern(), fernMaterial, slots * coverPerCell);
   const brush = new T.InstancedMesh(shrub.geometry, shrub.material, slots * coverPerCell);
   const gone = new T.Matrix4().makeScale(0, 0, 0);
@@ -95,9 +94,9 @@ export function verge(
     mesh.userData.ignorePick = mesh.userData.groundCover = true;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, gone);
-    if (blades || mesh !== grass) group.add(mesh);
+    group.add(mesh);
   }
-  if (blades) grass.setColorAt(0, new T.Color());
+  grass.setColorAt(0, new T.Color());
   const frond = new T.Color('#8f9a80');
   for (let i = 0; i < undergrowth.count; i++) undergrowth.setColorAt(i, frond);
   const salal = new T.Color('#476833'), grape = new T.Color('#657b37');
@@ -132,7 +131,6 @@ export function verge(
     for (let i = 0; i < tufts; i++) {
       const x = cx + (random() - 0.5) * square, z = cz + (random() - 0.5) * square;
       const size = random(), hue = random(), turn = random() * 6.283;
-      if (!blades && (hue <= 0.93 || grown === coverPerCell)) continue;
       const y = meshHeight(x, z);
       if (y < 1.9 || bare(x, z)) continue;
       if (Math.hypot((x + 92) * 1.12, (z + 373) * 0.88) < 34) continue; // The flock's own pasture.
@@ -154,19 +152,16 @@ export function verge(
       if (!town && hue < 0.45) continue;
       pose.position.set(x, y, z);
       pose.rotation.set(0, turn, 0);
-      if (blades) {
-        const w = 0.24 + size * 0.16 + tall * 0.5;
-        pose.scale.set(w, tall, w);
-        pose.updateMatrix();
-        const at = slot * tufts + planted++;
-        grass.setMatrixAt(at, pose.matrix);
-        tint.copy(town ? lawn : shade).lerp(rough, wild * 0.8).lerp(dry, T.MathUtils.smoothstep(patch + hue * 0.7, 0.5, 1.5) * 0.75);
-        if (!town && (rocky || sunny)) tint.lerp(dry, 0.65);
-        grass.setColorAt(at, tint.multiplyScalar(0.78 + hue * 0.36));
-      }
+      const w = 0.24 + size * 0.16 + tall * 0.5;
+      pose.scale.set(w, tall, w);
+      pose.updateMatrix();
+      const at = slot * tufts + planted++;
+      grass.setMatrixAt(at, pose.matrix);
+      tint.copy(town ? lawn : shade).lerp(rough, wild * 0.8).lerp(dry, T.MathUtils.smoothstep(patch + hue * 0.7, 0.5, 1.5) * 0.75);
+      if (!town && (rocky || sunny)) tint.lerp(dry, 0.65);
+      grass.setColorAt(at, tint.multiplyScalar(0.78 + hue * 0.36));
       if (!town && grown < coverPerCell && hue > 0.93 && edge > 1.6) {
-        // Keep a shared limit across both meshes. Clumps follow the same
-        // terrain on both renderers, independent of the optional grass.
+        // Keep a shared limit across both meshes.
         if (sunny && patch < 0.42) continue;
         const at = slot * coverPerCell + grown++;
         const fern = site === 'damp' ? patch > -0.52 : site === 'upland' && patch > 0.68;
@@ -192,17 +187,15 @@ export function verge(
       }
     }
     if (!planted && !grown) return false;
-    if (blades) for (let i = planted; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
+    for (let i = planted; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
     clearCover(slot, grown);
     touch(slot);
     return true;
   }
   function touch(slot: number) {
-    if (blades) {
-      grass.instanceMatrix.addUpdateRange(slot * tufts * 16, tufts * 16);
-      grass.instanceColor!.addUpdateRange(slot * tufts * 3, tufts * 3);
-      grass.instanceMatrix.needsUpdate = grass.instanceColor!.needsUpdate = true;
-    }
+    grass.instanceMatrix.addUpdateRange(slot * tufts * 16, tufts * 16);
+    grass.instanceColor!.addUpdateRange(slot * tufts * 3, tufts * 3);
+    grass.instanceMatrix.needsUpdate = grass.instanceColor!.needsUpdate = true;
     for (const mesh of [undergrowth, brush]) {
       mesh.instanceMatrix.addUpdateRange(slot * coverPerCell * 16, coverPerCell * 16);
       mesh.instanceMatrix.needsUpdate = true;
@@ -217,7 +210,7 @@ export function verge(
     }
   }
   function clear(slot: number) {
-    if (blades) for (let i = 0; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
+    for (let i = 0; i < tufts; i++) grass.setMatrixAt(slot * tufts + i, gone);
     clearCover(slot, 0);
     used[slot] = 0;
     touch(slot);
@@ -258,7 +251,7 @@ export function verge(
     }
     // Low slots fill first, so paved streets draw very little.
     const count = used.lastIndexOf(1) + 1;
-    if (blades) grass.count = count * tufts;
+    grass.count = count * tufts;
     brush.count = undergrowth.count = count * coverPerCell;
     return next < ring.length || (needsWoodland && allowTextures);
   };

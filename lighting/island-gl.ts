@@ -6,9 +6,8 @@ import { canopyShader } from '../street/canopy';
 import { townUrl } from '../overview/photo';
 import shots from '../overview/shots.json' with { type: 'json' };
 
-// Use the same baked terrain lighting and coastal wash as islandLight without
-// starting a second renderer. Keep the plain wide materials until both maps
-// are ready. The close terrain shares the original canopy material.
+// Baked terrain lighting and coastal wash for the wide island. Keep its
+// plain materials until both maps are ready. The close terrain shares the original canopy material.
 export function lightIslandGL(
   island: ReturnType<typeof islandTerrain>,
   invalidate: () => void,

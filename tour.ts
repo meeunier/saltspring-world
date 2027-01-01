@@ -1,4 +1,4 @@
-import { mapRenderer } from './gpu/preference';
+import { spectralWater } from './water/preference';
 import { usage } from './usage';
 import { buildWorldUrl } from './world/codec';
 import { personalWorld } from './personal-world';
@@ -232,29 +232,11 @@ async function start() {
   async function detailedScene() {
     const [{ createScene }, gl] = await Promise.all([import('./scene'), fullRenderer()]);
     return createScene(gl, camera, () => { lastFrame = ''; }, () => {
-      // The terrain and streets have arrived. Overlap lighting downloads
-      // with village construction without delaying the aerial opening.
-      if (preferGPU && !constrained() && import.meta.env.PROD)
-        void import('./lighting/load').then(module => module.warmLighting()).catch(() => {});
       loading.dataset.stage = 'village';
       stage.textContent = 'Building the village…';
-    }, preferGPU, spectralWater);
+    }, spectralWater(params, matchMedia('(pointer: coarse)').matches));
   }
   const params = new URLSearchParams(location.search);
-  const { preferGPU, spectralWater } = mapRenderer(navigator, params, matchMedia('(pointer: coarse)').matches);
-  let native: Awaited<ReturnType<typeof import('./gpu/renderer').worldRenderer>>;
-  async function upgrade() {
-    if (!preferGPU) return;
-    try {
-      const { worldRenderer } = await import('./gpu/renderer');
-      native = await worldRenderer(island, canvas, refreshMap, scene, await fullRenderer());
-      refreshMap();
-    } catch (error) {
-      console.warn('Keeping WebGL', error);
-    } finally {
-      if (!native) usage('g');
-    }
-  }
   // Ask for the opening picture now. It shares the line with the mesh, not with the controls.
   if (opening && !constrained(0.4, false)) void import('./overview/photo').then(({ takePicture }) => takePicture()).catch(() => {});
   // Download relief alongside the harbour, then stitch the shared boundary
@@ -308,7 +290,7 @@ async function start() {
     if (pendingVillage) return pendingVillage;
     fetchingVillage = true;
     pendingVillage = import('./fulford/scene')
-      .then(module => module.loadFulford(refreshMap, island.ground, !preferGPU))
+      .then(module => module.loadFulford(refreshMap, island.ground))
       .then(model => {
         village = model;
         scene.add(model.village);
@@ -344,12 +326,11 @@ async function start() {
       });
     return pendingVillage;
   }
-  // Fulford-Ganges Road has its own ground, woods, farms and churches. The
-  // WebGPU preview lacks its shaders and keeps the plain island between villages.
+  // Fulford-Ganges Road has its own ground, woods, farms and churches.
   let road: import('./road').LoadedRoad | undefined;
   let pendingRoad: Promise<typeof road> | undefined, roadFailedAt = -Infinity;
   function requestRoad(): Promise<typeof road> {
-    if (preferGPU || aerial || !openRoad || !('axis' in terrain)) return Promise.resolve(undefined);
+    if (aerial || !openRoad || !('axis' in terrain)) return Promise.resolve(undefined);
     const ganges = terrain;
     return pendingRoad ??= import('./road')
       .then(({ loadRoad }) => loadRoad({ scene, terrain: ganges, island, refresh: refreshMap, still: () => reduced.matches }))
@@ -467,7 +448,7 @@ async function start() {
   let tracking: 'boat' | 'otter' | 'otters' | undefined;
   let aircraftView: string | undefined;
   const downtown = shopStops(terrain.ground);
-  const between = preferGPU ? [] : roadStops;
+  const between = roadStops;
   const allStops = [...shoreStops, ...estateStops, ...downtown, ...fulford, ...between];
   let shoreTarget = pickFronts(allStops);
   let stops = shoreStops;
@@ -2415,7 +2396,6 @@ async function start() {
       // Keep the small Ganges mesh for subsequent approaches from the island.
       aerial = undefined;
       personal.remount();
-      void upgrade();
       if (location.hash.toLowerCase() === '#walk') enterWalk();
       else if (location.hash.toLowerCase() === '#ride') void enterRide();
       else if (activeBuild && isStorefrontBuildHash(location.hash)) fromLink(true);
@@ -2440,7 +2420,6 @@ async function start() {
     }
   }
   function drawApproach(southern: boolean, level: number) {
-    if (native) native.layer.hidden = true;
     if (southern) {
       if (village) island.wide.add(village.approach);
       try {
@@ -2619,12 +2598,9 @@ async function start() {
       village?.update(camera.position, level);
       road?.update(camera.position, seconds);
       island.update(walk.cameraDistance, phase, level);
-      native?.detail();
       studio?.detail();
       draw(camera, {
         look: studio?.look,
-        drawWater: native?.drawWater,
-        offscreen: native?.offscreen,
         moving,
         seconds,
         level,
@@ -2680,7 +2656,7 @@ async function start() {
     // The wide mesh has no time-based animation. Tide, light and camera
     // changes are part of frame. Asset arrivals explicitly invalidate it.
     const staticIsland = wideIsland && !tracking && (!sharedViewActive || personal.visible);
-    const staticView = aerial || staticIsland || native?.preparing || waitingForVillage;
+    const staticView = aerial || staticIsland || waitingForVillage;
     if ((reduced.matches || (staticView && stationary)) && !detour && frame === lastFrame) {
       requestAnimationFrame(render);
       return;
@@ -2784,7 +2760,7 @@ async function start() {
       if (!pendingRoad && now - roadFailedAt > 30_000 && nearRoad(pose.x, pose.z, 400 + r * 0.3)) void requestRoad();
     }
     island.update(r, phase, level);
-    if (!aerial && !preferGPU) {
+    if (!aerial) {
       warmIslandAt ??= now + 1100;
       // On a fast connection prepare the wide mesh once the initial view
       // settles, before a gesture crosses the island boundary.
@@ -2805,23 +2781,19 @@ async function start() {
     const southern = nearFulford(camera.position);
     // Once a trip ends, dragging must keep the full harbour on screen.
     const arriving = from.r >= 4200 && (current === 'fulford' || current === 'harbour') &&
-      !aerial && (t < 1 || waitingForVillage || !!native?.pending(southern));
+      !aerial && (t < 1 || waitingForVillage);
     const preview = arriving && (southern || approach && !besideRoad()) ? () => drawApproach(southern, level) : undefined;
     if (wideIsland) {
       studio?.wide();
-      if (!native?.drawIsland(camera, phase)) renderer.render(island.wide, camera);
-    } else if (preview && (waitingForVillage || (moving && (!native || native.pending(southern))))) {
+      renderer.render(island.wide, camera);
+    } else if (preview && (waitingForVillage || moving)) {
       preview();
     } else {
-      native?.detail();
       studio?.detail();
       draw(camera, {
         look: studio?.look,
-        drawWater: native?.drawWater,
-        offscreen: native?.offscreen,
         moving,
         boatTarget: visitingBoat && !panorama.hidden && !adjustedOverview ? { ...goal, tracking: tracking === 'boat' } : undefined,
-        preview: native?.pending(southern) ? preview : undefined,
         refreshReflection: following,
         trackLaunch: tracking === 'boat' && t === 1 && r < 55,
         seconds,
@@ -2855,7 +2827,6 @@ async function start() {
     Object.assign(window, { capture: captureTools(await fullRenderer(), () => ({ scene, tide, updateCamera, draw }), -2.65 + 55 * 0.032) });
     return;
   }
-  if (!aerial) void upgrade();
   if (aerial) {
     requestAnimationFrame(now => {
       try {

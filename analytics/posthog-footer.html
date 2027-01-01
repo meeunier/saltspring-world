@@ -12,7 +12,6 @@
     'Map load',
     'Map load stage',
     'Map load issue',
-    'Map renderer',
     'Map engagement',
     'Map destination',
     'Map directory',
@@ -193,7 +192,6 @@
   let activePreviewKind;
   let activeReviewKind = 'correction';
   let lastReviewOutcome = '';
-  let onGpuUnavailable;
 
   // Coalesce synchronous intermediate harbour resets into a single canonical destination event.
   let lastDest = 'harbour';
@@ -310,10 +308,6 @@
           entry.entry_link_type = 'invalid_link';
           entry.entry_destination = undefined;
         }
-        return;
-      }
-      if (code === 'g') {
-        onGpuUnavailable?.();
         return;
       }
       if (code === 'c') {
@@ -841,16 +835,8 @@
     window.addEventListener('pointercancel', onUp, { capture: true, passive: true });
   }
 
-  // Observe the map's own performance marks and canvas handoff. Match
-  // gpu/preference.ts: WebGL is the default unless WebGPU is explicitly requested.
-  const params = new URLSearchParams(location.search);
-  const forceGPU = params.has('webgpu') || params.get('water') === 'webgpu';
-  const forceGL = params.has('webgl') || params.get('water') === 'webgl';
-  const webgpuSupported = !!navigator.gpu;
-  const requestedGPU = forceGPU && !forceGL;
-
-  let interactive = false, detailed = false, pictured = false, lastRenderer, timer;
-  const reported = new Set();
+  // Observe the map's own performance marks.
+  let interactive = false, detailed = false, pictured = false;
 
   function throughputSample(at, after = 0) {
     let bestNet, bestCached, sawFast = false;
@@ -885,48 +871,6 @@
     if (sawFast) return { download_sample: 'too_fast' };
     if (bestCached) return { download_sample: bestCached.kind };
     return { download_sample: 'unmeasured' };
-  }
-
-  function reportRenderer(renderer, reason) {
-    clearTimeout(timer);
-    timer = undefined;
-    lastRenderer = renderer;
-    if (reported.has(reason)) return;
-    reported.add(reason);
-    record('Map renderer', {
-      renderer,
-      renderer_reason: reason,
-      webgpu_supported: webgpuSupported,
-      gpu_requested: requestedGPU,
-    });
-  }
-
-  onGpuUnavailable = () => {
-    if (requestedGPU && webgpuSupported && !lastRenderer) reportRenderer('webgl', 'gpu_unavailable');
-  };
-
-  function inspectRenderer() {
-    if (!interactive) return;
-    const layer = root.querySelector('canvas[data-webgpu]');
-    if (layer && !layer.hidden) {
-      reportRenderer('webgpu', 'active');
-    } else if (forceGL) {
-      reportRenderer('webgl', 'forced');
-    } else if (!forceGPU) {
-      reportRenderer('webgl', 'default');
-    } else if (!webgpuSupported) {
-      reportRenderer('webgl', 'no_webgpu_api');
-    } else if (!layer && reported.has('active')) {
-      // Device loss can remove the layer while a transition has it hidden.
-      reportRenderer('webgl', 'gpu_lost_or_error');
-    } else if (lastRenderer === 'webgpu') {
-      reportRenderer('webgl', 'webgpu_layer_hidden');
-    } else if (detailed && !lastRenderer && timer === undefined) {
-      timer = setTimeout(() => {
-        if (root.querySelector('canvas[data-webgpu]:not([hidden])')) inspectRenderer();
-        else reportRenderer('webgl', 'still_webgl_after_15s');
-      }, 15000);
-    }
   }
 
   function handleMarks(entries) {
@@ -976,18 +920,15 @@
         record('Map load stage', props);
       }
     }
-    inspectRenderer();
   }
 
-  // Observe renderer canvases and semantic UI state transitions (dialogs, errors, retries, queued roam).
+  // Observe semantic UI state transitions (dialogs, errors, retries, queued roam).
   let lastBuildError = '';
   let walkQueued = false;
   let reviewOpen = false;
   function handleDomChanges(changes) {
     try {
-      let checkGpu = false;
       for (const change of changes) {
-        if (change.target === root || change.target.matches?.('canvas[data-webgpu]')) checkGpu = true;
         for (const node of change.addedNodes || []) {
           if (node.id === 'retry-detail') {
             const [stage] = classifyRetry(node);
@@ -995,8 +936,6 @@
           }
         }
       }
-      if (checkGpu) inspectRenderer();
-
       if (tenantsDialog) {
         const isOpen = tenantsDialog.hasAttribute('open');
         if (isOpen && !dirState.open) {

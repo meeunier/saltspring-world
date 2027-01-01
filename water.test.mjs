@@ -1,5 +1,4 @@
-import { brush } from './pigment.ts';
-import { waterline } from './gpu/bindings.ts';
+import { brush, waterline } from './pigment.ts';
 import { marinaFloats } from './boats/salt-spring.ts';
 import { dockFittings } from './marina/sites.ts';
 import test from 'node:test';
@@ -9,7 +8,6 @@ import { createWake } from './otter-wake.ts';
 import { seascape, swell } from './sea.ts';
 import { spectrum, supportsHalfFloatRenderTarget } from './water/spectrum.ts';
 import { exposure, harbourHeight, harbourWater } from './water/harbour.ts';
-import { reflectedCamera, reflectionCache } from './water/mirror.ts';
 import { passage } from './passage.ts';
 
 function mockRenderer(extensions = []) {
@@ -179,52 +177,6 @@ test('harbourWater falls back to original seascape and swell when half-float ren
     const surface = swell(wake.getX(i), wake.getZ(i), 6);
     assert.ok(Math.abs(wake.getY(i) - surface - 0.055) < 0.00001);
   }
-});
-
-test('WebGPU reflection clips at the tide plane even with a tilted, zoomed camera', () => {
-  const source = new T.PerspectiveCamera(52, 1.6, .2, 10000);
-  const mirror = new T.PerspectiveCamera();
-  const project = new T.Matrix4();
-  for (const level of [-1.7, 0, 2.3]) {
-    source.position.set(21, 7, 40);
-    source.zoom = 1.4;
-    source.lookAt(5, level, -3);
-    source.rotateZ(.14);
-    source.updateProjectionMatrix();
-    source.updateMatrixWorld();
-    reflectedCamera(source, level, mirror, project);
-    assert.equal(mirror.coordinateSystem, T.WebGPUCoordinateSystem);
-    assert.equal(mirror.position.y, 2 * level - source.position.y);
-    const point = (y) => new T.Vector3(6, level + y, -2).applyMatrix4(project);
-    assert.ok(Math.abs(point(0).z) < 1e-7);
-    assert.ok(point(-1).z < 0);
-    assert.ok(point(1).z > 0 && point(1).z < 1);
-    const direct = new T.Vector3(6, level, -2).project(source);
-    assert.ok(Math.abs(point(0).x + direct.x) < 1e-7);
-    assert.ok(Math.abs(point(0).y - direct.y) < 1e-7);
-  }
-});
-
-test('the WebGPU mirror refreshes on tracking, tide, paused moves, zoom and clock reset', () => {
-  const camera = new T.PerspectiveCamera();
-  const refresh = reflectionCache();
-  assert.equal(refresh(camera, 1, 0, false), true);
-  assert.equal(refresh(camera, 1.1, 0, false), false);
-  assert.equal(refresh(camera, 1.23, 0, false), true);
-  for (let i = 1; i <= 6; i++) {
-    camera.position.x += .05;
-    camera.updateMatrixWorld();
-    assert.equal(refresh(camera, 1.23 + i / 60, 0, true), true);
-  }
-  assert.equal(refresh(camera, 1.34, 1, false), true);
-  assert.equal(refresh(camera, 1.34, 1, false), false);
-  camera.position.x++;
-  camera.updateMatrixWorld();
-  assert.equal(refresh(camera, 1.34, 1, false), true);
-  camera.zoom++;
-  camera.updateProjectionMatrix();
-  assert.equal(refresh(camera, 1.34, 1, false), true);
-  assert.equal(refresh(camera, 0, 1, false), true);
 });
 
 test('original water keeps the half-float reflection and skips wind simulation when selected at startup', () => {

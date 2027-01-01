@@ -52,7 +52,7 @@ export async function loadRoad({ scene, terrain, island, refresh, still }: Host)
   terrain.meshHeight = (x, z) => land.height(x, z) ?? (Math.max(Math.abs(x), Math.abs(z)) > 4868 ? base : coarse)(x, z);
   scene.add(root);
 
-  const planted = verge(root, refresh, true, { surface, meshHeight: ground, obstacles: terrain.obstacles, streets }, (x, z) => {
+  const planted = verge(root, refresh, { surface, meshHeight: ground, obstacles: terrain.obstacles, streets }, (x, z) => {
     const kind = land.cover(x, z);
     return kind === Cover.woods ? 'woods' : kind === undefined || kind >= Cover.gravel && kind !== Cover.vines ? undefined : 'grass';
   });

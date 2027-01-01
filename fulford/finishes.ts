@@ -1,5 +1,4 @@
 import { reflectionUrl } from '../study/reflection.ts';
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { dryFinish, drift, harbourRoad, tarmac, weather } from '../island/finishes.ts';
 import { pigment } from '../pigment.ts';
@@ -146,7 +145,6 @@ export function finishHarbour(root: T.Object3D, refresh: () => void) {
       grain = texture2D(cladding,plane/3.8).b;
       diffuseColor.rgb *= .86+.25*grain;`;
     material.customProgramCacheKey = () => 'fulford-' + kind;
-    finishes.set(material, { type: 'fulford', root, kind, timber, ground, mapped, floor, shore, cladding, faces });
     material.onBeforeCompile = (shader) => {
       // The map places the harbour several kilometres from its local
       // origin. Sample baked contact shadows in the model’s own metre grid.

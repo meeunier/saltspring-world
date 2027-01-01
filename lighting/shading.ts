@@ -4,7 +4,6 @@ import { ShaderChunk } from 'three';
 // cannot change the result. A light at zero intensity adds nothing, and a face
 // turned away from the sun is dark whether or not something shades it.
 type Chunk = 'lights_fragment_begin' | 'shadowmap_pars_fragment';
-// The WebGPU shadow filter reads the same taps from the sun.
 export const shadowTaps = [[0, 0], [0.35, 0.9], [-0.9, 0.35], [-0.35, -0.9], [0.9, -0.35]] as const;
 let done: boolean | undefined;
 

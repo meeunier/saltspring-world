@@ -1,10 +1,9 @@
-import { finishes } from './gpu/bindings.ts';
 import * as T from 'three';
 import type { Wake } from './otter-wake';
 import { seascape } from './sea';
 import { bulbs } from './model';
 import { skies as presets, type Look } from './studio/look';
-import { leanShading, shadowTaps } from './lighting/shading';
+import { leanShading } from './lighting/shading';
 import { fitSun } from './lighting/sun';
 
 leanShading();
@@ -83,7 +82,6 @@ export function lighting(
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { near: 10, far: 1800 });
   sun.shadow.mapSize.set(2048, 2048);
-  sun.userData.taps = shadowTaps;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   const ambient = new T.HemisphereLight(0xffffff, 0x9ba398, 1.7);
@@ -153,7 +151,6 @@ export function lighting(
   lights.userData.ignorePick = true;
   const positions: number[] = [];
   scene.add(lights);
-  finishes.set(halo, { type: 'halo' });
   halo.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',

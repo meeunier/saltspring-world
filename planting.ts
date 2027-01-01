@@ -1,4 +1,3 @@
-import { finishes } from './gpu/bindings.ts';
 import { fir, paintTree } from './foliage';
 import * as T from 'three';
 import { petals } from './sprigs';
@@ -190,7 +189,6 @@ function leafMaterial(texture: T.Texture, tree = false, flower = false) {
     side: T.DoubleSide,
   });
   material.customProgramCacheKey = () => (tree ? 'tree-canopy' : 'understory');
-  finishes.set(material, { type: 'foliage', tree });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <color_vertex>',
@@ -285,7 +283,6 @@ export const fernMaterial = new T.MeshLambertMaterial({
   visible: false,
 });
 // Keep fine leaflets legible at the same distance as the surrounding salal.
-finishes.set(fernMaterial, {type:'fern'});
 fernMaterial.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace(
@@ -327,7 +324,6 @@ function blades() {
     vertexColors: true,
     side: T.DoubleSide,
   });
-  finishes.set(material, {type:'grass'});
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',

@@ -1,7 +1,7 @@
 // Dry materials only. Height is peak-to-valley relief in metres, roughness
 // is the perceptual range from sheltered recesses to worn high points.
-// Artistic estimates for the miniature, shared by WebGL and WebGPU. The mixed
-// Village_shops mesh holds trim, stock and lamps, so it keeps its plain finish.
+// Artistic estimates for the miniature. The mixed Village_shops mesh holds
+// trim, stock and lamps, so it keeps its plain finish.
 type Dry = { height: number; smooth: number; rough: number };
 const dry: Record<string, Dry> = {
   rock: { height: 0.008, smooth: 0.76, rough: 0.98 },
@@ -10,16 +10,6 @@ const dry: Record<string, Dry> = {
 };
 dry.wood_vertical = dry.wood;
 export const dryFinish = (kind: string): Dry | undefined => dry[kind];
-
-// The wear itself is written once, in the part of GLSL that wgsl() translates.
-export const wgsl = (code: string) =>
-  code
-    .replace(/^(\w+) (\w+)\((.*)\)\{$/gm, (_, type, name, args) =>
-      `fn ${name}(${args.replace(/(\w+) (\w+)/g, '$2:$1')})->${type}{`)
-    .replace(/vec3 way\[(\d+)\]=vec3\[\d+\]/, 'var way=array<vec3,$1>')
-    .replace(/\b(float|int|vec\d) (\w+)=/g, 'var $2=')
-    .replace(/\bvec(\d)\b/g, 'vec$1f')
-    .replace(/\bfloat\b/g, 'f32');
 
 // Pale lichen grows on the tops of boulders. Sun fades roofs and paint in broad patches.
 export const weather = (kind: string) => `

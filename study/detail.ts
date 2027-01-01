@@ -1,6 +1,5 @@
 import { reflectionUrl } from './reflection.ts';
 import { unpackMap } from '../network/read.ts';
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { bulbs } from '../model';
 
@@ -84,7 +83,6 @@ async function geometry(url: string) {
 // In the yard, trees and buildings fill the low part of a window's reflection.
 function facade(baked: T.Texture, wood: T.Texture, sky: T.Texture, phase: { value: number }, yard: number) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
-  finishes.set(m, { type: 'facade', baked, wood, sky, phase, yard });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       indirect: { value: baked },

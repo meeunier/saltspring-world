@@ -2,26 +2,6 @@ import * as T from 'three';
 import { drift, tarmac } from '../island/finishes.ts';
 import { cellSize, type Network, projection, type Segment } from './network.ts';
 
-// Store the index and the spans together in one nearest-filtered texture.
-// One lookup per terrain pixel outside a road cell, two more per local span.
-export function roadTexture({ cells }: Network) {
-  const count = cells.reduce((total, cell) => total + cell.length * 2, cells.length);
-  const rows = Math.ceil(count / 512);
-  const data = new Float32Array(512 * rows * 4);
-  let index = cells.length;
-  cells.forEach((cell, i) => {
-    data[4 * i] = index;
-    data[4 * i + 1] = cell.length;
-    for (const span of cell) {
-      data.set(span, index * 4);
-      index += 2;
-    }
-  });
-  const map = new T.DataTexture(data, 512, rows, T.RGBAFormat, T.FloatType);
-  map.needsUpdate = true;
-  return map;
-}
-
 // Occupied cells are halved until they are this many parts across. A part keeps
 // only the spans that can change one of its own pixels, so the loop below is
 // short. Parts with the same spans share one list.

@@ -1,4 +1,3 @@
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -73,7 +72,6 @@ export function carFinish(map: T.Texture | null = null) {
     shininess: 46,
     side: T.DoubleSide,
   });
-  finishes.set(finish, { type: 'car' });
   finish.onBeforeCompile = (shader) => {
     // Magenta marks repaintable panels only. Keep the original trim,
     // windows, tyres and lights independent of the parking space colour.

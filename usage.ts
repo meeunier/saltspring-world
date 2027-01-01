@@ -15,8 +15,7 @@ type UsageTuple =
   | ['p', surface: number]
   | ['s', pin: number, native: number, outcome: string]
   | ['w', storefront: number, kindOrShop: string, count?: number]
-  | ['e', failureStage: number]
-  | ['g']; // requested GPU unavailable
+  | ['e', failureStage: number];
 
 declare global {
   interface Window {

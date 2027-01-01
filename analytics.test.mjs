@@ -57,8 +57,6 @@ class FakeElement {
       if (part === 'a[href]' && this.tagName === 'A' && this.hasAttribute('href')) return true;
       if (part === 'button' && this.tagName === 'BUTTON') return true;
       if (part === '[hidden]' && this.hidden) return true;
-      if (part === 'canvas[data-webgpu]' && this.tagName === 'CANVAS' && this.hasAttribute('data-webgpu')) return true;
-      if (part === 'canvas[data-webgpu]:not([hidden])' && this.tagName === 'CANVAS' && this.hasAttribute('data-webgpu') && !this.hidden) return true;
       if (part === 'canvas' && this.tagName === 'CANVAS') return true;
       if (part === '.antoine-welcome' && this.classList.contains('antoine-welcome')) return true;
       if (part === '.card-actions' && this.classList.contains('card-actions')) return true;
@@ -118,7 +116,6 @@ function createHarness({
   isMap = true,
   gpc = false,
   dnt = null,
-  hasGpu = true,
   coarse = false,
   reduced = false,
   width = 1280,
@@ -218,7 +215,6 @@ function createHarness({
     navigator: {
       globalPrivacyControl: gpc,
       doNotTrack: dnt,
-      gpu: hasGpu ? {} : undefined,
       onLine: online,
       connection,
     },
@@ -604,46 +600,6 @@ test('Map load measures 95 KB opening asset, distinguishes caches, and reports p
   hReval.loadPostHog();
   hReval.emitMark('harbour-interactive', 180);
   assert.equal(hReval.rawCaptures.find((c) => c.event === 'Map load').properties.download_sample, 'revalidated');
-});
-
-test('Map renderer distinguishes default WebGL from explicit ?webgpu and fallbacks', () => {
-  // Default (no ?webgpu) with WebGPU browser support -> immediate webgl/default, no 15s wait!
-  const hDefault = createHarness({ url: 'https://saltspring.world/', hasGpu: true });
-  hDefault.loadPostHog();
-  hDefault.emitMark('harbour-interactive', 200);
-  const rDefault = hDefault.rawCaptures.find((c) => c.event === 'Map renderer');
-  assert.deepEqual(rDefault.properties, {
-    renderer: 'webgl',
-    renderer_reason: 'default',
-    webgpu_supported: true,
-    gpu_requested: false,
-  });
-
-  // Explicit ?webgpu when browser lacks navigator.gpu -> no_webgpu_api.
-  const hNoApi = createHarness({ url: 'https://saltspring.world/?webgpu', hasGpu: false });
-  hNoApi.loadPostHog();
-  hNoApi.emitMark('harbour-interactive', 200);
-  assert.equal(hNoApi.rawCaptures.find((c) => c.event === 'Map renderer').properties.renderer_reason, 'no_webgpu_api');
-
-  // Explicit ?webgpu with fallback signal usage('g') -> gpu_unavailable.
-  const hFail = createHarness({ url: 'https://saltspring.world/?webgpu', hasGpu: true });
-  hFail.loadPostHog();
-  hFail.emitMark('harbour-interactive', 200);
-  hFail.window.__ssw(['g']);
-  assert.equal(hFail.rawCaptures.find((c) => c.event === 'Map renderer').properties.renderer_reason, 'gpu_unavailable');
-
-  // Explicit ?webgpu active then webgpu_layer_hidden.
-  const hActive = createHarness({ url: 'https://saltspring.world/?water=webgpu', hasGpu: true });
-  hActive.loadPostHog();
-  hActive.emitMark('harbour-interactive', 200);
-  const gpuCanvas = new FakeElement('canvas', { attrs: { 'data-webgpu': '' }, hidden: false, parent: hActive.elements.experience });
-  hActive.triggerMutation([{ target: gpuCanvas, addedNodes: [] }]);
-  gpuCanvas.hidden = true;
-  hActive.triggerMutation([{ target: gpuCanvas, addedNodes: [] }]);
-  hActive.elements.experience.children = hActive.elements.experience.children.filter(c => c !== gpuCanvas);
-  hActive.triggerMutation();
-  const renderers = hActive.rawCaptures.filter((c) => c.event === 'Map renderer').map((c) => [c.properties.renderer, c.properties.renderer_reason]);
-  assert.deepEqual(renderers, [['webgpu', 'active'], ['webgl', 'webgpu_layer_hidden'], ['webgl', 'gpu_lost_or_error']]);
 });
 
 test('Destinations suppress intermediate harbour resets, reject raw hashes, and track first engagement once', async () => {

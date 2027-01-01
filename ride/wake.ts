@@ -81,7 +81,7 @@ export function createWake() {
   const flecks = new T.BufferGeometry(), spot = new T.BufferAttribute(new Float32Array(drops * 3), 3), bright = new T.BufferAttribute(new Float32Array(drops * 4), 4);
   flecks.setAttribute('position', spot.setUsage(T.DynamicDrawUsage));
   flecks.setAttribute('color', bright.setUsage(T.DynamicDrawUsage));
-  // WebGPU draws points one pixel wide and reads the middle of the droplet.
+  // Every pixel of a fleck reads the middle of the droplet.
   flecks.setAttribute('uv', new T.BufferAttribute(new Float32Array(drops * 2).fill(0.5), 2));
   const mist = new T.PointsMaterial({ map: droplet(), size: 0.3, vertexColors: true, transparent: true, depthWrite: false });
   const spray = new T.Points(flecks, mist);

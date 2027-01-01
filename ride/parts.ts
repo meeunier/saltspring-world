@@ -114,8 +114,7 @@ export function createKit() {
     tail: new T.MeshBasicMaterial({ color: '#d8261c' }),
     // Night dims what the paint reflects, unless it reflects the night itself.
     dusk(phase: number) { for (const m of materials) m.envMapIntensity = envMap !== drawn ? 1 : 0.9 - 0.38 * phase; },
-    // Without a map, go back to the drawn sky.
-    reflect(map: T.Texture = drawn) {
+    reflect(map: T.Texture) {
       if (map === envMap) return;
       envMap = map;
       for (const m of materials) { m.envMap = map; m.needsUpdate = true; }

@@ -1,10 +1,10 @@
 import './ride.css';
 import * as T from 'three';
 import { usage } from '../usage.ts';
-import { finishes } from '../gpu/bindings.ts';
 import type { harbourHeight } from '../water/harbour.ts';
 import { east, nearFulford, south } from '../island/navigation.ts';
 import type { Obstacles } from '../obstacles.ts';
+import type { Network } from '../roads/network.ts';
 import { streets as loadTown } from '../town.ts';
 import { walkLandmark } from '../walk/bounds.ts';
 import type { WalkInput } from '../walk/controller.ts';
@@ -30,7 +30,7 @@ type Host = {
   scene: T.Scene;
   camera: T.PerspectiveCamera;
   layer: HTMLElement;
-  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles };
+  terrain: { surface: T.Material; meshHeight: Height; obstacles: Obstacles; streets: Network };
   places: { name: string; x: number; z: number }[];
   phase: () => number;
   tide: () => number;
@@ -86,9 +86,7 @@ export async function createRide(host: Host) {
   // The latest pick, which may still be downloading.
   let chosen: Vehicle = vehicle;
 
-  const road = finishes.get(terrain.surface);
-  if (road?.type !== 'road') throw Error('Missing street network');
-  const { streets } = road;
+  const { streets } = terrain;
   const canvas = (terrain.surface as T.MeshLambertMaterial).map!.image as HTMLCanvasElement;
   const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
   // Loading the road replaces the ground at the edge of the village.

@@ -1,6 +1,5 @@
 import * as T from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { finishes } from '../gpu/bindings';
 import type { Obstacles } from '../obstacles';
 import { breeze, cedar, fernMaterial, loadWoodland } from '../planting';
 import type { Network } from '../roads/network';
@@ -34,7 +33,6 @@ function leafFinish(source: T.MeshStandardMaterial) {
   const material = new T.MeshLambertMaterial({ map: source.map, side: T.DoubleSide, alphaTest: 0.38, alphaToCoverage: true, vertexColors: true });
   material.map!.anisotropy = 4;
   material.customProgramCacheKey = () => 'morningside-leaves';
-  finishes.set(material, { type: 'fern' });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, -1.25*(1.-smoothstep(18.,52.,vViewPosition.z)));')
@@ -100,7 +98,7 @@ function groundLayers(lay: T.Mesh, refresh: () => void) {
   ];
 }
 
-export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, refresh: () => void, blades: boolean) {
+export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, refresh: () => void) {
   const { scene } = await loader.loadAsync(new URL('./morningside.glb', import.meta.url).href);
   const group = new T.Group();
   group.name = 'Morningside shore';
@@ -152,7 +150,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
     mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
   }
 
-  // Blades around a visitor in WebGL, where the ground below says grass can stand.
+  // Blades around a visitor, where the ground below says grass can stand.
   const pitch = 0.75, spots = new Map<number, number>();
   const key = (x: number, z: number) => Math.round((x - 66) / pitch) * 1024 + Math.round((z - 111) / pitch);
   const position = lay.geometry.getAttribute('position'), mix = lay.geometry.getAttribute('color');
@@ -164,7 +162,7 @@ export async function loadMorningside(loader: GLTFLoader, village: T.Object3D, r
   };
   const nowhere = { nearby: () => [] } as unknown as Network;
   const open = { supportHeight: (_x: number, _z: number, y: number) => y } as unknown as Obstacles;
-  const grass = verge(group, refresh, blades, { surface: lay.material as T.Material, meshHeight: height, obstacles: open, streets: nowhere }, (x, z) => {
+  const grass = verge(group, refresh, { surface: lay.material as T.Material, meshHeight: height, obstacles: open, streets: nowhere }, (x, z) => {
     const i = spots.get(key(x, z));
     return i !== undefined && mix.getW(i) > 0.35 + 0.3 * wave(x * 3, z * 3) ? 'grass' : undefined;
   });

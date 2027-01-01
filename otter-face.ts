@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { finishes } from './gpu/bindings.ts';
 
 // The eyes sit behind the raised lids. Reflect a strip of sky on the
 // cornea in view space, so the highlights move as the camera or head turns.
@@ -34,7 +33,6 @@ export function face(skin: T.SkinnedMesh) {
   head.add(beads);
   const eyes = new T.MeshStandardMaterial({ roughness: 0.21, color: '#382011' });
   const light = { value: 1 };
-  finishes.set(eyes, { type: 'otter-eye', light });
   eyes.onBeforeCompile = (shader) => {
     shader.uniforms.sky = light;
     shader.fragmentShader =
@@ -124,7 +122,6 @@ function waterBeads(g: T.BufferGeometry) {
     roughness: 0.16,
     color: 0x382d21,
   });
-  finishes.set(material, { type: 'otter-drop' });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',

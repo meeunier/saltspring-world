@@ -44,10 +44,8 @@ export class DockDetail extends T.LOD {
     return near.visible !== wasActive;
   }
 
-  override update(camera: T.Camera) {
-    // Three's Reflector requires WebGL. Keep the textured timber on WebGPU.
-    if (this.mirror) this.mirror.visible = camera.coordinateSystem === T.WebGLCoordinateSystem;
-  }
+  // Three calls this for every camera. Only the visitor's own selects the detail, in prepare.
+  override update() {}
 }
 
 function randomSequence() {

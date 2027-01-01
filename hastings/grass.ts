@@ -1,4 +1,3 @@
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { crops } from './layout.ts';
@@ -91,7 +90,6 @@ export function pastureGrass(height: Height) {
   const shadow = { value: null as T.Texture | null };
   const projection = { value: new T.Matrix4() };
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-  finishes.set(material, { type: 'pasture', time, growth, shadowStrength, shadow, projection });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.meadowTime = time;
     shader.uniforms.growth = growth;

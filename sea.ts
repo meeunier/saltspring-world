@@ -225,9 +225,9 @@ export function seaDetail(sea: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, wakes
   }
   return {
     spare,
-    update(camera: T.PerspectiveCamera) {
+    update(camera: T.PerspectiveCamera, plain = false) {
       const height = (camera.position.y - sea.position.y) / camera.zoom;
-      const share = waves ? 1 - T.MathUtils.smoothstep(height, 70, 115) : 0;
+      const share = waves && !plain ? 1 - T.MathUtils.smoothstep(height, 70, 115) : 0;
       waves?.select(share > 0);
       if (waves) waves.share.value = share;
       const otters = wakes.some(({ bounds, impact }) => bounds.x <= bounds.z || impact.z >= 0 || impact.w > 0);

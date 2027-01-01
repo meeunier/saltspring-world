@@ -108,7 +108,7 @@ export function meadow(
     loading = false,
     retry = 0;
   let model: GLTF | undefined;
-  return (camera: T.PerspectiveCamera, seconds: number, sun: T.Vector3, phase: number, offscreen?: import('../scene').Frame['offscreen']) => {
+  return (camera: T.PerspectiveCamera, seconds: number, sun: T.Vector3, phase: number) => {
     const dt = Math.min(0.15, seconds - previous);
     previous = seconds;
     view.setFromProjectionMatrix(
@@ -190,9 +190,7 @@ export function meadow(
         cast.mesh.userData.ignorePick = true;
         field.add(cast.mesh);
       }
-      const shadow = cast;
-      if (!offscreen?.(gpu => shadow.update(gpu, sun, phase, distance)))
-        shadow.update(renderer, sun, phase, distance);
+      cast.update(renderer, sun, phase, distance);
     }
     if (cast) cast.mesh.visible = near && far < sheep.length;
     if (near) tufts?.update(seconds, distance, cast?.mesh.visible ? cast : undefined);

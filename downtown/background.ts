@@ -1,4 +1,3 @@
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { bulbs } from '../model';
 import { fronts } from './layout';
@@ -10,7 +9,6 @@ export const sash = new T.BoxGeometry();
 export function finishSashes(scene: T.Object3D) {
   const mat = new T.MeshLambertMaterial();
   mat.defines = { USE_UV: '' };
-  finishes.set(mat, { type: 'sash', light: bulbs.color });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.windowLight = { value: bulbs.color };
     shader.fragmentShader =

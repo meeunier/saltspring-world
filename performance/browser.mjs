@@ -2,7 +2,6 @@ import { observe } from './observe.mjs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { extname } from 'node:path';
-import { installTimestamps } from './timestamps.mjs';
 import { chromium } from 'playwright-core';
 
 const mime = {
@@ -33,11 +32,11 @@ export function launch(smoke) {
     : { channel: 'chrome', args: ['--enable-gpu'] });
 }
 
-export function benchmarkUrl(origin, route, backend) {
-  return origin + '/?' + backend + '#' + route;
+export function benchmarkUrl(origin, route) {
+  return origin + '/#' + route;
 }
 
-export async function measure(browser, origin, { route, backend, viewport, smoke }, capture) {
+export async function measure(browser, origin, { route, viewport, smoke }, capture) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
   const errors = [];
   const watchdog = setTimeout(() => { void page.close().catch(() => {}); }, 150_000);
@@ -46,41 +45,35 @@ export async function measure(browser, origin, { route, backend, viewport, smoke
     if (response.status() >= 400) errors.push(response.status() + ' ' + response.url());
   });
   page.on('console', message => {
-    if (/Using WebGL for the map|Keeping WebGL|context lost|device lost/i.test(message.text())) errors.push(message.text());
+    if (/context lost/i.test(message.text())) errors.push(message.text());
   });
   try {
     // Hold the expensive refinement while testing the interactive opening.
     if (smoke) await page.route('**/assets/scene-*.js', () => {});
-    if (backend === 'webgpu') await page.addInitScript(installTimestamps);
-    await page.addInitScript(observe, backend);
-    await page.goto(benchmarkUrl(origin, route, backend), { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(({ gpu, smoke }) => performance.getEntriesByName('harbour-interactive').length &&
-      (smoke || performance.getEntriesByName('harbour-detail').length) &&
-      (!gpu || performance.getEntriesByName('world-webgpu').length), { gpu: backend === 'webgpu', smoke }, { timeout: 90000 });
+    await page.addInitScript(observe);
+    await page.goto(benchmarkUrl(origin, route), { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(smoke => performance.getEntriesByName('harbour-interactive').length &&
+      (smoke || performance.getEntriesByName('harbour-detail').length), smoke, { timeout: 90000 });
     await page.waitForTimeout(smoke ? 500 : 2500);
-    const info = await page.evaluate(async backend => {
+    const info = await page.evaluate(() => {
       const gl = document.querySelector('#experience canvas').getContext('webgl2');
       const ext = gl?.getExtension('WEBGL_debug_renderer_info');
-      const adapter = backend === 'webgpu' ? await navigator.gpu.requestAdapter() : null;
       const mark = name => performance.getEntriesByName(name)[0]?.startTime;
       return {
         renderer: ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
-        adapter: adapter && [adapter.info.vendor, adapter.info.architecture, adapter.info.isFallbackAdapter],
-        interactive: mark('harbour-interactive'), detail: mark('harbour-detail'), gpuReady: mark('world-webgpu'),
+        interactive: mark('harbour-interactive'), detail: mark('harbour-detail'),
       };
-    }, backend);
-    if (!smoke && (!info.renderer || /swiftshader|llvmpipe|software|basic render/i.test(info.renderer) ||
-      (backend === 'webgpu' && (!info.adapter || info.adapter[2])))) throw Error('Hardware renderer required');
+    });
+    if (!smoke && (!info.renderer || /swiftshader|llvmpipe|software|basic render/i.test(info.renderer))) throw Error('Hardware renderer required');
     if (smoke && info.detail != null) throw Error('Expected interactive opening before refinement');
     if (capture) await page.screenshot({ path: capture, timeout: 60000 });
     if (!smoke) await page.evaluate(() => window.replay(40));
     const rows = await page.evaluate(n => window.replay(n), smoke ? 8 : 120);
-    const gpuSamples = backend === 'webgpu' ? await page.evaluate(() => window.profilePasses()) : null;
     if (errors.length) throw Error(errors.join('\n'));
     if (rows.length < (smoke ? 6 : 118)) throw Error('Too few rendered callbacks: ' + rows.length);
-    return { ...info, rows, gpuSamples };
+    return { ...info, rows };
   } catch (error) {
-    throw Error([route, backend, error.message, ...errors].join(' '), { cause: error });
+    throw Error([route, error.message, ...errors].join(' '), { cause: error });
   } finally {
     clearTimeout(watchdog);
     await page.close();

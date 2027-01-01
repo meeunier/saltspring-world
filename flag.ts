@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { finishes } from './gpu/bindings.ts';
 import { breeze } from './planting.ts';
 
 // The turn that carries a flag's fly downwind, the way the grass leans.
@@ -12,8 +11,8 @@ const shape = new T.PlaneGeometry(1, 0.5, 30, 8).translate(0.5, -0.25, 0);
 shape.boundingSphere = new T.Sphere(new T.Vector3(0.5, -0.45, 0), 0.85);
 shape.userData.ignoreObstacle = true;
 
-// Shared by both renderers: the point, or a normal that still needs its length.
-const body = (vec3: string, normal: boolean) => `
+// The point, or a normal that still needs its length.
+const body = (normal: boolean) => `
   float gust=.5+.3*sin(t*.41+seed)+.2*sin(t*.93+seed*2.1);
   float sag=mix(.58,.17,gust);
   float swell=.05+.035*gust;
@@ -26,23 +25,20 @@ const body = (vec3: string, normal: boolean) => `
   float down=swell*u*(1.4*cos(near)-.6*cos(fine));
   float drop=sag*u;
   float draw=1.-.3*v*sag;
-  return ${vec3}(4.*drop*down-along,.6*drop*along+2.*(draw-1.8*drop*drop)*down,draw-.6*drop*drop);`
+  return vec3(4.*drop*down-along,.6*drop*along+2.*(draw-1.8*drop*drop)*down,draw-.6*drop*drop);`
     // The cloth keeps its length, so the fly draws in as it sags.
-    : `return ${vec3}(u-.6*sag*sag*u*u*u-.3*v*sag*u,-.5*v-sag*u*u,swell*u*fold+u*u*swing);`}`;
+    : `return vec3(u-.6*sag*sag*u*u*u-.3*v*sag*u,-.5*v-sag*u*u,swell*u*fold+u*u*swing);`}`;
 const args = '(float u,float v,float t,float seed)';
-const wgsl = (name: string, normal: boolean) =>
-  `fn ${name}(u:f32,v:f32,t:f32,seed:f32)->vec3f{${body('vec3f', normal).replaceAll('float ', 'let ')}}`;
-export const flagShaders = { point: wgsl('flagPoint', false), normal: wgsl('flagNormal', true) };
 
 function flutter(material: T.Material, key: string, shaded: boolean) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.breeze = breeze;
     const at = '(position.x,-2.*position.y,breeze,dot(instanceMatrix[3].xyz,vec3(.71,.37,.53)))';
-    shader.vertexShader = `uniform float breeze;\nvec3 flagPoint${args}{${body('vec3', false)}}\n` + shader.vertexShader
+    shader.vertexShader = `uniform float breeze;\nvec3 flagPoint${args}{${body(false)}}\n` + shader.vertexShader
       .replace('#include <begin_vertex>', `vec3 transformed=flagPoint${at};`);
     if (!shaded) return;
-    shader.vertexShader = `varying float flagFold;\nvec3 flagNormal${args}{${body('vec3', true)}}\n` + shader.vertexShader
+    shader.vertexShader = `varying float flagFold;\nvec3 flagNormal${args}{${body(true)}}\n` + shader.vertexShader
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         objectNormal=flagNormal${at};
         flagFold=-objectNormal.x;
@@ -74,7 +70,6 @@ function materials() {
   const depth = new T.MeshDepthMaterial({ side: T.DoubleSide });
   flutter(material, 'flag', true);
   flutter(depth, 'flag-shadow', false);
-  finishes.set(material, { type: 'flag' });
   return cloth = { material, depth };
 }
 
