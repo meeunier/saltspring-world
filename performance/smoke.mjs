@@ -6,7 +6,7 @@ try {
   const site = await serve(snapshot('dist'));
   try {
     const result = await measure(browser, site.origin, {
-      backend: 'webgl', route: 'harbour', viewport: { width: 480, height: 300 }, smoke: true,
+      route: 'harbour', viewport: { width: 480, height: 300 }, smoke: true,
     });
     console.log(result.renderer, result.rows.length, 'rendered callbacks. No timing verdict.');
   } finally {

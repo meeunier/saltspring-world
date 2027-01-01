@@ -1,4 +1,3 @@
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { Model, bulbs } from '../model';
 import { pane } from './mouats-glass';
@@ -107,7 +106,6 @@ export function harbourHouse(scene: T.Scene, ground: (x: number, z: number) => n
   };
   const panes = new T.InstancedMesh(new T.PlaneGeometry(), paneMaterial, 24);
   panes.count = 0;
-  finishes.set(paneMaterial, { type: 'hotel' });
   paneMaterial.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <uv_vertex>',

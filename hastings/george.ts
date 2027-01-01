@@ -1,4 +1,3 @@
-import { finishes } from '../gpu/bindings.ts';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { georgeAt } from './george-path';
@@ -49,7 +48,6 @@ async function loadGeorge(scene: T.Scene) {
   // limits rendering to the court without a per-frame scan of the skin.
   body.frustumCulled = false;
   const coat = body.material as T.MeshStandardMaterial;
-  finishes.set(coat, { type: 'coat' });
   coat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(

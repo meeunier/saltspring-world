@@ -1,8 +1,7 @@
 import { readMap } from './network/read.ts';
-import { finishes } from './gpu/bindings.ts';
 import { yieldToInput } from './refine';
 import { crossings, drives, network, projection, type Road } from './roads/network';
-import { roadGrid, roadShader, roadTexture } from './roads/surface';
+import { roadGrid, roadShader } from './roads/surface';
 import { canopyShader } from './street/canopy';
 import { closeGround, closeGroundShader, reliefShader, sheenShader } from './street/ground';
 import { harbourHouse } from './downtown/harbour-house';
@@ -183,12 +182,11 @@ export async function village(scene: T.Scene, town: Streets, ground: Ground, obs
   map.anisotropy = 4;
   map.colorSpace = T.SRGBColorSpace;
   const lawnDetail = turf();
-  let roadMaps: ReturnType<typeof roadGrid> | undefined, roadsMap: T.Texture | undefined;
+  let roadMaps: ReturnType<typeof roadGrid> | undefined;
   const surface = new T.MeshLambertMaterial({ vertexColors: true, map });
   surface.userData.contacts = { value: null };
   surface.userData.soil = { value: null };
   surface.userData.pasture = { value: null };
-  finishes.set(surface, { type: 'road', index: () => (roadsMap ??= roadTexture(streets)), streets, turf: lawnDetail });
   surface.onBeforeCompile = (shader) => {
     shader.uniforms.contacts = surface.userData.contacts;
     shader.uniforms.soil = surface.userData.soil;

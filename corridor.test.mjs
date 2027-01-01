@@ -8,7 +8,7 @@ import { finishHarbour } from './fulford/finishes.ts';
 import { fetchRelief, islandTerrain } from './island/land.ts';
 import { lonLatToUtm10N } from './island/projection.ts';
 import { decodeGrid } from './terrain/grid.ts';
-import { dryFinish, harbourRoad, tarmac, weather, wgsl } from './island/finishes.ts';
+import { dryFinish, harbourRoad } from './island/finishes.ts';
 
 const unpack = name => gunzipSync(readFileSync('island/' + name + '.bin')).buffer;
 const bytes = unpack('relief'), detail = unpack('corridor');
@@ -176,23 +176,6 @@ test('every Fulford finish builds a shader without repeated declarations', t => 
     }
   for (const kind of ['asphalt', 'gravel', 'meadow', 'rock', 'roof', 'wood', 'wood_vertical', 'steel'])
     assert.ok(shaders.has('Finish_' + kind), kind);
-});
-
-const places = readFileSync('gpu/places.ts', 'utf8');
-
-test('the shared wear translates to WGSL that defines every function it calls', () => {
-  const built = 'abs any array clamp dot dpdx dpdy exp floor fract i32 length max min mix normalize pow round smoothstep step textureLoad'.split(' ');
-  const translated = [places.match(/harbour = wgslFn\(wgsl\((.+)\)\)/)[1]]
-    .map(source => wgsl(Function('harbourRoad', 'tarmac', 'return ' + source)(harbourRoad, tarmac)));
-  for (const kind of ['rock', 'roof', 'wood']) translated.push(wgsl(weather(kind)));
-  const streets = readFileSync('gpu/ground.ts', 'utf8').match(/streets = wgslFn\(`([^]*?)`\)/)[1];
-  translated.push(streets.replace('${wgsl(tarmac)}', () => wgsl(tarmac)));
-  for (const code of translated) {
-    assert.doesNotMatch(code, /\b(vec[234]|mat[234]|float|int|uint|sampler2D|texture2D)\b/);
-    const known = new Set([...built, ...[...code.matchAll(/\bfn (\w+)/g)].map(m => m[1])]);
-    for (const [, call] of code.matchAll(/\b([a-z]\w*)\(/g))
-      assert.ok(known.has(call) || /^(vec[234][fi]|if|for)$/.test(call), call + ' is not defined');
-  }
 });
 
 test('the tyre tracks follow the roads the model paves', () => {

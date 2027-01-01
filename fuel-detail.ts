@@ -20,7 +20,7 @@ export class DockDetail extends T.LOD {
     this.addLevel(new T.Group(), 48, 0.12);
   }
 
-  // Select once from the visitor's camera, before either renderer bakes shadows.
+  // Select once from the visitor's camera, before the shadows are baked.
   // A secondary view (water, shadow or deck) must not switch the level back.
   prepare(camera: T.Camera, look: object | undefined, close: boolean) {
     const near = this.levels[0].object;
@@ -44,10 +44,8 @@ export class DockDetail extends T.LOD {
     return near.visible !== wasActive;
   }
 
-  override update(camera: T.Camera) {
-    // Three's Reflector requires WebGL. Keep the textured timber on WebGPU.
-    if (this.mirror) this.mirror.visible = camera.coordinateSystem === T.WebGLCoordinateSystem;
-  }
+  // Three calls this for every camera. Only the visitor's own selects the detail, in prepare.
+  override update() {}
 }
 
 function randomSequence() {

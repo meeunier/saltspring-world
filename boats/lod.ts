@@ -1,4 +1,3 @@
-import { coverageByMaterial } from '../gpu/bindings.ts';
 import * as T from 'three';
 
 export type Level = 0 | 1 | 2;
@@ -201,7 +200,6 @@ export class BoatLod {
 }
 
 export function boatDither(material: T.Material, coverage?: T.Uniform<number>) {
-  if (coverage) coverageByMaterial.set(material, coverage);
   const apply = material.onBeforeCompile.bind(material);
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => key + (coverage ? '-boat' : '-boat-instances');

@@ -1,6 +1,5 @@
 import * as T from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { finishes } from '../gpu/bindings';
 import { bloom, fernMaterial, grass, shrub } from '../planting';
 import { swordFern } from '../study/native';
 import { offshore, shoreline } from './shore';
@@ -22,7 +21,6 @@ function stoneFinish(source: T.MeshStandardMaterial, tide: { value: number }) {
   material.map!.anisotropy = 4;
   material.defines = { ...material.defines, USE_PACKED_NORMALMAP: '' };
   material.customProgramCacheKey = () => 'fulford-bank';
-  finishes.set(material, { type: 'bank', tide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tide = tide;
     shader.vertexShader = 'varying float bankHeight;\n' + shader.vertexShader.replace(

@@ -1,11 +1,9 @@
 // Runs only in the test page. Count callbacks that actually issue work on
-// the requested backend, excluding unrelated browser animation callbacks.
-export function observe(backend) {
+// the map, excluding unrelated browser animation callbacks.
+export function observe() {
   let draws = 0;
-  const gpu = backend === 'webgpu';
-  const prototype = gpu ? GPURenderPassEncoder.prototype : WebGL2RenderingContext.prototype;
-  for (const name of gpu ? ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect'] :
-    ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+  const prototype = WebGL2RenderingContext.prototype;
+  for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
     const original = prototype[name];
     prototype[name] = function (...args) {
       draws++;
@@ -16,18 +14,16 @@ export function observe(backend) {
   const rows = [];
   window.requestAnimationFrame = callback => raf(time => {
     const before = draws;
-    const first = window.passIndex?.();
     const start = performance.now();
     callback(time);
     const cpu = performance.now() - start;
     if (draws === before) return;
-    const layer = document.querySelector('#experience canvas[data-webgpu]:not([hidden])');
-    const canvas = layer || document.querySelector('#experience canvas');
-    if (Boolean(layer) === gpu && canvas)
-      rows.push({ start, cpu, first, last: window.passIndex?.(), draws: draws - before, width: canvas.width, height: canvas.height });
+    const canvas = document.querySelector('#experience canvas');
+    if (canvas)
+      rows.push({ start, cpu, draws: draws - before, width: canvas.width, height: canvas.height });
   });
   window.replay = async count => {
-    const input = document.querySelector('#experience canvas:not([data-webgpu])');
+    const input = document.querySelector('#experience canvas');
     // Small pixel deltas otherwise trigger trackpad panning on newer builds.
     // Change only this test page, without persisting a browser preference.
     const scroll = document.querySelector('#scroll-action');

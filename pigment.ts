@@ -1,4 +1,3 @@
-import { paintByMaterial, waterline } from './gpu/bindings.ts';
 import * as T from 'three';
 import { marks, ripples } from './noise.ts';
 
@@ -45,8 +44,10 @@ export function pigment() {
   return texture ??= tile(marks());
 }
 
+// The tide, for everything that stands in the water.
+export const waterline = { value: 0 };
+
 export function brush(material: T.MeshLambertMaterial, mode: 'land' | 'facade' | 'detail' | 'shore') {
-  paintByMaterial.set(material, mode);
   const apply = material.onBeforeCompile.bind(material);
   material.customProgramCacheKey = () => mode;
   material.onBeforeCompile = (shader, renderer) => {

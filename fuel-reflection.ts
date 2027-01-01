@@ -78,7 +78,6 @@ export function dampBoards(group: T.Object3D, deck: T.Mesh, grain: T.Texture) {
     const [renderer, scene, camera] = args;
     const strength = material.uniforms.strength;
     strength.value = 0;
-    if (!('isWebGLRenderer' in renderer) || !renderer.isWebGLRenderer) return;
     // Skip other mirrors, but not the film that the main view is drawn on.
     const target = renderer.getRenderTarget();
     if (target && !target.texture.userData.mainView) return;

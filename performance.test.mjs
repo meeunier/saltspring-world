@@ -5,19 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inventory, model, snapshot } from './performance/assets.mjs';
 import { violations } from './performance/budgets.mjs';
-import { blockers, compare, profiles, routes, summarize } from './performance/compare.mjs';
+import { blockers, compare, routes, summarize } from './performance/compare.mjs';
 import { verifyIdentity } from './performance/release.mjs';
 import { benchmarkUrl } from './performance/browser.mjs';
-import { mapRenderer } from './gpu/preference.ts';
 
-test('each benchmark opens the requested camera and renderer on a WebGPU-capable desktop', () => {
-  for (const backend of Object.keys(profiles)) {
-    for (const route of routes) {
-      const url = new URL(benchmarkUrl('http://localhost', route, backend));
-      assert.equal(url.hash, '#' + route);
-      assert.equal(mapRenderer({ gpu: {} }, url.searchParams).preferGPU, backend === 'webgpu');
-    }
-  }
+test('each benchmark opens the requested camera', () => {
+  for (const route of routes) assert.equal(new URL(benchmarkUrl('http://localhost', route)).hash, '#' + route);
 });
 
 test('a changed byte, rename or extra file invalidates the measured build', t => {
@@ -73,17 +66,17 @@ test('a lazy chunk promoted into the opening page counts against the entry budge
   assert.equal(after.jsGzip, before.jsGzip);
 });
 
-function run(cpu = 10, width = 3840, interval = 16) {
+function run(cpu = 10, width = 1920, interval = 16) {
   return summarize({
-    interactive: 120, detail: 1100, gpuReady: 2400, gpuSamples: null,
+    interactive: 120, detail: 1100,
     rows: Array.from({ length: 120 }, (_, i) =>
-      ({ start: i * interval, cpu, draws: 100, width, height: 2160 })),
-  }, 'webgpu');
+      ({ start: i * interval, cpu, draws: 100, width, height: 1080 })),
+  });
 }
 const pair = candidate => ({ base: run(), candidate });
 
 test('one noisy pair does not block a release, repeated hitches do even with faster CPU', () => {
-  const slow = pair(run(5, 3840, 55));
+  const slow = pair(run(5, 1920, 55));
   const normal = pair(run());
   assert.equal(compare([slow, normal, normal]).gap95.worse, 1);
   const result = compare([slow, normal, slow]);
@@ -93,30 +86,22 @@ test('one noisy pair does not block a release, repeated hitches do even with fas
 });
 
 test('a faster result from lowering resolution fails independently', () => {
-  const reduced = pair(run(4, 2880));
+  const reduced = pair(run(4, 1440));
   const result = compare([pair(run()), reduced, reduced]);
   assert.equal(result.lostPixels.worse, 2);
   assert.equal(result.worstLoss.worse, 2);
 });
 
 test('reject missing samples, nonfinite measurements and partial results', () => {
-  assert.throws(() => summarize({ rows: [] }, 'webgl'), /sample count/);
+  assert.throws(() => summarize({ rows: [] }), /sample count/);
   assert.throws(() => run(NaN), /Invalid motion/);
   assert.throws(() => compare([pair(run())]), /Incomplete/);
   const identity = { base: 'a'.repeat(64), candidate: 'b'.repeat(64), revision: 'commit' };
   const report = { ...identity, complete: true, clean: true, failures: [] };
   verifyIdentity(report, identity);
   for (const change of [{ clean: false }, { complete: false }, { candidate: 'stale' }, { revision: 'old' },
-    { base: 'other' }, { failures: ['webgl-marina'] }])
+    { base: 'other' }, { failures: ['marina'] }])
     assert.throws(() => verifyIdentity({ ...report, ...change }, identity));
-});
-
-test('a GPU regression blocks even when the animation callback gets faster', () => {
-  const timed = (cpu, ms) => ({ ...run(cpu), renderPass95: ms });
-  const pairs = Array.from({ length: 3 }, () => ({ base: timed(10, 7), candidate: timed(5, 10) }));
-  assert.equal(compare(pairs).renderPass95.worse, 3);
-  delete pairs[2].candidate.renderPass95;
-  assert.throws(() => compare(pairs), /timing support changed/);
 });
 
 test('the largest interruption survives medians and p99 in either arm', () => {

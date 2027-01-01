@@ -114,7 +114,6 @@ export function createPackedSurfaceMaterial(options: {
 
   const cacheKey = options.openCells ? 'marina-packed-nxyr-perforated' : 'marina-packed-nxyr';
   mat.customProgramCacheKey = () => cacheKey;
-  mat.userData.packedSurfaceContract = options.openCells ? 'nxyr-perforated' : 'nxyr';
 
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader

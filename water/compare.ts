@@ -82,7 +82,7 @@ async function start() {
     camera.lookAt(target);
     camera.updateMatrixWorld();
     world.updateCamera(camera);
-    world.draw(camera, { moving: false, refreshReflection: true, seconds: time, level, phase: Number(light.value),
+    world.draw(camera, { moving: false, water: spectral ? 'waves' : 'plain', refreshReflection: true, seconds: time, level, phase: Number(light.value),
       radius: camera.position.distanceTo(target), closeDock: false, followStop: false });
   }
   // Frame export uses the same live scene, with an explicit simulation clock.

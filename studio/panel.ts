@@ -28,8 +28,6 @@ export function openStudio(
     edited = before,
     comparing = false,
     paused = false;
-  const params = new URLSearchParams(location.search);
-  const nativeWater = params.get('water') !== 'webgl' && !params.has('webgl');
   let group: keyof typeof groups = 'Light';
   const saved = new Map<string, Look>();
   const root = document.createElement('section');
@@ -153,18 +151,6 @@ export function openStudio(
     actions.className = 'row';
     actions.append(reset);
     fields.append(actions);
-    if (key === 'Water') {
-      const other = document.createElement('button');
-      other.className = 'detail-only';
-      other.textContent = nativeWater ? 'Open WebGL ↗' : 'Open WebGPU ↗';
-      other.onclick = () => {
-        const url = new URL(location.href);
-        url.searchParams.delete('webgl');
-        url.searchParams.set('water', nativeWater ? 'webgl' : 'webgpu');
-        window.open(url, '_blank', 'noopener');
-      };
-      actions.append(other);
-    }
     for (const tab of root.querySelectorAll('.tabs button'))
       tab.setAttribute('aria-pressed', String(tab.textContent === key));
     sync();
@@ -268,9 +254,6 @@ export function openStudio(
   button('import').onclick = () => file.click();
   show(group);
   select.selectedIndex = phase + 1;
-  function activeCanvas() {
-    return document.querySelector<HTMLCanvasElement>('#experience canvas[data-webgpu]:not([hidden])') ?? canvas;
-  }
   // Read during the draw callback, before the browser clears the drawing buffer.
   let pending: PromiseWithResolvers<string> | undefined;
   function capture() {
@@ -293,7 +276,7 @@ export function openStudio(
     rendered() {
       if (!pending) return;
       try {
-        pending.resolve(activeCanvas().toDataURL('image/png'));
+        pending.resolve(canvas.toDataURL('image/png'));
       } catch (error) {
         pending.reject(error);
       }
@@ -329,9 +312,6 @@ export function openStudio(
   };
   Object.assign(window, {
     sceneStudio: {
-      get renderer() {
-        return activeCanvas() === canvas ? 'WebGL' : 'WebGPU';
-      },
       read: () => ({ ...studio.look }),
       set: (changes: Partial<Look>) => apply(patch(edited, changes)),
       apply: (data: unknown) => apply(preset(data)),

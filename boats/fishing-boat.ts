@@ -1,4 +1,3 @@
-import { finishes as gpuFinishes } from '../gpu/bindings.ts';
 import * as THREE from 'three';
 
 // Estimated stations, beam, heights and moored pole positions. Shallow display hull.
@@ -447,7 +446,6 @@ export function fishingBoat(): THREE.Group {
   material.addEventListener('dispose',()=>shadeMap.dispose());
   // Procedural weathering in boat space. Keep the standard light, fog,
   // colour-management and shadow passes, including the map's dusk/night presets.
-  gpuFinishes.set(material, { type: 'trawler', shadeMap, projection });
   material.onBeforeCompile = shader => {
     shader.uniforms.ppDepth={value:shadeMap};
     shader.uniforms.ppSun={value:projection};

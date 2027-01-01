@@ -19,6 +19,6 @@ The reference public build at 525fca2 has 46,651,222 bytes overall and 227,086 c
 
 ## Optional hardware comparisons
 
-To compare two production builds, keep the accepted dist directory outside this checkout. With Chrome installed, run `npm run perf:bench -- /path/to/accepted/dist harbour webgl` from the candidate checkout. Use `harbour webgpu` to check the 3840 × 2160 viewport. The benchmark requests `?webgpu` explicitly because the map defaults to WebGL. Omit the route and backend to run every desktop comparison. The report and captures stay in the ignored performance.local directory. The comparisons use the same machine, browser, camera routes and viewport for both builds.
+To compare two production builds, keep the accepted dist directory outside this checkout. With Chrome installed, run `npm run perf:bench -- /path/to/accepted/dist harbour` from the candidate checkout. Omit the route to run every desktop comparison. The report and captures stay in the ignored performance.local directory. The comparisons use the same machine, browser, camera routes and viewport for both builds.
 
 For a saved full comparison, call `verifyIdentity(report, { revision, base, candidate })` from [release.mjs](release.mjs) with the parsed report, expected Git revision and independently recorded build digests from `perf:lint`. It rejects incomplete comparisons, modified checkouts, mismatched builds and recorded failures. It checks the report fields only. It cannot authenticate the report or establish visual quality.

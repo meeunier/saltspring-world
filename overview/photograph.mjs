@@ -28,7 +28,7 @@ try {
     page.on('pageerror', reject);
     page.on('console', message => { if (message.type() === 'error') reject(Error(message.text())); });
   });
-  await page.goto(server.resolvedUrls.local[0] + '?webgl&capture');
+  await page.goto(server.resolvedUrls.local[0] + '?capture');
   await Promise.race([failed, page.waitForFunction(() => window.capture, null, { timeout: 40_000 })]);
   failed.catch(error => console.warn(error.message));
   // Foliage and boat models arrive after the first frame.

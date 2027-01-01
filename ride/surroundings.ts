@@ -8,8 +8,8 @@ export function findSea(scene: T.Object3D) {
 }
 
 // Photograph the harbour or street around the rider, one side a frame, for the
-// paint, glass and chrome to reflect. Until the first is ready, and in WebGPU,
-// they keep the drawn sky from parts.ts.
+// paint, glass and chrome to reflect. Until the first is ready they keep the
+// drawn sky from parts.ts.
 export function createSurroundings(root: T.Group, kit: Kit, eye: T.Camera) {
   let target: T.WebGLCubeRenderTarget | undefined, cube: T.CubeCamera;
   const slow = matchMedia('(pointer: coarse)').matches;
@@ -20,13 +20,10 @@ export function createSurroundings(root: T.Group, kit: Kit, eye: T.Camera) {
   // Before anything that uses the reflections.
   probe.renderOrder = -1000;
   let sea: T.Mesh | undefined;
-  let native = false, side = 6, taken = -Infinity, lit = -1, phase = 0, busy = false;
+  let side = 6, taken = -Infinity, lit = -1, phase = 0, busy = false;
   const now = new T.Vector3(), from = new T.Vector3(Infinity, 0, 0), at = new T.Vector3();
   probe.onBeforeRender = (renderer, scene, camera) => {
-    if (busy || native) return;
-    // WebGPU cannot read a texture that WebGL drew. It also has cameras of its own.
-    if (!('isWebGLRenderer' in renderer)) { native = true; kit.reflect(); return; }
-    if (camera !== eye || side > 5) return;
+    if (busy || camera !== eye || side > 5) return;
     if (!target) {
       const fine = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
       target = new T.WebGLCubeRenderTarget(160, { type: fine ? T.HalfFloatType : T.UnsignedByteType });

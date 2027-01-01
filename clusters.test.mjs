@@ -124,6 +124,14 @@ test('The waves give way to the plain sea from the air', () => {
   assert.equal(at(300), 0);
   assert.equal(sea.material.uniforms, plain.uniforms);
   assert.notEqual(sea.geometry, dense);
+  // The water study holds either one at any height.
+  detail.update(camera, 'waves');
+  assert.equal(share.value, 1);
+  assert.equal(sea.geometry, dense);
+  camera.position.y = 20;
+  detail.update(camera, 'plain');
+  assert.equal(share.value, 0);
+  assert.equal(sea.material.uniforms, plain.uniforms);
   still.bounds.set(-1, -1, 1, 1);
   at(20);
   assert.equal(sea.material, rough);

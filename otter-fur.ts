@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { finishes } from './gpu/bindings.ts';
 
 const { smoothstep } = T.MathUtils;
 function randomStream() {
@@ -69,7 +68,6 @@ function pigment(p: T.Vector3, c: T.Color) {
 function wetHair() {
   const material = new T.MeshStandardMaterial({ vertexColors: true });
   const wet = { value: 0 };
-  finishes.set(material, { type: 'otter-hair', wet });
   material.userData.wet = wet;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wet = wet;
@@ -156,7 +154,6 @@ export function coat(skin: T.SkinnedMesh, nose: T.SkinnedMesh, toneScale = 1) {
       'outgoingLight *= smoothstep(0., .015, vColor.r);\n#include <opaque_fragment>',
     );
   };
-  finishes.set(noseMaterial, { type: 'otter-nose' });
   nose.material = noseMaterial;
   const under = new T.MeshStandardMaterial({
     map,
@@ -318,8 +315,6 @@ function groom(skin: T.SkinnedMesh) {
       new T.BufferAttribute(data.array.subarray(0, count * data.itemSize), data.itemSize, data.normalized),
     );
   }
-  // Three skins the tangent automatically in the WebGPU vertex pass.
-  geometry.setAttribute('tangent', geometry.getAttribute('fibre'));
   geometry.morphAttributes.position = [new T.BufferAttribute(wet.array.subarray(0, count * 3), 3)];
   geometry.morphTargetsRelative = true;
   return geometry;

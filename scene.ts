@@ -2,8 +2,7 @@ import { nearFulford } from './island/navigation';
 import type { LoadedRoad } from './road';
 import { constrained } from './network/connection';
 import { receptionCat } from './hastings/george';
-import { prepareTextures } from './pigment';
-import { waterline } from './gpu/bindings';
+import { prepareTextures, waterline } from './pigment';
 import { BoatView, type BoatTarget } from './boats/lod';
 import * as T from 'three';
 import { breeze, loadPlants } from './planting';
@@ -29,11 +28,10 @@ import { verge } from './street/verge';
 
 export type Frame = {
   look?: import('./studio/look').Look;
-  drawWater?: (camera: T.PerspectiveCamera, frame: Frame) => boolean;
   refreshReflection?: boolean;
-  preview?: () => void;
   trackLaunch?: boolean;
-  offscreen?: (draw: (gpu: import('three/webgpu').WebGPURenderer) => void) => boolean;
+  // The water study compares the two at any height. The map blends them.
+  water?: 'plain' | 'waves';
   moving: boolean;
   boatTarget?: BoatTarget;
   seconds: number;
@@ -64,7 +62,6 @@ export async function createScene(
   tourCamera: T.PerspectiveCamera,
   invalidate: () => void,
   onTerrain: () => void,
-  gpuPreview = true,
   spectralWater = true,
 ) {
   const boats = new BoatView();
@@ -76,16 +73,11 @@ export async function createScene(
     renderer.shadowMap.needsUpdate = true;
   }
   const textures = prepareTextures();
-  let usingWebGPU = false;
-  // The WebGPU preview keeps its own colour pipeline.
-  const print = !gpuPreview && supportsFilm(renderer) ? film(renderer) : undefined;
+  const print = supportsFilm(renderer) ? film(renderer) : undefined;
   const compile = (root: T.Object3D, view: T.Camera) =>
     print ? print.prepare(() => renderer.compileAsync(root, view, scene)) : renderer.compileAsync(root, view, scene);
   const [{ floats, tide, updateBuoys, updateSurfaces, fuelStation, updateBoats, updateFleet, movingBoats }, terrain] = await Promise.all([
-    marina(docks, refresh, async (model) => {
-      // Once WebGPU is drawing the harbour, a WebGL compile only delays display.
-      if (!usingWebGPU) await compile(model, tourCamera);
-    }),
+    marina(docks, refresh, async (model) => { await compile(model, tourCamera); }),
     landscape(scene, onTerrain),
   ]);
   // Boats move independently. Only the fuel station participates in the
@@ -97,8 +89,7 @@ export async function createScene(
   const updateGlass = shopGlass(scene, refresh);
   const updateBoardwalk = boardwalk(scene, terrain.ground, refresh, CLAPBOARD_GEO);
   const cars = parking(scene, refresh);
-  // Its blades light themselves in a WebGL shader.
-  const updateVerge = verge(scene, invalidate, !gpuPreview, terrain);
+  const updateVerge = verge(scene, invalidate, terrain);
   const updateSheep = meadow(scene, terrain, renderer, invalidate);
   const updateGeorge = receptionCat(scene, terrain.meshHeight, invalidate);
   const pedestrian = createPedestrian();
@@ -114,10 +105,9 @@ export async function createScene(
   const wildlife = riverOtters(floats, invalidate);
   const paint = lighting(scene, renderer, terrain, await textures, wildlife.wakes);
   const water = harbourWater(renderer, scene, spectralWater);
-  const sea = gpuPreview ? undefined : seaDetail(water.surface, wildlife.wakes, water.supported ? water : undefined);
-  const gather = gpuPreview ? undefined : clusters(ganges);
-  const moveShadows = gpuPreview ? () => { renderer.shadowMap.needsUpdate = true; } :
-    movingShadows(renderer, scene, () => [pedestrian.root, ...scene.children.filter((o) => o.userData.mover)]);
+  const sea = seaDetail(water.surface, wildlife.wakes, water.supported ? water : undefined);
+  const gather = clusters(ganges);
+  const moveShadows = movingShadows(renderer, scene, () => [pedestrian.root, ...scene.children.filter((o) => o.userData.mover)]);
   let firstFrame = true;
   let warmStreetAt = Infinity;
   let tideCamera: { x: number; z: number } | undefined;
@@ -189,8 +179,8 @@ export async function createScene(
     waterline.value = level;
     // Choose the water first, so that everything afloat sits on the one drawn.
     water.surface.position.y = level;
-    sea?.update(camera);
-    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh, gpuPreview ? ['asphalt'] : undefined);
+    sea.update(camera, frame.water);
+    if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
       boats.set(camera, renderer.domElement.clientHeight, performance.now(), reduced.matches, frame.boatTarget);
@@ -209,7 +199,7 @@ export async function createScene(
         updateBoardwalk(camera.position, true);
         updateGlass(camera.position, phase, renderer);
         void compile(ganges, camera);
-        if (sea) void compile(sea.spare, camera);
+        void compile(sea.spare, camera);
       }
       if (updateScenery) {
         // The public cars are built on the device, so they need not wait.
@@ -237,29 +227,25 @@ export async function createScene(
       ? paint(seconds, level, phase, radius, false, { x: person.x, y: Math.round(person.y), z: person.z }, true, person, frame.look)
       : paint(seconds, level, phase, radius, !!closeDock, shore, followStop, frame.shadowCenter, frame.look);
     if (ganges.visible) {
-      updateSheep(camera, seconds, sun, phase, frame.offscreen);
+      updateSheep(camera, seconds, sun, phase);
       updateGeorge(camera.position, seconds);
       buildingsAtEye(camera.position, phase);
       // Keep drawing until the grass has grown in.
       if (updateVerge(road?.land.covers(camera.position.x, camera.position.z) ? away : camera.position, breeze.value, !deferScenery)) invalidate();
       updateGlass(camera.position, phase);
-      gather?.(camera.position, camera.zoom);
+      gather(camera.position, camera.zoom);
     }
     // Keep the mirror clip plane at the nearest swimmer's waterline.
     water.surface.userData.otterMirror = wildlife.mirror(camera.position, level);
-    usingWebGPU = frame.drawWater?.(camera, frame) ?? false;
-    if (!usingWebGPU) {
-      if (frame.preview) return frame.preview();
-      // The otters have moved since.
-      sea?.update(camera);
-      water.update(seconds, frame.refreshReflection);
-      if (print) print.render(scene, camera, { radius, phase, seconds });
-      else renderer.render(scene, camera);
-    }
+    // The otters have moved since.
+    sea.update(camera, frame.water);
+    water.update(seconds, frame.refreshReflection);
+    if (print) print.render(scene, camera, { radius, phase, seconds });
+    else renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
       performance.mark('harbour-detail');
-      if (!gpuPreview) warmStreetAt = performance.now() + 500;
+      warmStreetAt = performance.now() + 500;
       // Start with procedural foliage and silhouettes. Invalidate even in
       // reduced motion so the queue runs without requiring a user gesture.
       requestAnimationFrame(() => {

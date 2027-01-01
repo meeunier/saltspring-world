@@ -7,7 +7,7 @@ import { court, estateRoads, fork, pastureFence, receptionDrive } from './hastin
 import assert from 'node:assert/strict';
 import data from './ganges-osm.json' with { type: 'json' };
 import { crossings, drives, network, projection, segments } from './roads/network.ts';
-import { roadGrid, roadShader, roadTexture, split } from './roads/surface.ts';
+import { roadGrid, roadShader, split } from './roads/surface.ts';
 import { herefordParking } from './downtown/lower-ganges.ts';
 
 const routes = [...estateRoads(data.roads), ...drives];
@@ -23,8 +23,6 @@ test('Every mapped vehicle route and hand-built drive has pavement, paths stay s
 });
 
 test('The terrain lookup includes both edges of every road along its length', () => {
-  const texture = roadTexture(roads);
-  const pixels = texture.image.data;
   for (const s of roads.lines) {
     const [x, z, u, v, a, b, kind] = s;
     if (kind <= 0) continue;
@@ -39,14 +37,6 @@ test('The terrain lookup includes both edges of every road along its length', ()
       }
     }
   }
-  roads.cells.forEach((cell, i) => {
-    const offset = pixels[4 * i];
-    assert.equal(pixels[4 * i + 1], cell.length);
-    cell.forEach((span, j) =>
-      span.forEach((v, k) => assert.equal(pixels[4 * offset + 8 * j + k], Math.fround(v))),
-    );
-  });
-  texture.dispose();
 });
 
 // Follows the lookup in the ground shader, over whichever spans it is given.

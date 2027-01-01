@@ -278,8 +278,8 @@ test('detailed marina preserves tide motion, picking frames, light halos, distan
 
   assert.equal(detailedHarbour.placements.length, baseHarbour.placements.length);
 
-  // The visitor selects the dock detail. An auxiliary camera must neither
-  // change that selection nor submit the WebGL reflector to WebGPU.
+  // The visitor selects the dock detail. An auxiliary camera must not
+  // change that selection.
   const station = detailedHarbour.fuelStation;
   const detail = station.detail;
   const lights = () => {
@@ -296,12 +296,11 @@ test('detailed marina preserves tide motion, picking frames, light halos, distan
   assert.equal(lights(), distantLights);
   const mirror = detail.levels[0].object.children.find(child => child.isReflector);
   assert.ok(mirror?.userData.ignorePick);
-  camera.coordinateSystem = T.WebGPUCoordinateSystem;
-  detail.update(camera);
-  assert.equal(mirror.visible, false);
-  camera.coordinateSystem = T.WebGLCoordinateSystem;
-  detail.update(camera);
-  assert.equal(mirror.visible, true);
+  const auxiliary = new T.PerspectiveCamera();
+  auxiliary.position.set(0, 9000, 0);
+  auxiliary.updateMatrixWorld();
+  detail.update(auxiliary);
+  assert.equal(detail.levels[0].object.visible, true);
   camera.position.y += 85;
   assert.equal(detail.prepare(camera, undefined, false), true, 'clear close shadows on departure');
 });
