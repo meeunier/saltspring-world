@@ -30,8 +30,8 @@ export type Frame = {
   look?: import('./studio/look').Look;
   refreshReflection?: boolean;
   trackLaunch?: boolean;
-  // The water study compares the waves with the plain water.
-  plainWater?: boolean;
+  // The water study compares the two at any height. The map blends them.
+  water?: 'plain' | 'waves';
   moving: boolean;
   boatTarget?: BoatTarget;
   seconds: number;
@@ -179,7 +179,7 @@ export async function createScene(
     waterline.value = level;
     // Choose the water first, so that everything afloat sits on the one drawn.
     water.surface.position.y = level;
-    sea.update(camera, frame.plainWater);
+    sea.update(camera, frame.water);
     if (radius < 170 && !firstFrame && !constrained(0.4)) void loadCloseGround(refresh);
     if (ganges.visible) {
       if (fuelStation.detail.prepare(camera, frame.look, !!closeDock)) renderer.shadowMap.needsUpdate = true;
@@ -238,7 +238,7 @@ export async function createScene(
     // Keep the mirror clip plane at the nearest swimmer's waterline.
     water.surface.userData.otterMirror = wildlife.mirror(camera.position, level);
     // The otters have moved since.
-    sea.update(camera, frame.plainWater);
+    sea.update(camera, frame.water);
     water.update(seconds, frame.refreshReflection);
     if (print) print.render(scene, camera, { radius, phase, seconds });
     else renderer.render(scene, camera);

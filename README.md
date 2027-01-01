@@ -19,7 +19,7 @@ The scenery is illustrative. The boats, aircraft and tides are simulated. Positi
 
 ## Work on the map
 
-Start with [the contribution guide](CONTRIBUTING.md). The [scene studio](studio/README.md) includes lighting and renderer controls. See [map loading](network/README.md) for offline and recovery tests.
+Start with [the contribution guide](CONTRIBUTING.md). The [scene studio](studio/README.md) includes lighting, sky and water controls. See [map loading](network/README.md) for offline and recovery tests.
 
 ```sh
 npm run check

@@ -68,7 +68,7 @@ test('a lazy chunk promoted into the opening page counts against the entry budge
 
 function run(cpu = 10, width = 1920, interval = 16) {
   return summarize({
-    interactive: 120, detail: 1100, 
+    interactive: 120, detail: 1100,
     rows: Array.from({ length: 120 }, (_, i) =>
       ({ start: i * interval, cpu, draws: 100, width, height: 1080 })),
   });
@@ -76,7 +76,7 @@ function run(cpu = 10, width = 1920, interval = 16) {
 const pair = candidate => ({ base: run(), candidate });
 
 test('one noisy pair does not block a release, repeated hitches do even with faster CPU', () => {
-  const slow = pair(run(5, 3840, 55));
+  const slow = pair(run(5, 1920, 55));
   const normal = pair(run());
   assert.equal(compare([slow, normal, normal]).gap95.worse, 1);
   const result = compare([slow, normal, slow]);

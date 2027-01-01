@@ -1,7 +1,7 @@
 import { offlineMap } from './network/plugin.mjs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { bakeLight, overviewPlugin, packOverview } from './overview/plugin.mjs';
+import { bakeLight, overviewPlugin } from './overview/plugin.mjs';
 import sharp from 'sharp';
 import { compressedTerrainPlugin } from './terrain/plugin.mjs';
 
@@ -97,15 +97,6 @@ export default defineConfig({
             res.end((await lighting)[req.url === '/harbour.webp' ? 0 : 1]);
           } catch (error) {
             lighting = undefined;
-            next(error);
-          }
-        });
-        // Generate the same opening asset as production only for the local renderer study.
-        server.middlewares.use('/studio/harbour.bin', async (_req, res, next) => {
-          try {
-            res.setHeader('Content-Type', 'application/octet-stream');
-            res.end(await packOverview());
-          } catch (error) {
             next(error);
           }
         });

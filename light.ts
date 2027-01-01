@@ -225,7 +225,7 @@ export function lighting(
         ) {
           const matrix = new T.Matrix4();
           // Aerial LOD can hide every pedestal on the first frame. Read the
-          // complete, static instance buffer once for both renderers.
+          // complete, static instance buffer once.
           for (let i = 0; i < obj.instanceMatrix.count; i++) {
             obj.getMatrixAt(i, matrix);
             const [x, y, z] = matrix.elements.slice(12);

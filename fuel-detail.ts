@@ -20,7 +20,7 @@ export class DockDetail extends T.LOD {
     this.addLevel(new T.Group(), 48, 0.12);
   }
 
-  // Select once from the visitor's camera, before either renderer bakes shadows.
+  // Select once from the visitor's camera, before the shadows are baked.
   // A secondary view (water, shadow or deck) must not switch the level back.
   prepare(camera: T.Camera, look: object | undefined, close: boolean) {
     const near = this.levels[0].object;
